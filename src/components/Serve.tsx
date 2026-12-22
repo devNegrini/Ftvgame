@@ -1,0 +1,73 @@
+/**
+ * Saque no montinho — visual provisório (estrutura; a arte final fica com a parte gráfica):
+ *  - montinho de areia onde a bola fica, que se desmancha com o chute;
+ *  - alvo no campo adversário enquanto o humano mira/carrega a força
+ *    (mostra onde a força atual leva a bola: vermelho = rede ou fora).
+ */
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+import { session } from '../game/session'
+import { BALL_R, COURT, SERVE, TEAMS } from '../game/constants'
+import { isFuteMode, teamDir } from '../game/geom'
+import { serveDepth } from '../game/engine'
+
+export function ServeMound() {
+  const mound = useRef<THREE.Mesh>(null)
+  const aim = useRef<THREE.Group>(null)
+  const st = useRef({ flat: 0 })
+  const aimMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.9, depthWrite: false }), [])
+
+  useFrame((_, dtRaw) => {
+    const g = session.g
+    const m = mound.current, a = aim.current
+    if (!g || !m || !a) return
+    const dt = Math.min(dtRaw, 0.05)
+    const s = g.serve
+    const fute = isFuteMode(g)
+
+    // montinho: inteiro antes do chute; depois do chute se espalha e some
+    const waiting = fute && g.phase === 'ready'
+    if (waiting) st.current.flat = 0
+    else st.current.flat = Math.min(1, st.current.flat + dt * 1.6)
+    m.visible = fute && st.current.flat < 1
+    if (m.visible) {
+      const f = st.current.flat
+      m.position.set(s.moundX, 0, s.moundZ)
+      const wide = 0.5 + BALL_R * 0.9 // largura proporcional à bola
+      m.scale.set((1 + f * 0.8) * wide, (SERVE.mound / 0.42) * Math.max(0.05, 1 - f), (1 + f * 0.8) * wide)
+    }
+
+    // alvo da mira (só para humano sacando)
+    const srv = g.players[g.serverId]
+    const show = waiting && !!srv && !srv.cpu && srv.pad >= 0 && (s.stage === 'aim' || s.stage === 'charge' || s.stage === 'runup')
+    a.visible = show
+    if (!show) return
+    const dir = teamDir(srv.team)
+    const pw = s.stage === 'aim' ? 0.66 : s.power
+    const depth = serveDepth(pw)
+    const bad = pw < SERVE.good[0] || pw > SERVE.good[1]
+    a.position.set(dir * Math.max(0.6, Math.min(depth, COURT.halfW + 1.5)), 0.04, s.aimZ)
+    aimMat.color.set(s.stage === 'aim' ? '#ffffff' : bad ? '#ff4040' : TEAMS[srv.team].color)
+    const k = 1 + 0.08 * Math.sin(g.time * 9)
+    a.scale.set(k, k, k)
+  })
+
+  return (
+    <>
+      {/* montinho: meia-esfera achatada de areia (a bola fica no topo) */}
+      <mesh ref={mound} visible={false} castShadow receiveShadow>
+        <sphereGeometry args={[0.42, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <meshStandardMaterial color="#d8b97f" roughness={1} />
+      </mesh>
+      <group ref={aim} visible={false}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} material={aimMat}>
+          <ringGeometry args={[0.55, 0.72, 40]} />
+        </mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} material={aimMat}>
+          <ringGeometry args={[0.12, 0.2, 24]} />
+        </mesh>
+      </group>
+    </>
+  )
+}

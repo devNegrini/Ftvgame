@@ -1,50 +1,73 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { session } from '../game/session'
 import { currentWind } from '../game/engine'
 import type { GameEvent } from '../game/types'
+import { makeMarks, makeRing, makeSoftDot } from '../game/proctex'
 
-const N = 90
+const N = 160
 
-/** Poeira de areia, faíscas de impacto e explosão do Shark Attack. */
+/** Poeira de areia, faíscas de impacto e explosão do Shark Attack (partículas suaves). */
 export function Puffs() {
   const ref = useRef<THREE.InstancedMesh>(null)
+  const dot = useMemo(makeSoftDot, [])
   const dummy = useMemo(() => new THREE.Object3D(), [])
   const col = useMemo(() => new THREE.Color(), [])
+  const { camera } = useThree()
   const parts = useRef(
-    Array.from({ length: N }, () => ({ x: 0, y: -50, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0, gravity: 0 })),
+    Array.from({ length: N }, () => ({ x: 0, y: -50, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0, gravity: 0, drag: 1.5, grow: 0 })),
   )
   const cursor = useRef(0)
 
   useEffect(() => {
-    const spawn = (n: number, x: number, y: number, o: { color: string; speed: number; up: number; size: number; life: number; gravity: number; spreadZ?: number }) => {
+    type Opt = { color: string; speed: number; up: number; size: number; life: number; gravity: number; spreadZ?: number; drag?: number; grow?: number; dirX?: number }
+    const spawn = (n: number, x: number, y: number, o: Opt, z = 0) => {
       const mesh = ref.current
       if (!mesh) return
       for (let i = 0; i < n; i++) {
-        const p = parts.current[cursor.current]
+        const idx = cursor.current
+        const p = parts.current[idx]
         cursor.current = (cursor.current + 1) % N
         const a = Math.random() * Math.PI * 2
         const sp = o.speed * (0.4 + Math.random() * 0.8)
-        p.x = x; p.y = y; p.z = (Math.random() - 0.5) * (o.spreadZ ?? 0.6)
-        p.vx = Math.cos(a) * sp; p.vy = o.up * (0.4 + Math.random() * 0.9); p.vz = Math.sin(a) * sp * 0.5
+        p.x = x; p.y = y; p.z = z + (Math.random() - 0.5) * (o.spreadZ ?? 0.6)
+        p.vx = Math.cos(a) * sp + (o.dirX ?? 0); p.vy = o.up * (0.4 + Math.random() * 0.9); p.vz = Math.sin(a) * sp * 0.6
         p.life = p.max = o.life * (0.6 + Math.random() * 0.6)
         p.size = o.size * (0.6 + Math.random() * 0.8)
         p.gravity = o.gravity
-        col.set(o.color).offsetHSL(0, 0, (Math.random() - 0.5) * 0.1)
-        mesh.setColorAt((cursor.current + N - 1) % N, col)
+        p.drag = o.drag ?? 1.5
+        p.grow = o.grow ?? 0
+        col.set(o.color).offsetHSL(0, 0, (Math.random() - 0.5) * 0.12)
+        mesh.setColorAt(idx, col)
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
     const on = (e: GameEvent) => {
       if (e.type === 'land') {
-        if (e.kind === 'ball') spawn(14, e.x, 0.1, { color: '#e9cf94', speed: 2.8, up: 3.5 * e.power + 1, size: 0.2, life: 0.8, gravity: 9 })
-        else spawn(6, e.x, 0.1, { color: '#e9cf94', speed: 2, up: 1.6, size: 0.16, life: 0.55, gravity: 8 })
+        if (e.kind === 'ball') {
+          // espirro de grãos + nuvem de poeira que cresce e assenta
+          spawn(26, e.x, 0.12, { color: '#e2c58c', speed: 3.4 * e.power + 1, up: 4.5 * e.power + 1.2, size: 0.07, life: 0.8, gravity: 14, drag: 0.6 }, e.z)
+          spawn(10, e.x, 0.15, { color: '#f0dcae', speed: 1.4, up: 0.7, size: 0.35 * (0.6 + e.power), life: 1.3, gravity: 0.4, drag: 2.2, grow: 0.9 }, e.z)
+        } else {
+          spawn(10, e.x, 0.08, { color: '#e2c58c', speed: 2, up: 1.8, size: 0.06, life: 0.6, gravity: 12, drag: 0.8 }, e.z)
+          spawn(5, e.x, 0.1, { color: '#f0dcae', speed: 1.1, up: 0.4, size: 0.28, life: 1.0, gravity: 0.3, drag: 2.5, grow: 0.8 }, e.z)
+        }
       } else if (e.type === 'hit') {
-        if (e.power) spawn(22, e.x, e.y, { color: '#ffb347', speed: 7, up: 5, size: 0.17, life: 0.5, gravity: 4 })
-        else spawn(6, e.x, e.y, { color: '#ffffff', speed: 2.8, up: 2, size: 0.1, life: 0.35, gravity: 3 })
+        if (e.power) {
+          spawn(34, e.x, e.y, { color: '#ffc061', speed: 8, up: 4, size: 0.09, life: 0.45, gravity: 6, drag: 2 }, e.z)
+          spawn(8, e.x, e.y, { color: '#ffe7b0', speed: 1.5, up: 0.5, size: 0.4, life: 0.35, gravity: 0, drag: 3, grow: 2.5 }, e.z)
+        } else {
+          spawn(9, e.x, e.y, { color: '#ffffff', speed: 2.6, up: 1.6, size: 0.06, life: 0.3, gravity: 3, drag: 2.5 }, e.z)
+        }
+      } else if (e.type === 'serve') {
+        // chute no montinho: a areia do monte voa para frente
+        const d = session.g?.players[e.player]?.team === 1 ? -1 : 1
+        spawn(30, e.x, 0.15, { color: '#e2c58c', speed: 2.6, up: 3.2, size: 0.07, life: 0.7, gravity: 12, drag: 0.8, dirX: d * 2.5 }, e.z)
+        spawn(8, e.x, 0.15, { color: '#f0dcae', speed: 1.2, up: 0.6, size: 0.3, life: 1.1, gravity: 0.3, drag: 2.2, grow: 0.9 }, e.z)
       } else if (e.type === 'jump') {
-        spawn(5, e.x, 0.1, { color: '#e9cf94', speed: 1.8, up: 1.4, size: 0.14, life: 0.5, gravity: 7 })
+        spawn(9, e.x, 0.06, { color: '#e2c58c', speed: 1.8, up: 1.4, size: 0.06, life: 0.5, gravity: 10, drag: 1 }, e.z)
+        spawn(4, e.x, 0.1, { color: '#f0dcae', speed: 0.9, up: 0.3, size: 0.25, life: 0.8, gravity: 0.3, drag: 2.5, grow: 0.8 }, e.z)
       }
     }
     session.listeners.add(on)
@@ -55,16 +78,18 @@ export function Puffs() {
     const mesh = ref.current
     if (!mesh) return
     const dt = Math.min(dtRaw, 0.05)
+    dummy.quaternion.copy(camera.quaternion)
     parts.current.forEach((p, i) => {
       if (p.life > 0) {
         p.life -= dt
         p.vy -= p.gravity * dt
         p.x += p.vx * dt; p.y = Math.max(0.03, p.y + p.vy * dt); p.z += p.vz * dt
-        p.vx *= 1 - 1.5 * dt
+        p.vx *= 1 - p.drag * dt; p.vz *= 1 - p.drag * dt
+        p.size += p.grow * p.size * dt
       }
       const k = p.life > 0 ? p.life / p.max : 0
       dummy.position.set(p.x, p.y, p.z)
-      dummy.scale.setScalar(Math.max(0.0001, p.size * k))
+      dummy.scale.setScalar(Math.max(0.0001, p.size * Math.sqrt(k)))
       dummy.updateMatrix()
       mesh.setMatrixAt(i, dummy.matrix)
     })
@@ -72,9 +97,162 @@ export function Puffs() {
   })
 
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, N]} frustumCulled={false}>
-      <icosahedronGeometry args={[1, 0]} />
-      <meshBasicMaterial color="#ffffff" />
+    <instancedMesh ref={ref} args={[undefined, undefined, N]} frustumCulled={false} renderOrder={12}>
+      <planeGeometry args={[2, 2]} />
+      <meshBasicMaterial map={dot} transparent depthWrite={false} toneMapped={false} />
+    </instancedMesh>
+  )
+}
+
+/** Ondas de choque nos toques (anel que expande e some). */
+export function HitRings() {
+  const ringTex = useMemo(makeRing, [])
+  const { camera } = useThree()
+  const pool = useRef<{ mesh: THREE.Mesh | null; t: number; max: number; size: number }[]>(
+    Array.from({ length: 8 }, () => ({ mesh: null, t: 0, max: 1, size: 1 })),
+  )
+  const cur = useRef(0)
+  useEffect(() => {
+    const on = (e: GameEvent) => {
+      if (e.type !== 'hit' && !(e.type === 'land' && e.kind === 'ball')) return
+      const r = pool.current[cur.current]
+      cur.current = (cur.current + 1) % pool.current.length
+      if (!r.mesh) return
+      const strong = e.type === 'hit' && e.power > 0
+      r.t = r.max = strong ? 0.4 : 0.28
+      r.size = strong ? 2.6 : e.type === 'land' ? 1.4 : 1.0
+      r.mesh.position.set(e.x, e.type === 'land' ? 0.05 : e.y, e.z + 0.05)
+      const m = r.mesh.material as THREE.MeshBasicMaterial
+      m.color.set(strong ? '#ffb347' : e.type === 'land' ? '#f3e0b0' : '#ffffff')
+      r.mesh.userData.flat = e.type === 'land'
+    }
+    session.listeners.add(on)
+    return () => { session.listeners.delete(on) }
+  }, [])
+  useFrame((_, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.05)
+    for (const r of pool.current) {
+      const m = r.mesh
+      if (!m) continue
+      r.t -= dt
+      const k = Math.max(0, r.t / r.max)
+      m.visible = k > 0
+      if (!m.visible) continue
+      const s = r.size * (0.25 + (1 - k) * 0.9)
+      m.scale.set(s, s, s)
+      if (m.userData.flat) m.rotation.set(-Math.PI / 2, 0, 0)
+      else m.quaternion.copy(camera.quaternion)
+      ;(m.material as THREE.MeshBasicMaterial).opacity = k * k
+    }
+  })
+  return (
+    <>
+      {pool.current.map((r, i) => (
+        <mesh key={i} ref={(m) => { r.mesh = m }} visible={false} renderOrder={13}>
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial map={ringTex} transparent depthWrite={false} toneMapped={false} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
+const MARK_N = 120
+
+/** Marcas na areia: cratera onde a bola cai e pegadas dos jogadores (somem aos poucos). */
+export function SandMarks() {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const atlas = useMemo(makeMarks, [])
+  const fade = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(MARK_N), 1), [])
+  const tile = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(MARK_N), 1), [])
+  const life = useRef(new Float32Array(MARK_N))
+  const maxLife = useRef(new Float32Array(MARK_N).fill(1))
+  const cur = useRef(0)
+  const dummy = useMemo(() => new THREE.Object3D(), [])
+  const step = useRef(Array.from({ length: 4 }, () => ({ last: 0 })))
+  const mat = useMemo(() => new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    uniforms: { map: { value: atlas } },
+    vertexShader: `
+      attribute float aFade; attribute float aTile; varying vec2 vUv; varying float vFade;
+      void main(){ vUv = vec2((uv.x + aTile) * 0.5, uv.y); vFade = aFade;
+        gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform sampler2D map; varying vec2 vUv; varying float vFade;
+      void main(){ vec4 c = texture2D(map, vUv); gl_FragColor = vec4(c.rgb, c.a * vFade);
+        #include <colorspace_fragment>
+      }`,
+  }), [atlas])
+
+  useEffect(() => {
+    const g = ref.current!.geometry
+    g.setAttribute('aFade', fade)
+    g.setAttribute('aTile', tile)
+  }, [fade, tile])
+
+  const place = (x: number, z: number, size: number, rot: number, kind: 0 | 1, sec: number) => {
+    const mesh = ref.current
+    if (!mesh) return
+    const i = cur.current
+    cur.current = (cur.current + 1) % MARK_N
+    dummy.position.set(x, 0.02, z)
+    dummy.rotation.set(-Math.PI / 2, 0, rot)
+    dummy.scale.set(size, kind ? size * 0.5 : size, 1)
+    dummy.updateMatrix()
+    mesh.setMatrixAt(i, dummy.matrix)
+    mesh.instanceMatrix.needsUpdate = true
+    tile.setX(i, kind)
+    tile.needsUpdate = true
+    life.current[i] = maxLife.current[i] = sec
+  }
+
+  useEffect(() => {
+    const on = (e: GameEvent) => {
+      if (e.type === 'land' && e.kind === 'ball') place(e.x, e.z, 0.75 + 0.45 * e.power, Math.random() * 6, 0, 14)
+      else if (e.type === 'ready') {
+        // novo ponto: a areia "é varrida" mais rápido
+        for (let i = 0; i < MARK_N; i++) life.current[i] = Math.min(life.current[i], 2)
+      }
+    }
+    session.listeners.add(on)
+    return () => { session.listeners.delete(on) }
+  })
+
+  useFrame((_, dtRaw) => {
+    const g = session.g
+    const dt = Math.min(dtRaw, 0.05)
+    if (g) {
+      // pegadas: uma a cada meia passada, no pé que está no chão
+      g.players.forEach((p, k) => {
+        const st = step.current[k]
+        const ph = p.anim.phase
+        const sp = Math.hypot(p.vx, p.vz)
+        if (p.onGround && sp > 1.2 && Math.floor(ph / Math.PI) !== Math.floor(st.last / Math.PI)) {
+          const side = Math.floor(ph / Math.PI) % 2 ? 1 : -1
+          const dir = Math.atan2(-p.vz, p.vx)
+          const nx = p.vx / sp, nz = p.vz / sp
+          place(p.x + nx * 0.12 - nz * side * 0.1, p.z + nz * 0.12 + nx * side * 0.1, 0.34, dir, 1, 9)
+        }
+        st.last = ph
+      })
+    }
+    let dirty = false
+    for (let i = 0; i < MARK_N; i++) {
+      if (life.current[i] > 0) {
+        life.current[i] -= dt
+        fade.setX(i, Math.max(0, Math.min(1, life.current[i] / Math.min(4, maxLife.current[i]))))
+        dirty = true
+      }
+    }
+    if (dirty) fade.needsUpdate = true
+  })
+
+  return (
+    <instancedMesh ref={ref} args={[undefined, mat, MARK_N]} frustumCulled={false} renderOrder={1}>
+      <planeGeometry args={[1, 1]} />
     </instancedMesh>
   )
 }

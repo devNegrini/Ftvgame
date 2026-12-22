@@ -95,6 +95,9 @@ export function sfx(e: GameEvent, v = 1) {
     case 'net': tone(300, 0.08, 'triangle', 0.18 * v, 180); noise(0.12, 0.12 * v, 3000); break
     case 'land': noise(0.16, 0.22 * v * e.power, 500); break
     case 'jump': noise(0.06, 0.08 * v, 400); break
+    case 'block': tone(90, 0.2, 'square', 0.3 * v, 50); noise(0.15, 0.45 * v, 1400); break
+    case 'defense': if (e.perfect) { tone(520, 0.1, 'triangle', 0.18 * v); tone(780, 0.14, 'triangle', 0.16 * v, undefined, 0.07) } break
+    case 'serve': tone(130, 0.14, 'sine', 0.45 * v, 60); noise(0.12, 0.3 * v, 700); break
     case 'attack': tone(420, 0.18, 'sine', 0.1 * v, 900); break
     case 'point':
       tone(880, 0.14, 'square', 0.12 * v, undefined, 0.05)
@@ -106,6 +109,10 @@ export function sfx(e: GameEvent, v = 1) {
     case 'altinhaEnd':
       if (e.record) [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.2 * v, undefined, i * 0.12))
       else tone(300, 0.4, 'sine', 0.2 * v, 120)
+      break
+    case 'fault': // apito
+      tone(2100, 0.16, 'sine', 0.12 * v, 1900)
+      tone(2100, 0.32, 'sine', 0.12 * v, 2000, 0.2)
       break
     case 'wind': noise(0.9, 0.35 * v, 1200); break
     case 'ready': tone(660, 0.08, 'sine', 0.1 * v); break

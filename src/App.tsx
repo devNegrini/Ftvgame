@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
 import Scene from './components/Scene'
 import HUD, { goMenu, restart } from './components/HUD'
-import Menu, { launch } from './components/Menu'
+import Menu from './components/Menu'
 import { installInput } from './game/input'
 import { setMuted, ensureAudio } from './game/audio'
 import { startSession, session } from './game/session'
-import { useHud } from './game/store'
+import { CAM_KEY, CAM_MODES, savePref, useHud } from './game/store'
 
 export default function App() {
   useEffect(() => {
@@ -17,11 +17,19 @@ export default function App() {
       ensureAudio()
       if (e.code === 'KeyM') { setMuted(!h.muted); h.set({ muted: !h.muted }); return }
       if (e.code === 'KeyH') { session.debug = !session.debug; return }
-      if (h.screen === 'menu') {
-        const map: Record<string, Parameters<typeof launch>[0]> = { Digit1: 'fute-cpu', Digit2: 'fute-2p', Digit3: 'altinha-cpu', Digit4: 'altinha-2p', Numpad1: 'fute-cpu', Numpad2: 'fute-2p', Numpad3: 'altinha-cpu', Numpad4: 'altinha-2p' }
-        if (map[e.code]) launch(map[e.code])
+      if (e.code === 'KeyC') {
+        const camMode = CAM_MODES[(CAM_MODES.indexOf(h.camMode) + 1) % CAM_MODES.length]
+        h.set({ camMode }); savePref(CAM_KEY, camMode)
         return
       }
+      if (e.code === 'KeyG') {
+        const graphics = h.graphics === 'alto' ? 'leve' : 'alto'
+        h.set({ graphics })
+        try { localStorage.setItem('futevolei-3d-graficos', graphics) } catch { /* ignore */ }
+        return
+      }
+      // tela título e seleção de duplas tratam as próprias teclas (Menu.tsx)
+      if (h.screen !== 'game') return
       const g = session.g
       if (h.phase === 'over') {
         if (g.phaseT < 0.8) return
