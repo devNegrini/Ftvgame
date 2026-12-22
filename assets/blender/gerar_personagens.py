@@ -38,11 +38,11 @@ scene = bpy.context.scene
 # Esqueleto: mesmas posições do rig do jogo (unidades locais, antes da escala 0.88)
 # rig.ts: hips y=0.95; spine +0.10; chest +0.26; neck +0.46; head +0.20
 #         perna em (±0.14, -0.05) do quadril; coxa 0.47; canela 0.40
-#         ombro em (±0.42, +0.36) do tórax; braço 0.36
+#         ombro em (±0.36, +0.36) do tórax; braço 0.36
 # ---------------------------------------------------------------------------
 HIPS_Z, SPINE_Z, CHEST_Z, NECK_Z, HEAD_Z = 0.95, 1.05, 1.31, 1.77, 1.97
 LEG_X, HIPJ_Z, KNEE_Z, ANKLE_Z = 0.14, 0.90, 0.43, 0.03
-ARM_X, SHOULDER_Z, ELBOW_Z, WRIST_Z = 0.42, 1.67, 1.31, 0.97
+ARM_X, SHOULDER_Z, ELBOW_Z, WRIST_Z = 0.36, 1.67, 1.31, 0.97
 
 BONES = [
     # nome, cabeça, cauda, pai
@@ -115,11 +115,6 @@ def mat(name, color, rough=0.6, metal=0.0, sheen=0.0):
     if key in _mats:
         return _mats[key]
     m = bpy.data.materials.new(name)
-    if hasattr(m, 'use_nodes'):
-        try:
-            m.use_nodes = True
-        except Exception:
-            pass
     bsdf = m.node_tree.nodes.get('Principled BSDF')
     bsdf.inputs['Base Color'].default_value = hexcol(color)
     bsdf.inputs['Roughness'].default_value = rough
@@ -228,22 +223,23 @@ def build_body(c, coll):
     pelvis = v((0, 0, 0.93), (0.165 * tw * B['hip'], 0.12 * td), 'torso')
     waist = v((0, -belly * 0.6, 1.08), (0.14 * tw * (1 + belly * 3) * (0.92 if B.get('female') else 1), 0.11 * td * (1 + belly * 4)), 'torso')
     belly_v = v((0, -belly, 1.22), (0.16 * tw * (1 + belly * 2.5), 0.12 * td * (1 + belly * 3)), 'torso')
-    chest = v((0, -0.005, 1.40), (0.185 * tw * B['chest'], 0.125 * td * (1 + belly * 1.5)), 'torso')
-    chest_up = v((0, 0.0, 1.56), (0.17 * tw * B['shoulder'], 0.11 * td), 'torso')
-    neck_b = v((0, 0.005, 1.67), (0.07 * (1.25 if c['build'] == 'forte' else 1), 0.068 * (1.25 if c['build'] == 'forte' else 1)), 'neck')
-    neck_t = v((0, 0.01, 1.80), (0.062, 0.06), 'neck')
+    chest = v((0, -0.005, 1.40), (0.2 * tw * B['chest'], 0.13 * td * (1 + belly * 1.5)), 'torso')
+    chest_up = v((0, 0.0, 1.56), (0.19 * tw * B['shoulder'], 0.115 * td), 'torso')
+    nk = 1.3 if c['build'] == 'forte' else (0.88 if c['build'] == 'feminino' else 1.0)
+    neck_b = v((0, 0.01, 1.66), (0.088 * nk, 0.08 * nk), 'neck')
+    neck_t = v((0, 0.015, 1.78), (0.074 * nk, 0.07 * nk), 'neck')
     for a, b in ((pelvis, waist), (waist, belly_v), (belly_v, chest), (chest, chest_up), (chest_up, neck_b), (neck_b, neck_t)):
         e(a, b)
 
     for i, s in ((0, 1), (1, -1)):
         # braços
-        sh = v((s * 0.34 * B['shoulder'], 0.005, 1.625), (0.085 * L, 0.08 * L), f'shoulder{i}')
+        sh = v((s * (ARM_X - 0.035), 0.005, 1.625), (0.095 * L, 0.09 * L), f'shoulder{i}')
         e(chest_up, sh)
-        ua = v((s * ARM_X, 0.0, 1.49), (0.062 * L, 0.06 * L), f'arm{i}')
-        el = v((s * ARM_X, 0.0, ELBOW_Z), (0.048 * L, 0.048 * L), f'arm{i}')
-        fa = v((s * ARM_X, -0.005, 1.15), (0.05 * L, 0.045 * L), f'fore{i}')
-        wr = v((s * ARM_X, -0.01, WRIST_Z + 0.02), (0.036 * L, 0.03 * L), f'fore{i}')
-        hd = v((s * ARM_X, -0.015, 0.90), (0.045 * L, 0.028 * L), f'hand{i}')
+        ua = v((s * (ARM_X + 0.005), 0.0, 1.49), (0.07 * L, 0.068 * L), f'arm{i}')
+        el = v((s * ARM_X, 0.0, ELBOW_Z), (0.052 * L, 0.052 * L), f'arm{i}')
+        fa = v((s * ARM_X, -0.005, 1.16), (0.056 * L, 0.05 * L), f'fore{i}')
+        wr = v((s * ARM_X, -0.01, WRIST_Z + 0.02), (0.038 * L, 0.032 * L), f'fore{i}')
+        hd = v((s * ARM_X, -0.015, 0.90), (0.047 * L, 0.03 * L), f'hand{i}')
         for a, b in ((sh, ua), (ua, el), (el, fa), (fa, wr), (wr, hd)):
             e(a, b)
         # pernas
@@ -251,10 +247,10 @@ def build_body(c, coll):
         e(pelvis, hp)
         th = v((s * LEG_X, -0.005, 0.68), (0.088 * L * (1.06 if B.get('female') else 1), 0.088 * L), f'thigh{i}')
         kn = v((s * LEG_X, -0.01, KNEE_Z + 0.02), (0.062 * L, 0.064 * L), f'shin{i}')
-        ca = v((s * LEG_X, 0.012, 0.27), (0.062 * L, 0.06 * L), f'shin{i}')
-        an = v((s * LEG_X, 0.01, 0.085), (0.04 * L, 0.042 * L), f'shin{i}')
-        ft = v((s * LEG_X, -0.06, 0.045), (0.05 * L, 0.04), f'foot{i}')
-        to = v((s * (LEG_X + 0.01), -0.19, 0.035), (0.045 * L, 0.03), f'foot{i}')
+        ca = v((s * LEG_X, 0.018, 0.28), (0.068 * L, 0.068 * L), f'shin{i}')
+        an = v((s * LEG_X, 0.01, 0.09), (0.042 * L, 0.044 * L), f'shin{i}')
+        ft = v((s * LEG_X, -0.06, 0.045), (0.056 * L, 0.042), f'foot{i}')
+        to = v((s * (LEG_X + 0.012), -0.18, 0.035), (0.052 * L, 0.03), f'foot{i}')
         for a, b in ((hp, th), (th, kn), (kn, ca), (ca, an), (an, ft), (ft, to)):
             e(a, b)
 
@@ -269,15 +265,22 @@ def build_body(c, coll):
         sv.radius = r
         sv.use_root = (i == pelvis)
     sub = obj.modifiers.new('sub', 'SUBSURF')
-    sub.levels = 2
-    sub.render_levels = 2
+    sub.levels = 3
+    sub.render_levels = 3
     dg = bpy.context.evaluated_depsgraph_get()
     me2 = bpy.data.meshes.new_from_object(obj.evaluated_get(dg))
     bpy.data.objects.remove(obj)
     body = link(bpy.data.objects.new(c['id'] + '_corpo', me2), coll)
     for p in me2.polygons:
         p.use_smooth = True
-    return body, (V, LBL)
+    segs = []
+    for a, b in E:
+        la, lb = LBL[a], LBL[b]
+        lbl = lb if lb != 'torso' else la
+        if la == 'torso' and lb == 'neck':
+            lbl = 'neck'
+        segs.append((Vector(V[a]), Vector(V[b]), lbl))
+    return body, segs
 
 
 def seg_dist(p, a, b):
@@ -286,95 +289,121 @@ def seg_dist(p, a, b):
     return (p - (a + ab * t)).length
 
 
-def nearest_label(p, graph):
-    V, LBL = graph
-    # rótulo da junta mais próxima (por segmento do grafo, aproximado por pontos)
+def nearest_label(p, segs):
     best, bl = 1e9, None
-    for q, l in zip(V, LBL):
-        d = (p - Vector(q)).length
+    for a, b, l in segs:
+        d = seg_dist(p, a, b)
         if d < best:
             best, bl = d, l
     return bl
 
 
-def paint_body(body, c, graph):
-    """Pinta roupa por região (regata/manga longa/top, bermuda) e pele."""
+def sstep(e0, e1, x):
+    t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
+    return t * t * (3 - 2 * t)
+
+
+def mixc(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(4))
+
+
+def vcol_material(name, rough=0.65):
+    """material branco que usa a cor por vértice 'Col' (vira COLOR_0 no glTF)"""
+    m = bpy.data.materials.new(name)
+    nt = m.node_tree
+    bsdf = nt.nodes.get('Principled BSDF')
+    bsdf.inputs['Base Color'].default_value = (1, 1, 1, 1)
+    bsdf.inputs['Roughness'].default_value = rough
+    vc = nt.nodes.new('ShaderNodeVertexColor')
+    vc.layer_name = 'Col'
+    nt.links.new(vc.outputs['Color'], bsdf.inputs['Base Color'])
+    return m
+
+
+def white_vcol(obj):
+    me = obj.data
+    if 'Col' not in me.color_attributes:
+        me.color_attributes.new(name='Col', type='FLOAT_COLOR', domain='POINT')
+    at = me.color_attributes['Col']
+    for d in at.data:
+        d.color = (1, 1, 1, 1)
+
+
+def paint_body(body, c, segs):
+    """Roupa por cor de vértice: regata / manga longa / top, bermuda, pele — com divisas suaves."""
     me = body.data
-    m_skin = mat(c['id'] + '_pele', c['skin'], 0.55)
-    m_shirt = mat(c['id'] + '_camisa', c['shirt_color'], 0.75)
-    m_trim = mat(c['id'] + '_debrum', c['trim'], 0.7)
-    m_shorts = mat(c['id'] + '_bermuda', c['shorts'], 0.8)
-    mats = [m_skin, m_shirt, m_trim, m_shorts]
-    extra = []
-    if c.get('shorts_print'):
-        extra = [mat(c['id'] + '_estampa1', c['shorts_print'][0], 0.8), mat(c['id'] + '_estampa2', c['shorts_print'][1], 0.8)]
-        mats += extra
+    SK, SH, TR, BE = hexcol(c['skin']), hexcol(c['shirt_color']), hexcol(c['trim']), hexcol(c['shorts'])
+    PR = [hexcol(x) for x in c.get('shorts_print', ())]
     me.materials.clear()
-    for m in mats:
-        me.materials.append(m)
-    SK, SH, TR, BE, P1, P2 = 0, 1, 2, 3, 4, 5
-    shorts_top = 1.0
-    long = c['shirt'] == 'long'
-    crop = c['shirt'] == 'crop'
+    me.materials.append(vcol_material(c['id'] + '_corpo', 0.62))
+    at = me.color_attributes.new(name='Col', type='FLOAT_COLOR', domain='POINT')
+    B = BUILDS[c['build']]
+    kind = c['shirt']
+    W = 0.008  # meia-largura das transições
+    TRIM = 0.018
     rnd = random.Random(7)
-    leaf_pts = [Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.2, 0.2), rnd.uniform(0.5, 1.0))) for _ in range(40)]
-    for poly in me.polygons:
-        p = poly.center
-        lbl = nearest_label(p, graph)
-        idx = SK
-        front = p.y < 0
-        if lbl == 'torso':
-            if p.z <= shorts_top:
-                idx = BE
-            elif crop:
-                idx = SH if p.z > 1.27 else SK
-                if 1.27 < p.z < 1.30:
-                    idx = TR
+    leaves = [(Vector((rnd.uniform(-0.32, 0.32), rnd.uniform(-0.22, 0.22), rnd.uniform(0.55, 1.0))), rnd.randrange(3)) for _ in range(46)]
+    for v in me.vertices:
+        p = v.co
+        ax, z, front = abs(p.x), p.z, p.y < 0
+        # regiões puramente geométricas (contínuas): braço / tronco / pernas
+        if ax > ARM_X - 0.06 * B['limb'] and 0.84 < z < 1.6:
+            lbl = 'arm' if z > ELBOW_Z else ('fore' if z > WRIST_Z - 0.01 else 'hand')
+        elif z >= 1.0 - 2 * W:
+            lbl = 'torso'
+        else:
+            lbl = 'thigh'
+        col = SK
+        if lbl == 'torso' or lbl.startswith('shoulder'):
+            if z < 1.0 - W:
+                col = BE
+            elif False:
+                pass
             else:
-                idx = SH
-            if idx in (SH, TR) and not long:
-                # decote da regata / top
-                top = 1.545 if front else 1.6
-                if crop:
-                    top = 1.52 if front else 1.58
-                if p.z > top:
-                    idx = SK
-                elif p.z > top - 0.028:
-                    idx = TR
-            if long and p.z > (1.64 if front else 1.66):
-                idx = SK if p.z > 1.665 else TR
-        elif lbl and lbl.startswith('shoulder'):
-            ax = abs(p.x)
-            if long:
-                idx = SH
-            elif crop:
-                idx = SH if ax < 0.19 else (TR if ax < 0.215 else SK)
-            else:
-                idx = SH if ax < 0.235 else (TR if ax < 0.262 else SK)
-            if not long and p.z > 1.665:
-                idx = SK
-        elif lbl and lbl.startswith('arm'):
-            idx = SH if long else SK
-        elif lbl and lbl.startswith('fore'):
-            idx = SH if (long and p.z > WRIST_Z + 0.03) else SK
-            if long and WRIST_Z + 0.03 < p.z < WRIST_Z + 0.055:
-                idx = TR
-        elif lbl and lbl.startswith('thigh'):
-            if p.z > c['shorts_len']:
-                idx = BE
-                if p.z < c['shorts_len'] + 0.02 and c['build'] != 'feminino':
-                    idx = BE
-            else:
-                idx = SK
-        elif lbl == 'neck':
-            idx = SK
-        if idx == BE and extra:
-            # estampa de folhas (manchas) na bermuda do Cauã
-            dmin = min((p - q).length for q in leaf_pts)
-            if dmin < 0.05:
-                k = min(range(len(leaf_pts)), key=lambda j: (p - leaf_pts[j]).length)
-                idx = P1 if k % 3 else P2
-        poly.material_index = idx
+                if kind == 'long':
+                    neck = 1.655
+                    m_shirt = 1 - sstep(neck - W, neck + W, z)
+                    m_trim = sstep(neck - TRIM - W, neck - TRIM + W, z) * m_shirt
+                else:
+                    sw = B['shoulder'] * (0.92 if kind == 'crop' else 1.0) * (1 + 0.25 * (B['tw'] - 1))
+                    arm_x = (0.2 if kind == 'crop' else 0.235) * sw
+                    # cava: acima da axila a regata só cobre até arm_x
+                    arm_lim = arm_x + max(0.0, 1.5 - z) * 3.0
+                    # gola redonda rente à base do pescoço (um pouco mais funda no top)
+                    yb = max(0.0, -p.y)
+                    if kind == 'crop':
+                        neck = 1.57 + 2.5 * ax * ax - 0.25 * yb
+                    else:
+                        neck = 1.635 + 2.0 * ax * ax - 0.35 * yb
+                    d_neck = neck - z
+                    d_arm = arm_lim - ax
+                    d = min(d_neck, d_arm)
+                    if kind == 'crop':
+                        d = min(d, z - 1.27)
+                    m_shirt = sstep(-W, W, d)
+                    m_trim = (1 - sstep(TRIM - W, TRIM + W, d)) * m_shirt
+                col = mixc(SK, SH, m_shirt)
+                col = mixc(col, TR, m_trim)
+                # a regata cobre o cós da bermuda
+                if z < 1.0 + W:
+                    col = mixc(BE, col, sstep(1.0 - W, 1.0 + W, z))
+        elif lbl.startswith('arm') or lbl.startswith('fore') or lbl.startswith('hand'):
+            if kind == 'long' and not lbl.startswith('hand'):
+                cuff = WRIST_Z + 0.035
+                m = sstep(cuff - W, cuff + W, z)
+                col = mixc(SK, SH, m)
+                col = mixc(col, TR, m * (1 - sstep(cuff + TRIM - W, cuff + TRIM + W, z)))
+        elif lbl.startswith('thigh'):
+            hem = c['shorts_len']
+            col = mixc(SK, BE, sstep(hem - W, hem + W, z))
+            if z > 1.0 - 2 * W:
+                col = BE
+        if PR and col is not SK and lbl.startswith('thigh') or (PR and lbl == 'torso' and z < 1.0):
+            for q, k in leaves:
+                dd = ((p - q) * Vector((1.0, 1.0, 0.6))).length
+                if dd < 0.055 and z > c['shorts_len'] + 0.01:
+                    col = mixc(col, PR[0] if k else PR[1], sstep(0.055, 0.035, dd))
+        at.data[v.index].color = col
 
 
 def weight_body(body):
@@ -406,7 +435,8 @@ def weight_body(body):
         ds.sort()
         top = ds[:3]
         dmin = top[0][0]
-        ws = [(math.exp(-(d - dmin) / 0.028), n) for d, n in top]
+        soft = 0.05 if (abs(p.x) > 0.2 and p.z > 1.5) else 0.03
+        ws = [(math.exp(-(d - dmin) / soft), n) for d, n in top]
         tot = sum(w for w, _ in ws)
         for w, n in ws:
             w /= tot
@@ -428,7 +458,7 @@ def build_head(c, coll):
     forte = c['build'] == 'forte'
     fem = c['build'] == 'feminino'
     hs = (1.07, 1.0, 1.08) if forte else ((0.93, 0.95, 1.08) if fem else (1.0, 0.97, 1.12))
-    R = 0.25
+    R = 0.235
     head = sphere('cabeca', R, (0, 0, HEAD_Z), hs, m_skin, coll, seg=32)
     parts.append(head)
     # mandíbula / queixo (dá forma de rosto em vez de esfera)
@@ -472,7 +502,7 @@ def build_head(c, coll):
     if c.get('lips'):
         parts.append(sphere('labios', 0.042, (0, my - 0.012, mz), (1.0, 0.35, 0.28), mat(c['id'] + '_labios', c['lips'], 0.45), coll, seg=18))
     else:
-        mw = 0.075 if forte else 0.064
+        mw = 0.088 if forte else 0.078
         parts.append(sphere('boca', mw, (0, my - 0.004, mz + 0.012), (1.0, 0.35, 0.55), mat('boca', '#4a1418', 0.5), coll, seg=24,
                             cut=((0, 0, mz + 0.012), (0, 0, -1))))
         parts.append(sphere('dentes', mw * 0.92, (0, my - 0.01, mz + 0.006), (1.0, 0.3, 0.2), mat('dentes', '#fbfaf5', 0.3), coll, seg=20,
@@ -490,31 +520,33 @@ def build_head(c, coll):
     if kind in ('spiky', 'short_gray', 'curly_short', 'ponytail'):
         # calota: corta pela linha do cabelo (mais alta na testa, desce atrás)
         n = Vector((0, 0.42, 1)).normalized()
-        cut_z = {'spiky': 0.06, 'short_gray': 0.035, 'curly_short': 0.04, 'ponytail': 0.03}[kind]
-        parts.append(sphere('cabelo', hr, (0, 0.01, HEAD_Z), hscale, hc, coll, seg=32, cut=((0, 0, HEAD_Z + cut_z), n)))
+        cut_z = {'spiky': 0.045, 'short_gray': 0.05, 'curly_short': 0.04, 'ponytail': 0.02}[kind]
+        hr_k = {'spiky': 1.07, 'short_gray': 1.03, 'curly_short': 1.05, 'ponytail': 1.06}[kind]
+        parts.append(sphere('cabelo', R * hr_k, (0, 0.012, HEAD_Z + 0.005), hscale, hc, coll, seg=32, cut=((0, 0, HEAD_Z + cut_z), n)))
         # costeletas
         for s in (1, -1):
             if kind != 'ponytail':
                 parts.append(sphere('costeleta', 0.04, (s * R * hs[0] * 0.95, -0.03, HEAD_Z + 0.0), (0.35, 0.6, 1.2), hc, coll, seg=12))
     if kind == 'spiky':
         rnd = random.Random(3)
-        for k in range(46):
-            # topete platinado com mechas para cima/frente
+        for k in range(26):
             th = rnd.uniform(0, 2 * math.pi)
-            ph = rnd.uniform(0.0, 0.95)
+            ph = rnd.uniform(0.0, 0.7)
             dx, dy, dz = math.sin(ph) * math.cos(th), math.sin(ph) * math.sin(th) * 0.95, math.cos(ph)
-            if dy > 0.75:
+            if dy > 0.7:
                 continue
-            base = Vector((dx * hr * hs[0], dy * hr * hs[1], HEAD_Z + dz * hr * hs[2]))
-            bm = bmesh.new()
-            ln = rnd.uniform(0.07, 0.11) * (1.15 if dy < -0.2 else 1)
-            bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=rnd.uniform(0.035, 0.05), radius2=0.004, depth=ln)
-            bmesh.ops.translate(bm, vec=Vector((0, 0, ln / 2)), verts=bm.verts)
-            dirv = (Vector((dx, dy - 0.35, dz + 0.6))).normalized()
+            base = Vector((dx * hr * hs[0] * 0.92, dy * hr * hs[1] * 0.92, HEAD_Z + dz * hr * hs[2] * 0.92))
+            ln = rnd.uniform(0.055, 0.075) * (1.25 if dy < -0.2 else 1.0)
+            nrm = Vector((dx, dy, dz))
+            dirv = (nrm * 0.55 + Vector((0, -0.75, 0.45))).normalized()
             q = Vector((0, 0, 1)).rotation_difference(dirv)
+            bm = bmesh.new()
+            bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=7, radius=1.0)
+            bmesh.ops.transform(bm, matrix=Matrix.Diagonal((0.045, 0.04, ln, 1)), verts=bm.verts)
+            bmesh.ops.translate(bm, vec=Vector((0, 0, ln * 0.6)), verts=bm.verts)
             bmesh.ops.rotate(bm, cent=Vector((0, 0, 0)), matrix=q.to_matrix(), verts=bm.verts)
             bmesh.ops.translate(bm, vec=base, verts=bm.verts)
-            parts.append(mesh_obj('mecha', bm, hc, coll, smooth=False))
+            parts.append(mesh_obj('mecha', bm, hc, coll))
     if kind == 'curly_short':
         rnd = random.Random(5)
         for k in range(120):
@@ -547,11 +579,14 @@ def build_head(c, coll):
                 continue
             if p.z < HEAD_Z - 0.2:
                 continue
+            # faixa da testa visível
+            if p.y < -0.05 and HEAD_Z + 0.03 < p.z < HEAD_Z + 0.2 and u.length < 0.92:
+                continue
             col = c['hair_color'] if rnd.random() < 0.7 else '#4a2f1d'
-            parts.append(ico('cacho', rnd.uniform(0.045, 0.07), p, mat(c['id'] + '_cabelo' + col, col, 0.9), coll, sub=1))
+            parts.append(ico('cacho', rnd.uniform(0.045, 0.07), p, mat(c['id'] + '_cabelo' + col, col, 0.9), coll, sub=2))
             n += 1
         # faixa verde na testa
-        hb = tube('faixa', R * 1.05 * hs[0], HEAD_Z + 0.07, HEAD_Z + 0.14, (0, 0.0), mat(c['id'] + '_faixa', c['headband'], 0.7), coll,
+        hb = tube('faixa', R * 1.08 * hs[0], HEAD_Z + 0.065, HEAD_Z + 0.14, (0, 0.0), mat(c['id'] + '_faixa', c['headband'], 0.7), coll,
                   seg=32, axis_m=Matrix.Rotation(-0.25, 4, 'X') @ Matrix.Diagonal((1, hs[1] / hs[0] * 1.03, 1, 1)))
         parts.append(hb)
     if kind == 'ponytail':
@@ -574,8 +609,10 @@ def build_head(c, coll):
             parts.append(sphere('bigode', 0.05, (s * 0.04, my - 0.018, mz + 0.05), (1.0, 0.5, 0.5), m_m, coll, seg=16, rot=(0, s * 0.3, 0)))
     if c.get('goatee'):
         m_g = mat(c['id'] + '_cavanhaque', c['goatee'], 0.9)
-        parts.append(sphere('cavanhaque', 0.04, (0, my + 0.02, mz - 0.075), (1.0, 0.6, 1.0), m_g, coll, seg=14))
-        parts.append(sphere('bigodinho', 0.045, (0, my - 0.012, mz + 0.045), (1.0, 0.35, 0.25), m_g, coll, seg=14))
+        chin_z = HEAD_Z - 0.1 - R * 0.78 * 0.75
+        parts.append(sphere('cavanhaque', 0.05, (0, my + 0.045, chin_z + 0.012), (1.05, 0.38, 0.55), m_g, coll, seg=16))
+        for s_ in (1, -1):
+            parts.append(sphere('bigodinho', 0.032, (s_ * 0.03, my - 0.012, mz + 0.042), (1.0, 0.32, 0.22), m_g, coll, seg=12, rot=(0, s_ * 0.25, 0)))
     return parts
 
 
@@ -650,8 +687,7 @@ def build_armature(name, coll):
 
 
 def join(objs, name):
-    for o in bpy.context.view_layer.objects:
-        o.select_set(False)
+    bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
         o.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
@@ -671,9 +707,11 @@ def build_character(c):
     head_parts = build_head(c, coll)
     for o in head_parts:
         assign_bone(o, 'head')
+        white_vcol(o)
     acc = build_accessories(c, coll)
     for o, b in acc:
         assign_bone(o, b)
+        white_vcol(o)
     mesh = join([body] + head_parts + [o for o, _ in acc], c['id'])
     rig = build_armature(c['id'], coll)
     mesh.parent = rig
@@ -683,13 +721,13 @@ def build_character(c):
 
 
 def export_glb(objs, path):
-    for o in bpy.context.view_layer.objects:
-        o.select_set(False)
+    bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
         o.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_skins=True,
-                              export_yup=True, export_apply=False, export_animations=False)
+                              export_yup=True, export_apply=False, export_animations=False,
+                              export_vertex_color='ACTIVE')
 
 
 # ---------------------------------------------------------------------------
@@ -740,23 +778,21 @@ def build_ball(coll, radius=0.34):
             depth = 0.018 * (1 - (s / groove_w) ** 2)
         bump = 0.004 if inner and s > groove_w else 0.0
         v.co = d * radius * (1 - depth + bump)
-    m_y = mat('bola_amarelo', '#f3cf2b', 0.45)
-    m_b = mat('bola_azul', '#2a52b8', 0.45)
-    m_sy = mat('bola_costura_am', '#b8951c', 0.7)
-    m_sb = mat('bola_costura_az', '#1b357a', 0.7)
-    for f in bm.faces:
-        d = f.calc_center_median().normalized()
-        blue, s, _ = classify(d)
-        if s < groove_w * 0.75:
-            f.material_index = 3 if blue else 2
-        else:
-            f.material_index = 1 if blue else 0
-        f.smooth = True
     me = bpy.data.meshes.new('bola')
     bm.to_mesh(me)
     bm.free()
-    for m in (m_y, m_b, m_sy, m_sb):
-        me.materials.append(m)
+    Y, Bl, SY, SB = hexcol('#f3cf2b'), hexcol('#2a52b8'), hexcol('#b3901a'), hexcol('#1a2f6e')
+    at = me.color_attributes.new(name='Col', type='FLOAT_COLOR', domain='POINT')
+    for v in me.vertices:
+        blue, s_, _ = classify(v.co.normalized())
+        base, seam = (Bl, SB) if blue else (Y, SY)
+        # na divisa azul/amarelo a costura é escura dos dois lados
+        if abs(s_) < groove_w and blue is not None:
+            pass
+        at.data[v.index].color = mixc(seam, base, sstep(groove_w * 0.35, groove_w * 1.1, s_))
+    for p in me.polygons:
+        p.use_smooth = True
+    me.materials.append(vcol_material('bola', 0.45))
     return link(bpy.data.objects.new('bola', me), coll)
 
 
