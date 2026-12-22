@@ -1,0 +1,332 @@
+/**
+ * Biomecânica procedural: escolhe a ação (corrida, peito, chapa, cabeçada,
+ * Shark Attack, aterrissagem), monta a pose-alvo, suaviza com damp e atualiza
+ * o rig do jogador, lendo as posições mundiais dos pontos de contato.
+ * Sem DOM/React: roda dentro do passo fixo do motor (e em Node).
+ */
+import * as THREE from 'three'
+import { ATTACK_DUR, RUN_V } from './constants'
+import { applyPose, copyPose, createRig, dampPose, lerpPose, newPose, setArm, setLeg, type Pose } from './rig'
+import type { Action, Anim, Game, Player, Vec2 } from './types'
+
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t) }
+const ramp = (v: number, a: number, b: number) => smooth((v - a) / (b - a))
+const v2 = (): Vec2 => ({ x: 0, y: 0 })
+
+/** distância horizontal em que o jogador começa a se preparar para a bola */
+const REACH_X = 2.3
+
+/** Linha do tempo do Shark Attack (segundos desde o início do ataque) */
+export const SHARK_T = { tuck: 0.1, scissor: 0.21, hold: 0.27, whip: 0.37, end: ATTACK_DUR }
+
+export function createAnim(id: 0 | 1): Anim {
+  return {
+    rig: createRig(), pose: newPose(), target: newPose(),
+    ang: id === 0 ? Math.PI / 2 : -Math.PI / 2, phase: id * 2.1, tilt: 0, air: 0, landT: 0,
+    action: 'none', actW: 0, reach: 0, kick: 0, z: 0,
+    c: {
+      toe: [v2(), v2()], instep: [v2(), v2()], knee: [v2(), v2()], hip: [v2(), v2()],
+      chest: v2(), head: v2(), pelvis: v2(), neck: v2(), prevToe: v2(),
+    },
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Poses-chave do Shark Attack (pré-calculadas para cada perna de ataque) */
+
+function sharkKeys(k: number) {
+  const o = 1 - k
+  // Fase 1 – impulsão: joelho de ataque puxado para cima, perna de apoio estendida empurrando
+  const tuck = newPose()
+  tuck.hipsX = -0.12; tuck.spineX = 0.1; tuck.neckX = -0.2
+  setLeg(tuck, k, -1.55, 0.1, 0.1, 1.85, 0.3)
+  setLeg(tuck, o, 0.2, 0, 0, 0.12, 0.55)
+  setArm(tuck, 0, -2.1, 0.25, 0, -0.3); setArm(tuck, 1, -2.1, 0.25, 0, -0.3)
+
+  // Fase 2 – tesoura no ápice: tronco ~70° para trás e para o lado, perna de ataque
+  // estendida acima da cabeça, a outra recolhida embaixo, braços abertos
+  const scissor = newPose()
+  scissor.hipsX = -1.22; scissor.hipsZ = (k === 0 ? 1 : -1) * 0.42; scissor.hipsYaw = (k === 0 ? 1 : -1) * 0.3
+  scissor.spineX = -0.12; scissor.chestX = 0.05; scissor.neckX = 0.55; scissor.headX = 0.15
+  setLeg(scissor, k, -1.72, 0.12, 0.05, 0.08, 0.55)
+  setLeg(scissor, o, -0.55, 0.05, 0, 1.95, 0.4)
+  setArm(scissor, k, -0.35, 1.45, 0.4, -0.15)
+  setArm(scissor, o, -0.6, 1.25, 0.4, -0.25)
+
+  // Fase 3a – chicote: o pé desce para frente/baixo batendo com o peito do pé
+  const whip = newPose()
+  whip.hipsX = -0.5; whip.hipsZ = (k === 0 ? 1 : -1) * 0.2; whip.hipsYaw = (k === 0 ? -1 : 1) * 0.15
+  whip.spineX = 0.22; whip.chestX = 0.12; whip.neckX = 0.35
+  setLeg(whip, k, -0.75, 0.05, 0, 0.3, 0.6)
+  setLeg(whip, o, -0.3, 0.05, 0, 1.3, 0.3)
+  setArm(whip, k, 0.25, 1.0, 0.2, -0.3)
+  setArm(whip, o, -0.9, 0.9, 0.2, -0.4)
+
+  // Fase 3b – recompõe o corpo para aterrissar de pé, joelhos prontos para flexionar
+  const land = newPose()
+  land.hipsY = -0.04; land.spineX = 0.18; land.neckX = 0.05
+  setLeg(land, k, -0.45, 0.05, 0, 0.8, 0.25)
+  setLeg(land, o, -0.4, 0.05, 0, 0.75, 0.25)
+  setArm(land, 0, -0.7, 0.6, 0, -0.4); setArm(land, 1, -0.7, 0.6, 0, -0.4)
+  return { tuck, scissor, whip, land }
+}
+const SHARK = [sharkKeys(0), sharkKeys(1)]
+
+function sharkPose(out: Pose, k: number, t: number, base: Pose) {
+  const K = SHARK[k]
+  if (t < SHARK_T.tuck) return lerpPose(out, base, K.tuck, smooth(t / SHARK_T.tuck))
+  if (t < SHARK_T.scissor) return lerpPose(out, K.tuck, K.scissor, smooth((t - SHARK_T.tuck) / (SHARK_T.scissor - SHARK_T.tuck)))
+  if (t < SHARK_T.hold) return copyPose(out, K.scissor)
+  if (t < SHARK_T.whip) {
+    // chicote: aceleração forte (ease-in) para o golpe
+    const u = clamp((t - SHARK_T.hold) / (SHARK_T.whip - SHARK_T.hold), 0, 1)
+    return lerpPose(out, K.scissor, K.whip, u * u * (2 - u))
+  }
+  return lerpPose(out, K.whip, K.land, smooth((t - SHARK_T.whip) / (SHARK_T.end - SHARK_T.whip)))
+}
+
+/* ------------------------------------------------------------------ */
+/* Antecipação: qual movimento o jogador prepara para a bola que vem    */
+
+function anticipate(g: Game, p: Player): { act: Action; w: number; hy: number } {
+  const none = { act: 'none' as Action, w: 0, hy: 0 }
+  if (g.phase !== 'play' || p.attackT >= 0) return none
+  const b = g.ball
+  const G = g.gravity
+  const fute = g.mode.startsWith('fute')
+  if (fute && (p.team === 0 ? b.x > 0.25 : b.x < -0.25)) return none
+  if (g.lastTouch === p.team && g.time - g.lastTouchT < 0.25 && (fute || p.hitT > 0)) return none
+  if (Math.abs(b.x - p.x) > REACH_X + 1) return none
+
+  /** instante em que a bola, descendo, cruza a altura y (absoluta) */
+  const tAt = (y: number) => {
+    const disc = b.vy * b.vy + 2 * G * (b.y - y)
+    return disc < 0 ? -1 : (b.vy + Math.sqrt(disc)) / G
+  }
+  const front = (t: number) => (b.x + b.vx * t - (p.x + p.vx * Math.min(t, 0.25))) * p.face
+
+  // no ar: cabeçada (bola acima da cintura)
+  if (!p.onGround && p.y > 0.25) {
+    const t = Math.max(0, tAt(p.y + 1.7))
+    const hy = b.y - p.y
+    if (hy < 0.8 || Math.abs(front(t)) > 1.6) return none
+    return { act: 'cabeca', w: ramp(0.7 - t, 0, 0.4), hy }
+  }
+
+  // CPU: segue o fundamento que planejou (peito / chapa / cabeça)
+  if (p.cpu && p.ai.mine && p.ai.plan !== 'smash') {
+    const yl = p.ai.style === 'foot' ? 0.72 : p.ai.style === 'chest' ? 1.3 : 1.75
+    const t = tAt(p.y + yl)
+    if (t < 0 || t > 0.8 || Math.abs(front(t)) > 1.5) return none
+    const act: Action = p.ai.style === 'foot' ? 'chapa' : p.ai.style === 'chest' ? 'peito' : 'cabeca'
+    return { act, w: ramp(0.8 - t, 0, 0.4), hy: yl }
+  }
+
+  // no chão: onde a bola vai cruzar a zona de alcance? peito (tronco) ou chapa (cintura/joelho)
+  const tc = tAt(p.y + 1.3)
+  if (tc >= 0) {
+    const fc = front(tc)
+    if (fc < -0.25 && fc > -1.2) {
+      // vai cair em cima/atrás da cabeça: cabeçada (sem pulo)
+      return tc > 0.8 ? none : { act: 'cabeca', w: ramp(0.8 - tc, 0, 0.4), hy: 1.75 }
+    }
+    if (fc >= -0.25 && fc < 0.95) return tc > 0.8 ? none : { act: 'peito', w: ramp(0.8 - tc, 0, 0.4), hy: 1.3 }
+  }
+  // passa mais baixo (bola chegando na linha da cintura/joelho): chapa
+  for (const yl of [1.0, 0.75, 0.5]) {
+    const t = tAt(p.y + yl)
+    if (t < 0 || t > 0.8) continue
+    const f = front(t)
+    if (f > -0.3 && f < 1.15) return { act: 'chapa', w: ramp(0.8 - t, 0, 0.4), hy: yl }
+  }
+  return none
+}
+
+/* ------------------------------------------------------------------ */
+
+const base = newPose()
+const tmp = newPose()
+const wp = new THREE.Vector3()
+
+function readXY(o: THREE.Object3D, out: Vec2) {
+  o.getWorldPosition(wp)
+  out.x = wp.x
+  out.y = wp.y
+}
+
+/**
+ * Atualiza a animação de um jogador (chamado a cada passo fixo, antes da bola).
+ */
+export function updateAnim(g: Game, p: Player, dt: number) {
+  const a = p.anim
+  const q = a.target
+  const fute = g.mode.startsWith('fute')
+  a.z = (p.id === 0 ? 0.4 : -0.4) * (fute ? 0.8 : 1)
+  // perna de ataque = a do lado da bola (plano Z=0), para a chapa abrir em direção a ela
+  a.kick = p.face * Math.sign(a.z || 1) > 0 ? 0 : 1
+  const k = a.kick
+  const o = 1 - k
+
+  // direção do olhar (suavizada)
+  const tgt = p.face === 1 ? Math.PI / 2 : -Math.PI / 2
+  let d = tgt - (a.ang % (Math.PI * 2))
+  d = ((d + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI
+  a.ang += d * Math.min(1, 14 * dt)
+
+  // ------------------------------------------------ base: parado / corrida na areia
+  const sp = Math.abs(p.vx)
+  const run = p.onGround ? Math.min(1, sp / RUN_V) : 0
+  if (sp > 0.3 && p.onGround) a.phase += dt * (9.5 + sp * 1.15) // passo curto e cadência alta
+  a.air += ((p.onGround ? 0 : 1) - a.air) * Math.min(1, 12 * dt)
+  const tiltT = clamp((p.vx * p.face) / RUN_V, -1, 1) * 0.3
+  a.tilt += (tiltT - a.tilt) * Math.min(1, 9 * dt)
+
+  const breath = Math.sin(g.time * 3 + p.id)
+  base.hipsY = -0.03 * (1 - run) * (0.5 + 0.5 * breath)
+  base.hipsX = a.tilt * 0.55 + run * 0.08
+  base.hipsZ = 0; base.hipsYaw = 0
+  base.spineX = a.tilt * 0.35 + run * 0.14 // tronco levemente à frente
+  base.spineZ = 0; base.spineY = 0
+  base.chestX = 0; base.neckX = -a.tilt * 0.4 - run * 0.12; base.headX = 0
+  for (let i = 0; i < 2; i++) {
+    const ph = a.phase + i * Math.PI
+    const sw = Math.sin(ph), cw = Math.cos(ph)
+    // joelhos altos: avanço grande, recuo curto
+    const flex = run * (sw > 0 ? -1.05 * sw : -0.32 * sw)
+    const knee = 0.16 + run * (Math.max(0, cw) * 1.55 + 0.2)
+    setLeg(base, i, flex, 0.04, 0, knee, run * 0.35 * Math.max(0, cw))
+    // braço oposto à perna, cotovelo a ~90° na corrida
+    setArm(base, i, run * 0.95 * sw + 0.05 * (1 - run), 0.12 + run * 0.05, 0, -0.25 - run * 0.85)
+  }
+  base.hipsY -= run * (0.05 + 0.035 * Math.cos(2 * a.phase))
+
+  // no ar (pulo normal): perna de ataque recolhida, braços acima
+  if (a.air > 0.01) {
+    const w = a.air
+    copyPose(tmp, base)
+    setLeg(tmp, k, -0.75, 0.08, 0, 1.25, 0.35)
+    setLeg(tmp, o, 0.3, 0.05, 0, 0.7, 0.45)
+    setArm(tmp, 0, -2.0, 0.3, 0, -0.25); setArm(tmp, 1, -1.85, 0.35, 0, -0.25)
+    tmp.spineX = -0.08
+    lerpPose(base, base, tmp, w)
+  }
+  copyPose(q, base)
+
+  // ------------------------------------------------ antecipação (peito / chapa / cabeça)
+  const an = anticipate(g, p)
+  if (an.act !== 'none') a.action = an.act
+  const wT = an.act === 'none' ? 0 : an.w
+  a.actW += (wT - a.actW) * Math.min(1, (wT > a.actW ? 9 : 5) * dt)
+  if (a.actW < 0.02 && an.act === 'none') a.action = 'none'
+  // chapa em malha fechada: a flexão do quadril corrige o erro entre a altura do
+  // peito do pé (lida do rig no passo anterior) e a altura da bola
+  if (an.act === 'chapa' && a.action === 'chapa') {
+    const err = an.hy - 0.12 - (a.c.instep[k].y - p.y)
+    a.reach = clamp(a.reach + clamp(err, -0.5, 0.5) * 9 * dt * a.actW, 0, 1)
+  } else if (a.action !== 'chapa' && p.hitT <= 0) a.reach += (0.3 - a.reach) * Math.min(1, 4 * dt)
+
+  // follow-through após o contato (p.hitT: 0.3 → 0)
+  const hp = p.hitT > 0 && p.attackT < 0 ? 1 - clamp(p.hitT / 0.3, 0, 1) : -1
+  const hitE = hp >= 0 ? Math.sin(Math.PI * Math.min(1, hp * 1.4)) : 0
+  const hitAct: Action = hp >= 0 ? (p.hitKind === 'foot' ? 'chapa' : p.hitKind === 'body' ? 'peito' : 'cabeca') : 'none'
+  const act = hitAct !== 'none' ? hitAct : a.action
+  const w = hitAct !== 'none' ? Math.max(a.actW, 1 - hp * 0.6) : a.actW
+
+  if (act !== 'none' && w > 0.001 && p.attackT < 0) {
+    copyPose(tmp, q)
+    if (act === 'peito') poseChest(tmp, hitAct === 'peito' ? hitE : 0)
+    else if (act === 'chapa') poseChapa(tmp, k, a.reach, hitAct === 'chapa' ? hitE : 0, p.onGround)
+    else poseHeader(tmp, hitAct === 'cabeca' ? hitE : 0, a.air)
+    lerpPose(q, q, tmp, clamp(w, 0, 1))
+  }
+
+  // ------------------------------------------------ Shark Attack (3 fases)
+  if (p.attackT >= 0) sharkPose(q, k, p.attackT, q)
+
+  // ------------------------------------------------ aterrissagem: flexão de joelhos
+  if (a.landT > 0) {
+    a.landT -= dt
+    const e = Math.sin(Math.PI * clamp(1 - a.landT / 0.26, 0, 1))
+    q.hipsY -= 0.16 * e
+    q.spineX += 0.22 * e
+    for (let i = 0; i < 2; i++) {
+      q[i === 0 ? 'legX0' : 'legX1'] -= 0.45 * e
+      q[i === 0 ? 'kneeX0' : 'kneeX1'] += 0.85 * e
+      q[i === 0 ? 'footX0' : 'footX1'] -= 0.3 * e
+      q[i === 0 ? 'armX0' : 'armX1'] -= 0.35 * e
+    }
+  }
+
+  // ------------------------------------------------ suavização e aplicação no rig
+  const lambda = p.attackT >= 0 ? 34 : hitAct !== 'none' ? 30 : a.actW > 0.05 ? 18 : 13
+  dampPose(a.pose, q, lambda, dt)
+
+  const r = a.rig
+  r.root.position.set(p.x, p.y, a.z)
+  r.root.rotation.set(0, a.ang, 0)
+  applyPose(r, a.pose)
+  r.root.updateMatrixWorld(true)
+
+  // ------------------------------------------------ hitbox dinâmica (posições mundiais)
+  const c = a.c
+  c.prevToe.x = c.toe[k].x; c.prevToe.y = c.toe[k].y
+  for (let i = 0; i < 2; i++) {
+    readXY(r.anchor.toe[i], c.toe[i])
+    readXY(r.anchor.instep[i], c.instep[i])
+    readXY(r.knee[i], c.knee[i])
+    readXY(r.leg[i], c.hip[i])
+  }
+  readXY(r.anchor.chest, c.chest)
+  readXY(r.anchor.head, c.head)
+  readXY(r.hips, c.pelvis)
+  readXY(r.neck, c.neck)
+}
+
+/** Peito: extensão lombar ~35°, peito para cima/frente, braços abertos, joelhos amortecendo */
+function poseChest(q: Pose, hit: number) {
+  q.hipsX = 0.12 - 0.05 * hit
+  q.hipsY = -0.1 + 0.08 * hit
+  q.spineX = -0.6 + 0.2 * hit // ~34° de extensão; no contato o peito empurra para cima
+  q.chestX = -0.18 - 0.1 * hit
+  q.neckX = -0.3 + 0.1 * hit; q.headX = -0.1
+  q.spineZ = 0; q.spineY = 0
+  for (let i = 0; i < 2; i++) {
+    setLeg(q, i, -0.32 + 0.22 * hit, 0.08, 0.1, 0.62 - 0.45 * hit, 0.28 - 0.15 * hit)
+    // braços abertos lateralmente com rotação externa dos ombros
+    setArm(q, i, 0.2 - 0.35 * hit, 1.2 + 0.15 * hit, 0.7, -0.35)
+  }
+}
+
+/** Chapa: perna de apoio plantada, quadril girando, perna de ataque abduzida ~60° e tornozelo a 90° */
+function poseChapa(q: Pose, k: number, reach: number, hit: number, grounded: boolean) {
+  const o = 1 - k
+  const sk = k === 0 ? 1 : -1
+  q.hipsYaw = sk * (0.32 + 0.1 * hit)
+  q.hipsX = -0.06
+  q.hipsY = -0.07
+  q.spineZ = sk * 0.3 // contrapeso: tronco inclina para o lado da perna de apoio
+  q.spineY = -sk * 0.2
+  q.spineX = -0.14 // tronco levemente para trás, abrindo espaço para a perna subir
+  q.neckX = 0.45 // olhando para a bola
+  // perna de apoio levemente flexionada
+  setLeg(q, o, grounded ? -0.12 : -0.4, 0.02, 0, grounded ? 0.42 : 0.9, 0.3)
+  // perna de ataque: flexão segue a altura da bola, abdução ~60°, rotação externa expõe a face interna
+  const flex = -(0.35 + 1.75 * reach) - 0.35 * hit
+  setLeg(q, k, flex, 1.0, 1.1, 1.5 - 0.45 * reach - 0.35 * hit, -0.3, -0.45)
+  // braços para equilíbrio
+  setArm(q, k, -0.25, 0.75, 0.2, -0.4)
+  setArm(q, o, -0.45, 1.0, 0.2, -0.35)
+}
+
+/** Cabeçada: pescoço e tronco armam para trás e estendem rápido para frente no contato */
+function poseHeader(q: Pose, hit: number, air: number) {
+  q.spineX = -0.28 + 0.75 * hit
+  q.hipsX = q.hipsX * 0.5 - 0.05 + 0.15 * hit
+  q.chestX = -0.08 + 0.2 * hit
+  q.neckX = -0.5 + 1.05 * hit
+  q.headX = -0.15 + 0.3 * hit
+  const up = 0.6 + 0.4 * air
+  setArm(q, 0, -0.55 * up - 0.4 * hit, 0.55, 0.2, -0.35)
+  setArm(q, 1, -0.55 * up - 0.4 * hit, 0.55, 0.2, -0.35)
+}

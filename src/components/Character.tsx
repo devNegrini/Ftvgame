@@ -1,0 +1,287 @@
+import { useMemo, useRef, type MutableRefObject } from 'react'
+import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+import { session } from '../game/session'
+import { isFute } from '../game/engine'
+import { BONE, HIPS_Y, RIG_SCALE, S, boneList } from '../game/rig'
+
+const LOOK = [
+  { skin: '#e3a87a', shirt: '#2f7bff', shorts: '#12306e', band: '#ffd23f', hair: '#3a2416', stripe: '#ffffff' },
+  { skin: '#9a6240', shirt: '#ff8a1f', shorts: '#8c3b06', band: '#ffffff', hair: '#16110e', stripe: '#ffe7c2' },
+]
+
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+
+/** textura "n/3" para o indicador de toques */
+function badge(text: string, color: string) {
+  const c = document.createElement('canvas')
+  c.width = 256; c.height = 128
+  const x = c.getContext('2d')!
+  x.fillStyle = 'rgba(10,20,40,.78)'
+  x.beginPath(); x.roundRect(8, 8, 240, 112, 40); x.fill()
+  x.lineWidth = 8; x.strokeStyle = color; x.stroke()
+  x.fillStyle = '#fff'
+  x.font = '900 70px "Arial Black", Impact, sans-serif'
+  x.textAlign = 'center'; x.textBaseline = 'middle'
+  x.fillText(text, 128, 68)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+type GRef = MutableRefObject<THREE.Group | null>
+const useRefs = (n: number) => Array.from({ length: n }, () => useRef<THREE.Group>(null)) // eslint-disable-line react-hooks/rules-of-hooks
+
+/** Esferas de debug da hitbox (tecla H): cor por tipo de contato */
+const DEBUG_PTS = [
+  { key: 'toe', color: '#ff3b3b', r: 0.3 },
+  { key: 'instep', color: '#ffd23f', r: 0.3 },
+  { key: 'chest', color: '#3bff7a', r: 0.44 },
+  { key: 'head', color: '#3bc8ff', r: 0.4 },
+] as const
+
+/**
+ * Personagem procedural articulado. A hierarquia de grupos espelha o rig do
+ * motor (src/game/rig.ts): a cada frame copiamos a transformação local de cada
+ * osso, então o que se vê é exatamente o esqueleto usado na hitbox.
+ *
+ *   root ─ hips ─ spine ─ chest ─ neck ─ head
+ *               │                 ├ arm ─ elbow   (x2)
+ *               └ leg ─ knee ─ foot              (x2)
+ */
+export function Character({ index }: { index: 0 | 1 }) {
+  const look = LOOK[index]
+  // ordem idêntica a boneList(): root, hips, spine, chest, neck, head, leg0, knee0, foot0, leg1, knee1, foot1, arm0, elbow0, arm1, elbow1
+  const bones = useRefs(16)
+  const [root, hips, spine, chest, neck, head] = bones
+  const leg: GRef[] = [bones[6], bones[9]]
+  const knee: GRef[] = [bones[7], bones[10]]
+  const foot: GRef[] = [bones[8], bones[11]]
+  const arm: GRef[] = [bones[12], bones[14]]
+  const elbow: GRef[] = [bones[13], bones[15]]
+  // âncoras de contato no visual (para o debug via getWorldPosition)
+  const aToe = useRefs(2), aInstep = useRefs(2), aChest = useRef<THREE.Group>(null), aHead = useRef<THREE.Group>(null)
+  const dbg = DEBUG_PTS.map(() => useRef<THREE.Mesh>(null)) // eslint-disable-line react-hooks/rules-of-hooks
+
+  const shadow = useRef<THREE.Mesh>(null)
+  const tag = useRef<THREE.Sprite>(null)
+
+  const mats = useMemo(() => ({
+    skin: new THREE.MeshStandardMaterial({ color: look.skin, flatShading: true, roughness: 0.8 }),
+    shirt: new THREE.MeshStandardMaterial({ color: look.shirt, flatShading: true, roughness: 0.7 }),
+    shorts: new THREE.MeshStandardMaterial({ color: look.shorts, flatShading: true, roughness: 0.7 }),
+    stripe: new THREE.MeshStandardMaterial({ color: look.stripe, flatShading: true }),
+    band: new THREE.MeshStandardMaterial({ color: look.band, flatShading: true, side: THREE.DoubleSide }),
+    hair: new THREE.MeshStandardMaterial({ color: look.hair, flatShading: true, roughness: 1 }),
+    eye: new THREE.MeshBasicMaterial({ color: '#111' }),
+  }), [look])
+
+  const tex = useMemo(() => ({
+    saque: badge('SAQUE', '#ffd23f'),
+    t: [badge('1/3', '#7fe3ff'), badge('2/3', '#ffd23f'), badge('3/3', '#ff9a3c'), badge('4/3', '#ff4d4d')],
+  }), [])
+
+  const st = useRef({ tagTex: null as THREE.Texture | null, pop: 0 })
+  const wp = useMemo(() => new THREE.Vector3(), [])
+
+  useFrame((_, dtRaw) => {
+    const g = session.g
+    if (!g || !root.current) return
+    const dt = Math.min(dtRaw, 0.05)
+    const p = g.players[index]
+    const s = st.current
+    const fute = isFute(g)
+    const rig = p.anim.rig
+
+    // copia a pose resolvida no motor (passo fixo) para o esqueleto visual
+    const src = boneList(rig)
+    for (let i = 0; i < src.length; i++) {
+      const v = bones[i].current
+      if (!v) continue
+      v.position.copy(src[i].position)
+      v.quaternion.copy(src[i].quaternion)
+      v.scale.copy(src[i].scale)
+    }
+    const z = p.anim.z
+
+    // debug da hitbox: posições mundiais das âncoras do VISUAL (devem coincidir com o motor)
+    const show = session.debug
+    const k = p.anim.kick
+    const anchors = [aToe[k].current, aInstep[k].current, aChest.current, aHead.current]
+    // mesmos raios dinâmicos do motor (engine.ts › playerCollide)
+    const chapa = p.anim.action === 'chapa' ? p.anim.actW : 0
+    const peito = p.anim.action === 'peito' ? p.anim.actW : 0
+    const scale = [1, (0.3 + 0.16 * chapa) / 0.3, (0.44 + 0.08 * peito - 0.26 * chapa) / 0.44, 1]
+    const on = [true, true, true, chapa + peito < 0.5]
+    for (let i = 0; i < DEBUG_PTS.length; i++) {
+      const m = dbg[i].current
+      if (!m) continue
+      m.visible = show && on[i]
+      if (!m.visible || !anchors[i]) continue
+      anchors[i]!.getWorldPosition(wp)
+      m.position.copy(wp)
+      m.scale.setScalar(scale[i])
+    }
+
+    // sombra no chão
+    if (shadow.current) {
+      shadow.current.position.set(p.x, 0.025, z)
+      const kk = 1 - clamp(p.y / 4.5, 0, 0.7)
+      shadow.current.scale.set(1.25 * kk, 1.25 * kk, 1)
+      ;(shadow.current.material as THREE.MeshBasicMaterial).opacity = 0.3 * kk
+    }
+
+    // indicador de toques 1/3, 2/3, 3/3
+    if (tag.current) {
+      const b = g.ball
+      const mine = g.touches[p.team]
+      let showTex: THREE.Texture | null = null
+      let alpha = 1
+      if (fute && g.phase === 'ready' && g.server === p.team && !g.demo) { showTex = tex.saque }
+      else if (fute && g.lastTouch === p.team && mine > 0 && g.phase !== 'ready') {
+        const onOwnSide = p.team === 0 ? b.x < 0.3 : b.x > -0.3
+        const age = g.time - g.lastTouchT
+        if (onOwnSide || age < 1.0) {
+          showTex = tex.t[clamp(mine - 1, 0, 3)]
+          if (!onOwnSide) alpha = clamp(1 - (age - 0.6) / 0.4, 0, 1)
+        }
+      }
+      const mat = tag.current.material as THREE.SpriteMaterial
+      if (showTex !== s.tagTex) {
+        s.tagTex = showTex
+        if (showTex) { mat.map = showTex; mat.needsUpdate = true; s.pop = 1 }
+      }
+      tag.current.visible = !!showTex
+      mat.opacity = alpha
+      s.pop = Math.max(0, s.pop - dt * 5)
+      const sc = 1 + s.pop * 0.35
+      tag.current.scale.set(1.5 * sc, 0.75 * sc, 1)
+      tag.current.position.set(p.x, p.y + 2.75 + Math.sin(g.time * 4) * 0.04, z)
+    }
+  })
+
+  return (
+    <>
+      <group ref={root} scale={RIG_SCALE}>
+        <group ref={hips} position={[0, HIPS_Y, 0]}>
+          {/* quadril / bermuda */}
+          <mesh material={mats.shorts} castShadow position={[0, 0.02, 0]} scale={[1.15, 1, 0.78]}>
+            <cylinderGeometry args={[0.27, 0.29, 0.3, 8]} />
+          </mesh>
+          {[-1, 1].map((sx) => (
+            <mesh key={sx} material={mats.stripe} position={[sx * 0.285, 0.02, 0]} scale={[0.15, 1, 0.5]}>
+              <boxGeometry args={[0.1, 0.3, 0.3]} />
+            </mesh>
+          ))}
+
+          {/* coluna lombar (pivô da extensão do peito) */}
+          <group ref={spine} position={[0, BONE.spineY, 0]}>
+            <mesh material={mats.shirt} castShadow position={[0, 0.13, 0]} scale={[1.2, 1, 0.72]}>
+              <cylinderGeometry args={[0.29, 0.25, 0.3, 8]} />
+            </mesh>
+            <mesh material={mats.stripe} position={[0, 0.1, 0.185]} scale={[1.1, 0.07, 0.1]}>
+              <boxGeometry args={[0.5, 1, 1]} />
+            </mesh>
+
+            {/* tórax */}
+            <group ref={chest} position={[0, BONE.chestY, 0]}>
+              <mesh material={mats.shirt} castShadow position={[0, 0.17, 0]} scale={[1.2, 1, 0.74]}>
+                <cylinderGeometry args={[0.33, 0.29, 0.42, 8]} />
+              </mesh>
+              {[-1, 1].map((sx) => (
+                <mesh key={sx} material={mats.skin} castShadow position={[sx * 0.4, BONE.shoulderY, 0]}>
+                  <icosahedronGeometry args={[0.12, 0]} />
+                </mesh>
+              ))}
+              <group ref={aChest} position={[0, 0.2, 0.2]} />
+
+              {/* pescoço + cabeça */}
+              <group ref={neck} position={[0, BONE.neckY, 0]}>
+                <mesh material={mats.skin} position={[0, 0.02, 0]}>
+                  <cylinderGeometry args={[0.08, 0.1, 0.14, 6]} />
+                </mesh>
+                <group ref={head} position={[0, BONE.headY, 0]}>
+                  <mesh material={mats.skin} castShadow>
+                    <icosahedronGeometry args={[0.26, 1]} />
+                  </mesh>
+                  <mesh material={mats.hair} position={[0, 0.06, -0.02]} rotation={[-0.25, 0, 0]}>
+                    <sphereGeometry args={[0.275, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
+                  </mesh>
+                  <mesh material={mats.band} position={[0, 0.1, 0]} rotation={[-0.12, 0, 0]}>
+                    <cylinderGeometry args={[0.272, 0.272, 0.09, 12, 1, true]} />
+                  </mesh>
+                  {[-1, 1].map((sx) => (
+                    <mesh key={sx} material={mats.eye} position={[sx * 0.1, 0.02, 0.235]}>
+                      <sphereGeometry args={[0.025, 6, 6]} />
+                    </mesh>
+                  ))}
+                  <mesh material={mats.skin} position={[0, -0.03, 0.26]}>
+                    <icosahedronGeometry args={[0.04, 0]} />
+                  </mesh>
+                  <group ref={aHead} position={[0, 0.06, 0.1]} />
+                </group>
+              </group>
+
+              {/* braços: ombro → cotovelo */}
+              {[0, 1].map((i) => (
+                <group key={i} ref={arm[i]} position={[S[i] * BONE.shoulderX, BONE.shoulderY, 0]}>
+                  <mesh material={mats.skin} castShadow position={[0, -0.18, 0]}>
+                    <capsuleGeometry args={[0.065, 0.26, 3, 6]} />
+                  </mesh>
+                  <group ref={elbow[i]} position={[0, -BONE.upperArm, 0]}>
+                    <mesh material={mats.skin} castShadow position={[0, -0.14, 0]}>
+                      <capsuleGeometry args={[0.055, 0.2, 3, 6]} />
+                    </mesh>
+                    <mesh material={mats.skin} position={[0, -0.3, 0.01]}>
+                      <icosahedronGeometry args={[0.06, 0]} />
+                    </mesh>
+                  </group>
+                </group>
+              ))}
+            </group>
+          </group>
+
+          {/* pernas: quadril → joelho → tornozelo */}
+          {[0, 1].map((i) => (
+            <group key={i} ref={leg[i]} position={[S[i] * BONE.hipW, BONE.hipDrop, 0]}>
+              <mesh material={mats.shorts} position={[0, -0.12, 0]}>
+                <cylinderGeometry args={[0.135, 0.15, 0.26, 7]} />
+              </mesh>
+              <mesh material={mats.skin} castShadow position={[0, -0.28, 0]}>
+                <capsuleGeometry args={[0.105, 0.2, 3, 7]} />
+              </mesh>
+              <group ref={knee[i]} position={[0, -BONE.thigh, 0]}>
+                <mesh material={mats.skin} castShadow position={[0, -0.2, 0]}>
+                  <capsuleGeometry args={[0.085, 0.22, 3, 7]} />
+                </mesh>
+                <group ref={foot[i]} position={[0, -BONE.shin, 0]}>
+                  <mesh material={mats.skin} castShadow position={[0, -0.03, 0.07]}>
+                    <boxGeometry args={[0.15, 0.08, 0.28]} />
+                  </mesh>
+                  <group ref={aToe[i]} position={[0, -0.05, 0.13]} />
+                  <group ref={aInstep[i]} position={[-S[i] * 0.08, -0.04, 0.06]} />
+                </group>
+              </group>
+            </group>
+          ))}
+        </group>
+      </group>
+
+      {/* debug da hitbox dinâmica (tecla H) */}
+      {DEBUG_PTS.map((d, i) => (
+        <mesh key={d.key} ref={dbg[i]} visible={false} renderOrder={30}>
+          <sphereGeometry args={[d.r, 12, 8]} />
+          <meshBasicMaterial color={d.color} wireframe transparent opacity={0.7} depthTest={false} />
+        </mesh>
+      ))}
+
+      <mesh ref={shadow} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.55, 20]} />
+        <meshBasicMaterial color="#000" transparent opacity={0.3} depthWrite={false} />
+      </mesh>
+      <sprite ref={tag} renderOrder={20}>
+        <spriteMaterial transparent depthTest={false} />
+      </sprite>
+    </>
+  )
+}

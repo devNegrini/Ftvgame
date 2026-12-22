@@ -1,0 +1,115 @@
+import type { GameEvent } from './types'
+
+let ctx: AudioContext | null = null
+let master: GainNode | null = null
+let ambientStarted = false
+let muted = false
+
+export function ensureAudio() {
+  if (!ctx) {
+    try {
+      ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)()
+      master = ctx.createGain()
+      master.gain.value = muted ? 0 : 0.8
+      master.connect(ctx.destination)
+    } catch { return null }
+  }
+  if (ctx.state === 'suspended') void ctx.resume()
+  if (!ambientStarted) { ambientStarted = true; startAmbient() }
+  return ctx
+}
+
+export function setMuted(m: boolean) {
+  muted = m
+  if (master) master.gain.value = m ? 0 : 0.8
+}
+
+function noiseBuffer(c: AudioContext, seconds: number, brown = false) {
+  const buf = c.createBuffer(1, Math.floor(c.sampleRate * seconds), c.sampleRate)
+  const d = buf.getChannelData(0)
+  let last = 0
+  for (let i = 0; i < d.length; i++) {
+    const w = Math.random() * 2 - 1
+    if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5 } else d[i] = w
+  }
+  return buf
+}
+
+function startAmbient() {
+  if (!ctx || !master) return
+  const src = ctx.createBufferSource()
+  src.buffer = noiseBuffer(ctx, 6, true)
+  src.loop = true
+  const lp = ctx.createBiquadFilter()
+  lp.type = 'lowpass'
+  lp.frequency.value = 700
+  const g = ctx.createGain()
+  g.gain.value = 0.22
+  const lfo = ctx.createOscillator()
+  lfo.frequency.value = 0.11
+  const lfoG = ctx.createGain()
+  lfoG.gain.value = 0.12
+  lfo.connect(lfoG).connect(g.gain)
+  src.connect(lp).connect(g).connect(master)
+  src.start()
+  lfo.start()
+}
+
+function tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0) {
+  if (!ctx || !master) return
+  const t = ctx.currentTime + delay
+  const o = ctx.createOscillator()
+  const g = ctx.createGain()
+  o.type = type
+  o.frequency.setValueAtTime(freq, t)
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur)
+  g.gain.setValueAtTime(vol, t)
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  o.connect(g).connect(master)
+  o.start(t)
+  o.stop(t + dur + 0.02)
+}
+
+function noise(dur: number, vol: number, freq: number, delay = 0) {
+  if (!ctx || !master) return
+  const t = ctx.currentTime + delay
+  const s = ctx.createBufferSource()
+  s.buffer = noiseBuffer(ctx, dur)
+  const f = ctx.createBiquadFilter()
+  f.type = 'bandpass'
+  f.frequency.value = freq
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(vol, t)
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  s.connect(f).connect(g).connect(master)
+  s.start(t)
+}
+
+export function sfx(e: GameEvent, v = 1) {
+  if (!ctx || muted) return
+  switch (e.type) {
+    case 'hit':
+      if (e.power) { tone(110, 0.22, 'sawtooth', 0.35 * v, 45); noise(0.18, 0.5 * v, 1800) }
+      else { tone(200, 0.1, 'sine', 0.45 * v, 90); noise(0.05, 0.2 * v, 900) }
+      break
+    case 'net': tone(300, 0.08, 'triangle', 0.18 * v, 180); noise(0.12, 0.12 * v, 3000); break
+    case 'land': noise(0.16, 0.22 * v * e.power, 500); break
+    case 'jump': noise(0.06, 0.08 * v, 400); break
+    case 'attack': tone(420, 0.18, 'sine', 0.1 * v, 900); break
+    case 'point':
+      tone(880, 0.14, 'square', 0.12 * v, undefined, 0.05)
+      tone(880, 0.3, 'square', 0.12 * v, undefined, 0.22)
+      break
+    case 'over':
+      ;[523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, 'triangle', 0.2 * v, undefined, i * 0.14))
+      break
+    case 'altinhaEnd':
+      if (e.record) [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.2 * v, undefined, i * 0.12))
+      else tone(300, 0.4, 'sine', 0.2 * v, 120)
+      break
+    case 'wind': noise(0.9, 0.35 * v, 1200); break
+    case 'ready': tone(660, 0.08, 'sine', 0.1 * v); break
+    case 'play': tone(990, 0.12, 'sine', 0.12 * v); break
+    default: break
+  }
+}
