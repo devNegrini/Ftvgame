@@ -65,20 +65,67 @@ function makeGlow() {
   return new THREE.CanvasTexture(c)
 }
 
-const TRAIL_N = 30
+const TRAIL_N = 40
+/** distância entre amostras do rastro (m) */
+const TRAIL_STEP = 0.16
+
+/**
+ * Rastro da bola como fita contínua virada para a câmera: afina até a ponta, borda suave e
+ * núcleo quente (branco → laranja nos ataques fortes). Brilho aditivo, sem escrever profundidade.
+ * Uma única malha de 2·TRAIL_N vértices atualizada por quadro.
+ */
+function makeTrail() {
+  const g = new THREE.BufferGeometry()
+  const pos = new Float32Array(TRAIL_N * 2 * 3)
+  const uv = new Float32Array(TRAIL_N * 2 * 2)
+  const idx: number[] = []
+  for (let i = 0; i < TRAIL_N; i++) {
+    const t = i / (TRAIL_N - 1)
+    uv.set([t, 0, t, 1], i * 4)
+    if (i < TRAIL_N - 1) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) }
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage))
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    uniforms: { uPower: { value: 0 }, uSpeed: { value: 0 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform float uPower; uniform float uSpeed; varying vec2 vUv;
+      void main(){
+        float t = vUv.x;                         // 0 na bola, 1 na ponta
+        float across = abs(vUv.y * 2.0 - 1.0);
+        float edge = 1.0 - smoothstep(0.15, 1.0, across);
+        float core = 1.0 - smoothstep(0.0, 0.45, across);
+        float fade = pow(1.0 - t, 1.6);
+        vec3 fire = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.86, 0.55), core * (1.0 - t));
+        vec3 wind = vec3(0.92, 0.96, 1.0);
+        vec3 col = mix(wind, fire, step(0.01, uPower));
+        float a = edge * fade * max(uPower * 0.95, uSpeed * 0.32);
+        gl_FragColor = vec4(col * a, a);
+      }`,
+  })
+  const mesh = new THREE.Mesh(g, m)
+  mesh.frustumCulled = false
+  mesh.renderOrder = 14
+  return mesh
+}
 
 export function Ball() {
   const group = useRef<THREE.Group>(null)
   const mesh = useRef<THREE.Group>(null)
   const shadow = useRef<THREE.Mesh>(null)
   const glow = useRef<THREE.Sprite>(null)
-  const trail = useRef<THREE.InstancedMesh>(null)
+  const trail = useMemo(makeTrail, [])
+  const tan = useMemo(() => new THREE.Vector3(), [])
+  const view = useMemo(() => new THREE.Vector3(), [])
+  const side = useMemo(() => new THREE.Vector3(), [])
   const map = useMemo(makeBallTexture, [])
   const glowTex = useMemo(makeGlow, [])
   const q = useMemo(() => new THREE.Quaternion(), [])
   const dq = useMemo(() => new THREE.Quaternion(), [])
   const axis = useMemo(() => new THREE.Vector3(), [])
-  const dummy = useMemo(() => new THREE.Object3D(), [])
   const hist = useRef<{ x: number; y: number; z: number }[]>([])
   // achatamento no impacto (squash & stretch)
   const squash = useRef<THREE.Group>(null)
@@ -107,9 +154,9 @@ export function Ball() {
     return () => { session.listeners.delete(on) }
   }, [])
   const xAxis = useMemo(() => new THREE.Vector3(1, 0, 0), [])
-  useEffect(() => () => { map.dispose(); glowTex.dispose() }, [map, glowTex])
+  useEffect(() => () => { map.dispose(); glowTex.dispose(); trail.geometry.dispose(); (trail.material as THREE.Material).dispose() }, [map, glowTex, trail])
 
-  useFrame((_, dtRaw) => {
+  useFrame((state, dtRaw) => {
     const g = session.g
     if (!g || !group.current) return
     const dt = Math.min(dtRaw, 0.05)
@@ -162,24 +209,35 @@ export function Ball() {
       h.unshift({ x: b.x, y: b.y, z: b.z })
     } else {
       const d = Math.hypot(b.x - last.x, b.y - last.y, b.z - last.z)
-      const n = Math.floor(d / 0.22)
+      const n = Math.floor(d / TRAIL_STEP)
       for (let i = 1; i <= n; i++) {
-        const k = (i * 0.22) / d
+        const k = (i * TRAIL_STEP) / d
         h.unshift({ x: last.x + (b.x - last.x) * k, y: last.y + (b.y - last.y) * k, z: last.z + (b.z - last.z) * k })
       }
     }
     if (h.length > TRAIL_N) h.length = TRAIL_N
-    if (trail.current) {
-      for (let i = 0; i < TRAIL_N; i++) {
-        const p = h[i] || h[h.length - 1] || { x: b.x, y: b.y, z: b.z }
-        const k = (1 - i / TRAIL_N) * power
-        dummy.position.set(p.x, p.y, p.z)
-        dummy.scale.setScalar(Math.max(0.0001, k * 0.95))
-        dummy.updateMatrix()
-        trail.current.setMatrixAt(i, dummy.matrix)
-      }
-      trail.current.instanceMatrix.needsUpdate = true
+    // fita: cada amostra vira dois vértices afastados perpendicularmente à direção e à câmera
+    const speed = Math.hypot(b.vx, b.vy, b.vz)
+    const tm = trail.material as THREE.ShaderMaterial
+    tm.uniforms.uPower.value = power
+    tm.uniforms.uSpeed.value = THREE.MathUtils.smoothstep(speed, 13, 24)
+    const pos = trail.geometry.attributes.position as THREE.BufferAttribute
+    const arr = pos.array as Float32Array
+    const camPos = state.camera.position
+    for (let i = 0; i < TRAIL_N; i++) {
+      const p = h[Math.min(i, h.length - 1)] || b
+      const pa = h[Math.max(0, Math.min(i - 1, h.length - 1))] || b
+      const pb = h[Math.min(i + 1, h.length - 1)] || b
+      tan.set(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z)
+      if (tan.lengthSq() < 1e-8) tan.set(1, 0, 0)
+      view.set(camPos.x - p.x, camPos.y - p.y, camPos.z - p.z)
+      side.crossVectors(tan, view).normalize()
+      const t = i / (TRAIL_N - 1)
+      const w = BALL_R * (0.95 + 0.6 * power) * Math.pow(1 - t, 0.7) * (i < h.length ? 1 : 0)
+      arr[i * 6] = p.x + side.x * w; arr[i * 6 + 1] = p.y + side.y * w; arr[i * 6 + 2] = p.z + side.z * w
+      arr[i * 6 + 3] = p.x - side.x * w; arr[i * 6 + 4] = p.y - side.y * w; arr[i * 6 + 5] = p.z - side.z * w
     }
+    pos.needsUpdate = true
   })
 
   const fallbackBall = (
@@ -211,10 +269,7 @@ export function Ball() {
       <sprite ref={glow} renderOrder={15}>
         <spriteMaterial map={glowTex} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
       </sprite>
-      <instancedMesh ref={trail} args={[undefined, undefined, TRAIL_N]} frustumCulled={false} renderOrder={14}>
-        <sphereGeometry args={[BALL_R, 10, 8]} />
-        <meshBasicMaterial color="#ff8f1f" transparent opacity={0.5} depthWrite={false} />
-      </instancedMesh>
+      <primitive object={trail} />
     </>
   )
 }
