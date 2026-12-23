@@ -41,14 +41,15 @@ function makeSkin(src: THREE.MeshStandardMaterial) {
     normalMap: src.normalMap,
     normalScale: src.normalScale,
     roughnessMap: src.roughnessMap,
-    roughness: 0.82,
+    roughness: 0.74,
     metalness: 0,
-    sheen: 0.45,
-    sheenColor: new THREE.Color('#ff9f86'),
-    sheenRoughness: 0.5,
-    specularIntensity: 0.5,
-    specularColor: new THREE.Color('#ffe6dc'),
-    envMapIntensity: 0.65,
+    // aveludado discreto e quase neutro (o tom quente vem do espalhamento, não do brilho)
+    sheen: 0.22,
+    sheenColor: new THREE.Color('#ffd2c2'),
+    sheenRoughness: 0.45,
+    specularIntensity: 0.55,
+    specularColor: new THREE.Color('#fff1ea'),
+    envMapIntensity: 0.8,
   })
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace(
@@ -58,12 +59,57 @@ function makeSkin(src: THREE.MeshStandardMaterial) {
         `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
         float ndlRaw = dot( geometryNormal, directLight.direction );
         float sssAmt = max( saturate( ( ndlRaw + 0.55 ) / 1.55 ) - saturate( ndlRaw ), 0.0 );
-        reflectedLight.directDiffuse += directLight.color * sssAmt * vec3( 1.0, 0.36, 0.22 ) * BRDF_Lambert( material.diffuseColor ) * 1.35;`,
+        reflectedLight.directDiffuse += directLight.color * sssAmt * vec3( 1.0, 0.42, 0.3 ) * BRDF_Lambert( material.diffuseColor ) * 0.95;`,
       ),
     )
   }
-  m.customProgramCacheKey = () => 'pele-sss-v1'
+  m.customProgramCacheKey = () => 'pele-sss-v2'
   return m
+}
+
+/**
+ * Cabelo (cartões com recorte alfa): brilho anisotrópico ao longo dos fios, sheen claro nas
+ * pontas e alpha-to-coverage (bordas suaves quando há MSAA, sem o serrilhado do recorte).
+ */
+function makeHair(src: THREE.MeshStandardMaterial) {
+  const base = new THREE.Color(1, 1, 1)
+  const m = new THREE.MeshPhysicalMaterial({
+    name: src.name,
+    map: src.map,
+    normalMap: src.normalMap,
+    alphaTest: 0.42,
+    alphaToCoverage: true,
+    side: THREE.DoubleSide,
+    roughness: 0.48,
+    metalness: 0,
+    anisotropy: 0.75,
+    anisotropyRotation: Math.PI / 2,
+    specularIntensity: 0.7,
+    sheen: 0.5,
+    sheenRoughness: 0.35,
+    sheenColor: base.multiplyScalar(0.55),
+    envMapIntensity: 0.5,
+  })
+  return m
+}
+
+/** Roupa (atlas do corpo): fibra do tecido como sheen aveludado nas bordas, sem brilho plástico. */
+function makeCloth(src: THREE.MeshStandardMaterial) {
+  return new THREE.MeshPhysicalMaterial({
+    name: src.name,
+    map: src.map,
+    normalMap: src.normalMap,
+    normalScale: src.normalScale,
+    roughnessMap: src.roughnessMap,
+    roughness: 1,
+    metalness: 0,
+    sheen: 0.55,
+    sheenRoughness: 0.75,
+    sheenColor: new THREE.Color('#ffffff').multiplyScalar(0.45),
+    specularIntensity: 0.35,
+    envMapIntensity: 0.7,
+    side: src.side,
+  })
 }
 
 interface Bound {
@@ -99,10 +145,25 @@ export function PlayerModel({ index, id, onReady, rig }: { index: number; id: st
         const mat = m.material as THREE.MeshStandardMaterial
         // cabelo, cílios, sobrancelhas e olhos (recorte alfa): sem auto-sombra entre as camadas
         if (mat && mat.name.endsWith('_pele')) m.material = makeSkin(mat)
+        else if (mat && mat.name.endsWith('_atlas')) m.material = makeCloth(mat)
         const cutout = !!mat && mat.alphaTest > 0
         m.castShadow = !cutout
         m.receiveShadow = !cutout
-        if (cutout) mat.envMapIntensity = 0.6
+        if (cutout) {
+          const nm = mat.name.toLowerCase()
+          if (/high-poly|eye(?!brow|lash)/.test(nm)) {
+            // olhos: córnea úmida (reflexo nítido)
+            const eye = mat as THREE.MeshPhysicalMaterial
+            if (eye.isMeshPhysicalMaterial) { eye.clearcoat = 1; eye.clearcoatRoughness = 0.04 }
+            eye.roughness = 0.35
+            eye.envMapIntensity = 1
+          } else if (/eyebrow|eyelash/.test(nm)) {
+            mat.envMapIntensity = 0.4
+            mat.alphaToCoverage = true
+          } else {
+            m.material = makeHair(mat)
+          }
+        }
       }
     })
     const restOf = (n: string) => bones[n].getWorldQuaternion(new THREE.Quaternion())
