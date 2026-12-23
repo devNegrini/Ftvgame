@@ -13,6 +13,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { COURT, TEAMS } from '../game/constants'
 import { session } from '../game/session'
 import { useHud } from '../game/store'
+import { ARENAS, arenaById } from '../game/arenas'
 import { charById } from '../game/characters'
 import type { GameEvent } from '../game/types'
 import { addSandDetail } from '../game/sandDetail'
@@ -345,6 +346,8 @@ function Environment() {
 
 /* ------------------------------ ginásio ------------------------------ */
 export function Gym() {
+  const arena = arenaById(useHud((s) => s.arena))
+  const gt = arena.gym ?? ARENAS.find((a) => a.gym)!.gym!
   const { x0, x1, z0, z1, h } = GYM
   const W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2
   const { halfW, halfD } = COURT
@@ -377,15 +380,15 @@ export function Gym() {
   return (
     <group>
       <Environment />
-      <color attach="background" args={['#14171d']} />
-      <fog attach="fog" args={['#1f232b', 50, 130]} />
+      <color attach="background" args={[gt.bg]} />
+      <fog attach="fog" args={[gt.fog, 50, 130]} />
       {/* iluminação de ginásio: refletores de cima + reflexos do ambiente */}
       <ambientLight intensity={0.18} color="#fff6ea" />
       <hemisphereLight args={['#fff8ee', '#6b5236', 0.45]} />
       <directionalLight
         position={[4, 22, 9]}
-        intensity={2.6}
-        color="#fff3e0"
+        intensity={gt.lightI}
+        color={gt.light}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-18}
@@ -397,8 +400,8 @@ export function Gym() {
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
       />
-      <spotLight position={[-8, 14, 6]} angle={0.55} penumbra={0.6} intensity={180} distance={45} color="#fff1dc" />
-      <spotLight position={[8, 14, 6]} angle={0.55} penumbra={0.6} intensity={180} distance={45} color="#fff1dc" />
+      <spotLight position={[-8, 14, 6]} angle={0.55} penumbra={0.6} intensity={gt.spotI} distance={45} color={gt.spot} />
+      <spotLight position={[8, 14, 6]} angle={0.55} penumbra={0.6} intensity={gt.spotI} distance={45} color={gt.spot} />
 
       {/* piso de madeira com linhas pintadas de outras modalidades */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.01, cz]} receiveShadow>

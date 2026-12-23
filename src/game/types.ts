@@ -1,7 +1,13 @@
 import type { Pose, Rig } from './rig'
 
-/** só futevôlei 2×2: contra a CPU ou 2 jogadores locais */
-export type Mode = 'fute-cpu' | 'fute-2p'
+/**
+ * Futevôlei 2×2:
+ *  - fute-cpu: você + parceiro CPU contra a CPU · fute-2p: J1 × J2, cada um com parceiro CPU
+ *  - fute-local: 2 a 4 humanos no mesmo PC (quem é humano vem de GameOpts.control)
+ *  - fute-online: partida em rede (host roda o motor; clientes só recebem o estado)
+ *  - fute-mini: minigame (regras trocadas pelos ganchos de Game.hooks)
+ */
+export type Mode = 'fute-cpu' | 'fute-2p' | 'fute-local' | 'fute-online' | 'fute-mini'
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Phase = 'ready' | 'play' | 'point' | 'over'
 
@@ -9,13 +15,16 @@ export interface Input {
   /** direção desejada no plano da quadra (mundo X/Z, já convertida a partir da câmera), módulo ≤ 1 */
   mx: number
   mz: number
+  /** humano: TOCAR seguro · executor (CPU/assistência): pular */
   jump: boolean
-  /** borda: true quando o botão de ataque foi pressionado (consumido pelo motor) */
+  /** humano: borda do TOCAR (✕) · executor: Shark Attack */
   attack: boolean
-  /** borda: botão LEVANTAR (passe para o parceiro) */
+  /** humano: borda do COLOCAR (□): levantada a qualquer toque / ataque colocado */
   pass: boolean
-  /** borda: botão MANDAR (bola para o outro lado de primeira / de segunda) */
+  /** humano: borda do DEVOLVER (○): bola para o outro lado de primeira / de segunda */
   send: boolean
+  /** algum botão de ação seguro (segurar e soltar: a qualidade vem da hora de soltar) */
+  hold: boolean
 }
 
 export interface AIState {
@@ -36,7 +45,19 @@ export interface AIState {
   /** vai bloquear o próximo ataque adversário (decidido a cada toque) */
   block: boolean
   blockSerial: number
+  /** humano assistido: escolha a que o plano atual se refere */
+  choice: HumanChoice
+  /** pedido do humano já aplicado ao plano (parceiro CPU) */
+  callSeen: string
+  /** tipo do golpe: forte · colocado · curto (largada) · normal */
+  shot: 'normal' | 'strong' | 'placed' | 'soft'
 }
+
+/** o que o humano escolheu para a próxima bola: TOCAR (✕) · COLOCAR (□) · DEVOLVER (○) */
+export type HumanChoice = 'none' | 'touch' | 'place' | 'send'
+
+/** qualidade do segurar e soltar no contato */
+export type ReleaseGrade = 'perfect' | 'good' | 'normal' | 'held'
 
 export type HitKind = 'foot' | 'body' | 'head'
 
@@ -87,8 +108,10 @@ export interface Player {
   team: 0 | 1
   /** posição no time: 0 = capitão (personagem escolhido no menu), 1 = parceiro */
   slot: 0 | 1
-  /** controle humano do time (0 = J1, 1 = J2) ou -1 se o time é da CPU */
-  pad: -1 | 0 | 1
+  /** controle humano deste jogador (índice em game.pads: 0..3 = J1..J4) ou -1 se é da CPU */
+  pad: number
+  /** fora do jogo (minigames): fica parado na beira da quadra, sem IA nem colisão */
+  out: boolean
   /** true quando a IA dirige este jogador neste passo (parceiro, ou time da CPU) */
   cpu: boolean
   x: number
@@ -114,9 +137,43 @@ export interface Player {
   /** janela de defesa ativa (botão apertado no tempo certo contra um ataque) */
   defT: number
   /** o que o humano escolheu fazer com a próxima bola (Q levantar / E mandar) */
-  intent: 'none' | 'set' | 'send'
+  intent: HumanChoice
   /** toque (game.touchSerial) a que a escolha se refere: vale só para a bola que está vindo */
   intentSerial: number
+  /** game.time do aperto que fez a escolha (mede a antecedência, como no jogo de referência) */
+  intentAt: number
+  /** segurando LEVANTAR/MANDAR neste passo */
+  holdOn: boolean
+  /** game.time em que soltou LEVANTAR/MANDAR (−1 = não soltou desde o último aperto) */
+  releaseAt: number
+  /** game.time do último aperto de defesa ainda fora do anel verde (buffer) */
+  defPress: number
+  /** espera do Shark apertado cedo até a bola chegar ao chicote (s; ≤ 0 = já pode sair) */
+  attackDelay: number
+  /** direcional do humano (mira do toque), separado do movimento assistido */
+  aimX: number
+  aimZ: number
+  /** bloqueio: segurando para correr até o círculo azul ('quick' = Shark · 'high' = salto alto) */
+  blockMode: 'none' | 'quick' | 'high'
+  /** no ar num bloqueio alto (salto vertical com o corpo na rede) */
+  blockHigh: boolean
+  /** força do golpe: sobe enquanto o botão está seguro (0..1) e congela ao soltar */
+  charge: number
+  charging: boolean
+  /** pedido de bola ao parceiro CPU (escolha, toque a que se refere e lado pela mira) */
+  call: HumanChoice
+  callSerial: number
+  callAimZ: number
+  /** bicicleta: Shark com força máxima perto da rede (mais rápido, cai na areia) */
+  bike: boolean
+  /** alvo do golpe na quadra adversária (move com o direcional enquanto carrega) */
+  tgtX: number
+  tgtZ: number
+  /** toque (game.touchSerial) a que o alvo se refere, e o golpe para que foi montado */
+  tgtSerial: number
+  tgtKey: string
+  /** caído na areia depois da bicicleta (s) */
+  downT: number
   /** defesa assistida: 0 = não · 1 = correndo sozinho para a bola atacada · 2 = na janela do tempo certo */
   assist: 0 | 1 | 2
   input: Input
@@ -153,6 +210,8 @@ export interface ServeState {
   /** início da corrida */
   startX: number
   startZ: number
+  /** tipo do saque do humano: forte · viagem (rasante e difícil) · fraco (preciso) */
+  kind: 'forte' | 'viagem' | 'fraco'
   /** CPU: quando saca e com que força */
   cpuAt: number
   cpuPower: number
@@ -165,6 +224,8 @@ export type GameEvent =
   | { type: 'jump'; x: number; z: number }
   | { type: 'serve'; x: number; z: number; power: number; player: number }
   | { type: 'defense'; player: number; perfect: boolean }
+  | { type: 'release'; player: number; grade: ReleaseGrade }
+  | { type: 'sides' }
   | { type: 'block'; player: number }
   | { type: 'attack'; player: number }
   | { type: 'point'; winner: 0 | 1; reason: string }
@@ -176,6 +237,17 @@ export type GameEvent =
   | { type: 'altinhaEnd'; combo: number; best: number; record: boolean }
   | { type: 'wind'; level: number; dir: number }
   | { type: 'hud' }
+
+export interface GameHooks {
+  /** bola tocou a areia */
+  land?: (g: Game) => boolean
+  /** depois de cada toque válido de um jogador */
+  hit?: (g: Game, p: Player) => void
+  /** início de cada ponto (no lugar do saque) */
+  start?: (g: Game) => boolean
+  /** a cada passo fixo */
+  step?: (g: Game, dt: number) => void
+}
 
 export interface Game {
   mode: Mode
@@ -191,8 +263,8 @@ export interface Game {
   shake: number
   /** 4 jogadores [time0 capitão, time1 capitão, time0 parceiro, time1 parceiro] */
   players: Player[]
-  /** entrada dos controles humanos (J1, J2): o motor entrega ao jogador ativo do time */
-  pads: [Input, Input]
+  /** entrada dos controles humanos (J1..J4): o motor entrega a cada jogador com p.pad */
+  pads: Input[]
   /** jogador controlado por humano em cada time (−1 = time da CPU) */
   active: [number, number]
   /** quem deve jogar a próxima bola em cada time (−1 = ninguém / bola indo para o outro lado) */
@@ -220,7 +292,17 @@ export interface Game {
   /** tipo do último toque de ataque (para a câmera, o placar e a defesa) */
   lastAttack: 'none' | 'shark' | 'cabeca' | 'bloqueio'
   /** estado anterior do pulo de cada controle (para detectar o aperto) */
-  padJump: [boolean, boolean]
+  padJump: boolean[]
+  /** duplas trocadas de lado (viram a quadra a cada terço do set) */
+  flip: boolean
+  /** o ponto em andamento teve lance especial (bicicleta, bloqueio, saque viagem): ganha replay */
+  highlight: boolean
+  /** troca de lado anunciada: acontece no próximo saque */
+  switchPending: boolean
+  /** pontos para vencer (padrão WIN_SCORE; 0 = sem fim, no treino) */
+  winScore: number
+  /** ganchos de regra dos minigames (true = o gancho tratou e o motor não segue a regra normal) */
+  hooks: GameHooks
   /** onde a bola caiu no último ponto */
   lastLand: { x: number; z: number }
   matchWinner: 0 | 1 | null

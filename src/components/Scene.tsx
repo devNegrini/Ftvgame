@@ -1,16 +1,19 @@
 import { Component, useEffect, useRef, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { Sky, Sea, Sand, Net, Props } from './World'
+import { Sky, Sea, Sand, Net, Props, useArena } from './World'
+import { arenaById } from '../game/arenas'
 import { Character } from './Character'
 import { Ball } from './Ball'
-import { HitRings, Puffs, SandMarks } from './Effects'
+import { HitRings, Puffs, SandMarks, WindParticles } from './Effects'
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { session } from '../game/session'
+import { teamDir } from '../game/geom'
 import { isFute, stepGame } from '../game/engine'
-import { COURT, FIXED_DT } from '../game/constants'
-import { clearEdges, consumeEdge, readHuman } from '../game/input'
+import { COURT, FIXED_DT, GAME_SPEED } from '../game/constants'
+import { clearEdges, consumeAnyGpEdge, consumeEdge, GP, readHuman } from '../game/input'
+import { clientTick, hostTick } from '../game/net'
 import { maybeStartReplay, recordFrame, replay, skipReplay, stepReplay } from '../game/replay'
 import { useHud } from '../game/store'
 import { Gym } from './Gym'
@@ -18,11 +21,13 @@ import { GymDressing } from './GymDressing'
 import { LandingMarker } from './Marker'
 import { ServeMound } from './Serve'
 import { Lineup } from './Lineup'
+import { MiniTarget } from './MiniTarget'
 import type { GameEvent } from '../game/types'
 import { Ambience } from './Ambience'
 import { setSandBump } from '../game/sandDetail'
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+const smoothstep = (t: number) => t * t * (3 - 2 * t)
 const damp = (cur: number, target: number, lambda: number, dt: number) => cur + (target - cur) * (1 - Math.exp(-lambda * dt))
 
 /** Passo fixo de física (120 Hz) dirigido pelo useFrame. */
@@ -31,31 +36,38 @@ function GameLoop() {
     const g = session.g
     if (!g) return
     const hud = useHud.getState()
+    // online (convidado): o motor roda no host; aqui só desenha o estado recebido
+    if (session.remote) { clientTick(); clearEdges(); return }
     if (hud.paused && !g.demo) { clearEdges(); return }
-    // seleção de duplas: a partida de fundo fica pausada
-    if (hud.screen === 'select') { clearEdges(); return }
-    let dt = Math.min(delta, 0.05)
-    // replay em câmera lenta: motor pausado, quadros gravados tocando (Espaço/Enter/F pulam)
+    // menu e seleção de duplas: nada acontece no fundo (sem partida de demonstração)
+    if (hud.screen !== 'game') { clearEdges(); return }
+    // até 0,1 s por quadro: com fps baixo o jogo continua na velocidade certa (não fica em câmera lenta)
+    let dt = Math.min(delta, 0.1)
+    // replay em câmera lenta: motor pausado, quadros gravados tocando (Espaço/Enter/F/A pulam)
     if (replay.active) {
-      if (consumeEdge('Space') || consumeEdge('Enter') || consumeEdge('KeyF')) skipReplay()
+      if (consumeEdge('Space') || consumeEdge('Enter') || consumeEdge('KeyK') || consumeEdge('KeyF') || consumeAnyGpEdge(GP.A)) skipReplay()
       else stepReplay(g, dt)
       clearEdges()
       if (!replay.active) hud.set({ replay: false })
+      hostTick(dt)
       return
     }
     // câmera lenta (cortadas no modo TV)
     if (session.slowT > 0) { session.slowT -= dt; dt *= session.slowScale }
+    dt *= GAME_SPEED
     if (!g.demo) {
-      const solo = g.mode === 'fute-cpu'
-      readHuman(g.pads[0], 0, solo, session.ctrl)
-      if (!solo) readHuman(g.pads[1], 1, false, session.ctrl)
+      // cada pad humano lê os seus dispositivos (pads de convidados online chegam pela rede)
+      session.devices.forEach((devs, i) => {
+        if (devs.length && g.pads[i]) readHuman(g.pads[i], devs, i === session.servePad && session.serveCtrl ? session.serveCtrl : session.ctrl)
+      })
     }
     clearEdges()
-    if (g.hitStop > 0) { g.hitStop -= dt; return }
+    if (g.hitStop > 0) { g.hitStop -= dt; hostTick(dt); return }
     g.acc += dt
     while (g.acc >= FIXED_DT) { stepGame(g, FIXED_DT); g.acc -= FIXED_DT }
     recordFrame(g)
     if (maybeStartReplay(g)) hud.set({ replay: true })
+    hostTick(dt)
   }, -2)
   return null
 }
@@ -63,7 +75,10 @@ function GameLoop() {
 /** limites da câmera dentro do ginásio (ver Gym.tsx) */
 const GYM_CAM = { x: 29, zMin: -21, zMax: 31, yMax: 13.5 }
 
-type Shot = 'saque' | 'rally' | 'ponto' | 'fundo' | 'replay'
+type Shot = 'saque' | 'rally' | 'ponto' | 'fundo' | 'replay' | 'diagonal'
+
+/** câmera diagonal: alta, de 3/4, mostrando a quadra inteira (giro em volta do eixo Y e inclinação) */
+const DIAG = { orbit: 0.32, el: 0.7 }
 
 /**
  * Diretor de câmeras.
@@ -105,26 +120,48 @@ function CameraRig() {
     if (hud.screen === 'select') return // a câmera é da escalação (Lineup)
     const dt = Math.min(dtRaw, 0.05)
     const cam = camera as THREE.PerspectiveCamera
+    if (hud.screen === 'menu') {
+      // menu: quadra vazia, câmera baixa passeando devagar sobre a areia
+      const t = state.clock.elapsedTime
+      const a = 0.55 + Math.sin(t * 0.035) * 0.45
+      const want = new THREE.Vector3(Math.sin(a) * 13, 1.5 + Math.sin(t * 0.06) * 0.25, Math.cos(a) * 13)
+      cam.position.lerp(want, 1 - Math.exp(-dt * 1.5))
+      cam.lookAt(Math.sin(t * 0.03) * 2, 1.6, 0)
+      return
+    }
     const s = st.current
     const b = g.ball
     const fute = isFute(g)
-    const solo = !g.demo && g.mode === 'fute-cpu'
+    // "fundo" (atrás do seu time) só faz sentido com humanos de um time só
+    const solo = !g.demo && !g.players.some((p) => p.team === 1 && p.pad >= 0)
     const mode = hud.camMode === 'fundo' && !solo ? 'lateral' : g.demo ? 'tv' : hud.camMode
 
     // câmera de controle: base fixa para o direcional
-    if (mode === 'fundo') session.ctrl = { rx: 0, rz: 1, fx: 1, fz: 0 }
-    else session.ctrl = { rx: 1, rz: 0, fx: 0, fz: -1 }
+    if (mode === 'fundo') { const d0 = teamDir(0); session.ctrl = { rx: 0, rz: d0, fx: d0, fz: 0 } }
+    else if (mode === 'diagonal') {
+      // direita e "para cima" da tela no plano da quadra, girados com a câmera
+      const o = DIAG.orbit
+      session.ctrl = { rx: Math.cos(o), rz: -Math.sin(o), fx: -Math.sin(o), fz: -Math.cos(o) }
+    } else session.ctrl = { rx: 1, rz: 0, fx: 0, fz: -1 }
     // mirando o saque no plano de TV (câmera atrás do sacador): esquerda/direita da tela
     // movem a mira; o sacador está parado, então trocar a base não desorienta
+    // (só para o pad de quem saca: os outros jogadores continuam no plano de controle)
     const sv = g.players[g.serverId]
-    if (mode === 'tv' && fute && g.phase === 'ready' && sv && !sv.cpu) {
-      const d = sv.team === 0 ? 1 : -1
-      session.ctrl = { rx: 0, rz: d, fx: d, fz: 0 }
+    session.serveCtrl = null
+    session.servePad = -1
+    // (vale para todas as câmeras menos a de fundo: no saque elas vão para trás do sacador)
+    if (mode !== 'fundo' && fute && !g.demo && g.phase === 'ready' && sv && !sv.cpu && sv.pad >= 0) {
+      const d = teamDir(sv.team)
+      session.serveCtrl = { rx: 0, rz: d, fx: d, fz: 0 }
+      session.servePad = sv.pad
     }
 
     // ---------------------------------------------- escolhe o plano
     let shot: Shot = 'rally'
     if (mode === 'fundo') shot = 'fundo'
+    else if (mode === 'diagonal') shot = 'diagonal'
+    // saque: em qualquer câmera (menos a de fundo) a cena vem de trás do sacador
+    if (mode !== 'fundo' && mode !== 'tv' && fute && !g.demo && g.phase === 'ready') shot = 'saque'
     else if (mode === 'tv' && fute) {
       if (g.phase === 'ready' || (g.phase === 'play' && g.rallyHits === 0)) shot = 'saque'
       else if (g.phase === 'point' && g.phaseT > 0.35) shot = 'ponto'
@@ -148,7 +185,8 @@ function CameraRig() {
     const halfW = clamp((maxX - minX) / 2 + 2.4, 5.6, 14)
     const top = Math.max(2.5, Math.min(b.y, 10) + 0.9)
     const halfH = top / 2 + 0.7
-    let dist = clamp(Math.max(halfW / Math.tan(hfov / 2), halfH / Math.tan(vfov / 2)), 9, 42)
+    // enquadramento mais fechado (câmera mais perto dos jogadores)
+    let dist = clamp(Math.max(halfW / Math.tan(hfov / 2), halfH / Math.tan(vfov / 2)) * 0.82, 8, 34)
     s.punch = Math.max(0, s.punch - dt * 2.2)
     dist *= 1 - 0.1 * s.punch * s.punch
     s.cx = damp(s.cx, (minX + maxX) / 2, 2.2, dt)
@@ -158,18 +196,24 @@ function CameraRig() {
 
     const t = state.clock.elapsedTime
     let lambda = 4
+    // saque: começa com a câmera aberta (quadra inteira) e vai aproximando em ~1,6 s
+    const zin = fute && g.phase === 'ready' && !g.demo ? smoothstep(clamp(g.phaseT / 1.6, 0, 1)) : 1
+    const far = 1 - zin
     if (shot === 'replay') {
       const side = g.lastLand.x >= 0 ? 1 : -1
       s.wantPos.set(side * (COURT.halfW + 5.5), 1.25, clamp(g.lastLand.z * 0.35, -2.5, 2.5))
       s.wantLook.set(clamp(b.x, -9, 9), Math.max(0.9, Math.min(b.y, 6) * 0.75), clamp(b.z, -5, 5) * 0.8)
       lambda = 7
     } else if (shot === 'saque') {
-      // por trás do sacador, um pouco de lado, olhando a quadra adversária
+      // por trás do sacador (quase alinhada com ele), olhando a quadra adversária: começa
+      // longe e alta lá atrás e vem chegando até as costas dele
       const sv = g.players[g.serverId] ?? g.players[0]
-      const dir = sv.team === 0 ? 1 : -1
+      const dir = teamDir(sv.team)
       const side = sv.z >= 0 ? 1 : -1
-      s.wantPos.set(sv.x - dir * 6.5, 4.0, sv.z + side * 4.2)
-      s.wantLook.set(dir * 1.5, 1.2, sv.z * 0.15)
+      // (nunca passa de 15,5 m do centro: além disso entram as arquibancadas e a torcida)
+      const bx = clamp(sv.x - dir * (6 + 10 * far), -COURT.halfW - 7.5, COURT.halfW + 7.5)
+      s.wantPos.set(bx, 3.9 + 6 * far, sv.z + side * (1.4 + 1.2 * far))
+      s.wantLook.set(dir * 1.5, 0.5, sv.z * 0.15)
       lambda = 3
     } else if (shot === 'ponto') {
       // órbita lenta em volta de onde a bola caiu
@@ -178,27 +222,42 @@ function CameraRig() {
       s.wantPos.set(L.x + Math.sin(a) * 8, 3.4, L.z + Math.cos(a) * 8)
       s.wantLook.set(L.x, 0.9, L.z)
       lambda = 1.6
+    } else if (shot === 'diagonal') {
+      // alta e de 3/4: acompanha a bola de leve, sem cortes, quadra inteira sempre à vista
+      const o = DIAG.orbit, el = DIAG.el + 0.15 * far
+      // mais perto da quadra e seguindo mais a bola (o lado da jogada enche a tela);
+      // no começo do saque fica aberta e aproxima
+      const d = clamp(s.dist * 0.75, 13, 18.5) * (1 + 0.8 * far)
+      // centro puxado para o lado da bola: quem vai jogar a bola fica sempre no quadro
+      const tx = clamp(s.cx * 0.2 + clamp(b.x, -9, 9) * 0.45, -5.5, 5.5) * zin
+      const tz = clamp(b.z, -4, 4) * 0.25
+      const ty = 0.6 + Math.min(b.y, 8) * 0.06
+      s.wantPos.set(tx + Math.sin(o) * Math.cos(el) * d, ty + Math.sin(el) * d, tz + Math.cos(o) * Math.cos(el) * d)
+      s.wantLook.set(tx, ty, tz)
+      s.wantPos.x += s.punch * 0.4
+      lambda = 2.4
     } else if (shot === 'fundo') {
-      // atrás do time da esquerda (J1), acompanhando a bola
-      const bxx = clamp(b.x, -9, 9)
-      s.wantPos.set(-COURT.halfW - 9.5 + Math.max(0, bxx) * 0.25, 6.6 + Math.min(b.y, 8) * 0.15, clamp(b.z, -5, 5) * 0.3)
-      s.wantLook.set(bxx * 0.45 + 2.2, 1.6 + Math.min(b.y, 8) * 0.12, clamp(b.z, -5, 5) * 0.4)
-      s.wantPos.x += s.punch * 1.2
+      // atrás do time do J1 (time 0), acompanhando a bola; espelhada quando as duplas viram a quadra
+      const d0 = teamDir(0)
+      const bxx = clamp(b.x * d0, -9, 9), bz = clamp(b.z * d0, -5, 5)
+      s.wantPos.set((-COURT.halfW - 9.5 + Math.max(0, bxx) * 0.25 + s.punch * 1.2) * d0, 6.6 + Math.min(b.y, 8) * 0.15, bz * 0.3 * d0)
+      s.wantLook.set((bxx * 0.45 + 2.2) * d0, 1.6 + Math.min(b.y, 8) * 0.12, bz * 0.4 * d0)
       lambda = 3.2
     } else {
       const orbit = g.demo ? Math.sin(t * 0.18) * 0.35 : 0.12 // leve 3/4 para dar profundidade
       const el = 0.36 // ~21° de inclinação
       const lookY = Math.max(1.05, s.cy * 0.8)
+      const dd = s.dist * (1 + 0.6 * far) // aberta no começo do saque
       s.wantPos.set(
-        s.cx + Math.sin(orbit) * s.dist,
-        lookY + Math.sin(el) * s.dist,
-        s.cz + Math.cos(orbit) * Math.cos(el) * s.dist,
+        s.cx + Math.sin(orbit) * dd,
+        lookY + Math.sin(el) * dd,
+        s.cz + Math.cos(orbit) * Math.cos(el) * dd,
       )
       s.wantLook.set(s.cx, lookY, s.cz)
       lambda = s.shot === 'rally' ? 6 : 4
     }
 
-    if (hud.arena === 'ginasio') {
+    if (arenaById(hud.arena).base === 'ginasio') {
       s.wantPos.x = clamp(s.wantPos.x, -GYM_CAM.x, GYM_CAM.x)
       s.wantPos.z = clamp(s.wantPos.z, GYM_CAM.zMin, GYM_CAM.zMax)
       s.wantPos.y = Math.min(s.wantPos.y, GYM_CAM.yMax)
@@ -207,7 +266,7 @@ function CameraRig() {
     // corte seco no início de cada ponto (modo TV); nos demais, transição suave
     if (s.cut) {
       s.cut = false
-      if (shot === 'saque' || shot === 'replay') { s.pos.copy(s.wantPos); s.look.copy(s.wantLook) }
+      if (shot === 'saque' || shot === 'replay' || ((shot === 'diagonal' || shot === 'rally') && g.phase === 'ready')) { s.pos.copy(s.wantPos); s.look.copy(s.wantLook) }
     }
     const k = 1 - Math.exp(-lambda * dt)
     s.pos.lerp(s.wantPos, k)
@@ -220,6 +279,10 @@ function CameraRig() {
       s.pos.z,
     )
     cam.lookAt(s.look)
+    {
+      const fx = s.look.x - s.pos.x, fz = s.look.z - s.pos.z, fl = Math.hypot(fx, fz) || 1
+      session.view = { fx: fx / fl, fz: fz / fl, rx: -fz / fl, rz: fx / fl }
+    }
   })
   return null
 }
@@ -345,7 +408,7 @@ export default function Scene() {
 }
 
 function SceneCanvas({ dpr }: { dpr: number }) {
-  const arena = useHud((h) => h.arena)
+  const arena = arenaById(useHud((h) => h.arena))
   return (
     <Canvas
       shadows="soft"
@@ -354,7 +417,7 @@ function SceneCanvas({ dpr }: { dpr: number }) {
       gl={{ antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false }}
       onCreated={onCreated}
     >
-      {arena === 'ginasio' ? <><Gym /><GymDressing /></> : <Beach />}
+      {arena.base === 'ginasio' ? <><Gym key={arena.id} /><GymDressing /></> : <Beach key={arena.id} />}
       <Net />
       <Match />
       <SandMarks />
@@ -369,30 +432,34 @@ function SceneCanvas({ dpr }: { dpr: number }) {
 
 /** partida (jogadores, bola, marcadores) ou, na seleção de duplas, a escalação em 3D */
 function Match() {
-  const select = useHud((h) => h.screen === 'select')
-  if (select) return <Lineup />
+  const screen = useHud((h) => h.screen)
+  if (screen === 'select') return <Lineup />
+  if (screen === 'menu') return null
   return (
     <>
       <Players />
       <Ball />
       <LandingMarker />
       <ServeMound />
+      <MiniTarget />
     </>
   )
 }
 
-/** Cenário de praia (fim de tarde) */
+/** Cenário de praia (clima da arena: dia, pôr do sol ou noite com refletores) */
 function Beach() {
+  const th = useArena()
+  const L = th.light
   return (
     <>
-      <fog attach="fog" args={['#f1dcc4', 70, 360]} />
-      <ambientLight intensity={0.3} color="#ffecd6" />
-      <hemisphereLight args={['#b9d8ff', '#caa06c', 0.95]} />
-      {/* luz principal (fim de tarde), com sombras longas */}
+      <fog attach="fog" args={th.fog} />
+      <ambientLight intensity={L.amb} color={L.ambColor} />
+      <hemisphereLight args={[L.hemiSky, L.hemiGround, L.hemi]} />
+      {/* luz principal, com sombras */}
       <directionalLight
-        position={[-13, 12, 13]}
-        intensity={3.0}
-        color="#ffe9cf"
+        position={L.sunPos}
+        intensity={L.sun}
+        color={L.sunColor}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-20}
@@ -405,12 +472,37 @@ function Beach() {
         shadow-normalBias={0.03}
       />
       {/* recorte dourado do sol atrás (o mesmo que brilha no mar): destaca as silhuetas */}
-      <directionalLight position={[-18, 11, -40]} intensity={2.3} color="#ffbb6e" />
+      <directionalLight position={[-18, 11, -40]} intensity={L.rim} color={L.rimColor} />
+      {th.flood && <Floodlights />}
+      {th.vento > 0 && <WindParticles />}
       <Sky />
       <Sea />
       <Sand />
       <Props />
       <Ambience />
     </>
+  )
+}
+
+/** refletores da praia à noite: 4 torres nos cantos com luz forte sobre a quadra */
+function Floodlights() {
+  const towers: [number, number][] = [[-13, 9], [13, 9], [-13, -9], [13, -9]]
+  return (
+    <group>
+      {towers.map(([x, z], i) => (
+        <group key={i} position={[x, 0, z]}>
+          <mesh position={[0, 6, 0]} castShadow>
+            <cylinderGeometry args={[0.12, 0.18, 12, 8]} />
+            <meshStandardMaterial color="#9aa3ad" metalness={0.7} roughness={0.4} />
+          </mesh>
+          <mesh position={[0, 12.2, 0]} rotation={[0, Math.atan2(-x, -z), 0]}>
+            <boxGeometry args={[1.8, 1.0, 0.25]} />
+            <meshStandardMaterial color="#222" emissive="#fff6d8" emissiveIntensity={3} />
+          </mesh>
+          <spotLight position={[0, 12, 0]} angle={0.75} penumbra={0.5}
+            intensity={420} distance={60} decay={1.6} color="#fff4dc" />
+        </group>
+      ))}
+    </group>
   )
 }

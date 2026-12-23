@@ -8,16 +8,49 @@ npm run dev      # desenvolvimento
 npm run build    # build de produção (dist/)
 ```
 
-## Modos (só futevôlei 2×2)
-| Tecla | Modo |
-|---|---|
-| 1 | **Partida:** você + parceiro CPU contra dupla da CPU (Fácil / Normal / Difícil) |
-| 2 | **2 Jogadores:** J1 e J2 no mesmo teclado, cada um com parceiro CPU |
+## Modos
+Menu em grade (mouse, setas + Enter / Esc, ou controle: direcional + A / B):
 
-**Menus:** tela título (↑/↓ + Enter; painéis de Opções e Controles) → **seleção de duplas**: os 4 personagens aparecem
-em 3D na beira da quadra (`src/components/Lineup.tsx`), time azul à esquerda e laranja à direita. Escolha os 2 de cada
-dupla: ↑/↓ troca o jogador (slot), ←/→ ou 1–5 troca o personagem (os 4 são sempre diferentes; escolher um já usado troca
-os dois de lugar), Enter começa, Esc volta. A escolha fica salva.
+| Modo | O que é |
+|---|---|
+| **Carreira** | Modo história em 8 capítulos (`src/game/modes.ts`), da Praia do Farol à final no Ginásio do Circuito, com diálogos da Treinadora Rita, rivais e dificuldade subindo. Progresso salvo no navegador. |
+| **Campeonatos** | Quartas, semi e final em 3 arenas (Copa Verão, Circuito Nacional, Torneio Noturno, Taça das Capitais). |
+| **Rei da Praia** | Você + 3 jogadores, 3 jogos até 7 trocando de dupla; cada um soma os pontos da sua dupla. |
+| **Exibição** | Partida rápida contra a CPU (seleção de duplas em 3D + escolha da arena). |
+| **2 a 4 jogadores** | No mesmo PC: cada posição pode ser CPU, teclado (WASD, setas, IJKL) ou controle 1–4. |
+| **Minigames** | Saque no Alvo, Altinha (sequência com o parceiro, 3 vidas) e Ataque no Alvo, com recordes. |
+| **Online** | Até 4 computadores (cada um com 1 ou 2 jogadores): 4 PCs, 2+1+1, 2 e 2… |
+| **Treino** | Contra a CPU fácil, sem placar final. |
+| **Minha ficha** | Jogos, vitórias, Sharks, bloqueios, aces, títulos e recordes. |
+
+### Online
+O PC que cria a sala roda o jogo (host autoritativo); os outros mandam os comandos e recebem o estado ~30×/s
+(`src/game/net.ts`). As salas ficam em `server/relay.mjs`, que sobe junto com o servidor do jogo, no caminho `/net`:
+
+```bash
+npm run dev:rede                     # desenvolvimento, aberto na rede local
+npm run build && npm run servidor    # produção (porta 8080, PORT=xxxx para trocar)
+```
+Os outros abrem no navegador o endereço que aparece no terminal (ex.: `http://192.168.0.10:5173`), vão em **Online** e
+entram com o código de 4 letras. No lobby cada um escolhe o lugar; o host escolhe arena, personagens e pontos.
+
+### Som, narrador e Spotify
+- **Trilha ambiente** gerada na hora (`src/game/music.ts`, sem arquivos): bossa no menu e o clima da arena na partida
+  (samba, bossa, noite ou arena), baixa por baixo da torcida. Liga/desliga e volume em Opções.
+- **Narrador** com a voz do navegador em português (`src/game/narrator.ts`): abertura, Shark, cabeçada, bloqueio, ace,
+  sequências, match point e fim de jogo. **Torcida** vibra nos pontos.
+- **Spotify**: botão no canto superior direito (ou na pausa). Cole o link de qualquer playlist/álbum/música; com o
+  Spotify tocando, a trilha do jogo abaixa sozinha. Logado no Spotify no navegador toca completo; sem login, prévias.
+
+### Vento e trajetória na areia
+- **Vento** nas praias (Jericoacoara venta mais; ginásios sem vento): muda um pouco a cada ponto e empurra a bola
+  (`WIND` em `src/game/geom.ts`). No saque você compensa sozinho; nos outros toques parte do desvio é compensada.
+  Indicador "Vento X km/h" com seta no canto superior esquerdo, e areia e folhas voando na direção do vento.
+- **Trajetória na areia**: faixa no chão do ponto da bola até onde ela vai cair (já curvando com o vento).
+
+### Arenas
+Praia do Farol, Arena Copacabana, Pôr do Sol em Ipanema, Noite em Jericoacoara (refletores), Arena das Dunas,
+Ginásio do Circuito, Arena do Planalto e Ginásio das Gerais (`src/game/arenas.ts`: céu, mar, luz, névoa e trilha).
 
 - **Futevôlei 2×2:** até 12 pontos (diferença mínima de 2), 3 toques por lado (indicador 1/3, 2/3, 3/3 sobre quem tocou)
   e **ninguém toca duas vezes seguidas**: um passa para o outro (o anel de quem acabou de tocar fica vermelho).
@@ -66,12 +99,15 @@ Cada `.glb` tem o mesmo esqueleto do rig do jogo; `src/components/PlayerModel.ts
   o atlas `public/torcida/atlas.webp` vira a torcida da arena (impostores virados para a câmera).
 
 ## Controles
-- **J1:** `W`/`A`/`S`/`D` mover · `Espaço` pular/cabeçada · `F` Shark · `Q` levantar · `E` mandar (no modo solo as teclas do J2 também funcionam)
-- **J2:** setas mover · `Shift dir.`/`Numpad0` pular/cabeçada · `Enter` Shark · `.`/`Numpad1` levantar · `;`/`Numpad2` mandar
-- O direcional é relativo à câmera de controle (lateral ou fundo), nunca aos cortes do modo TV.
+- **J1 (WASD):** mover · `Espaço` cabeçada · `F` Shark · `Q` levantar · `E` mandar (sozinho, as setas e o controle também movem o J1)
+- **J2 (setas):** mover · `Shift dir.`/`Ctrl dir.`/`Numpad0` cabeçada · `Enter`/`Numpad3` Shark · `.`/`Numpad1` levantar · `;`/`Numpad2` mandar
+- **J3 (IJKL):** mover · `U` cabeçada · `O` Shark · `7` levantar · `8` mandar
+- **Controle (Xbox/PS):** analógico/direcional move · `A` cabeçada · `B`/`RB` Shark · `X`/`LB` levantar · `Y`/`LT` mandar · `Start` pausa
+- O direcional é relativo à câmera de controle (lateral ou fundo), nunca aos cortes do modo TV; no saque, só o sacador mira no plano de TV.
 - `C` câmera · `P`/`Esc` pausa · `R` reiniciar · `Q` menu (pausado) · `M` som · `G` gráficos alto/leve · `H` mostra a hitbox dinâmica (debug)
 
 ## Câmeras (`C` ou menu)
+- **Diagonal** (padrão): alta e de 3/4, quadra inteira sempre à vista, acompanha a bola de leve e sem cortes.
 - **TV** (padrão): diretor com cortes. Plano por trás do sacador no saque, transmissão lateral no rali (enquadra os 4
   jogadores + bola), "soco" de zoom e câmera lenta no Shark Attack e órbita em volta de onde a bola caiu no ponto.
 - **Lateral:** só a transmissão lateral. **Fundo:** atrás do seu time (modo contra a CPU).

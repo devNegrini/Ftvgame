@@ -5,9 +5,9 @@
  * Sem DOM/React: roda dentro do passo fixo do motor (e em Node).
  */
 import * as THREE from 'three'
-import { ATTACK_DUR, RUN_V, SERVE } from './constants'
+import { ATTACK_DUR, CHARGE, RUN_V, SERVE } from './constants'
 import { applyPose, copyPose, createRig, dampPose, lerpPose, newPose, setArm, setLeg, type Pose } from './rig'
-import { angDiff, ballAt, desiredYaw } from './geom'
+import { angDiff, ballAt, desiredYaw, teamDir } from './geom'
 import type { Action, Anim, Game, Player, Vec3 } from './types'
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -31,6 +31,37 @@ export function createAnim(id: number): Anim {
       chest: v3(), head: v3(), pelvis: v3(), neck: v3(), prevToe: v3(),
     },
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Queda depois da bicicleta: deitado de costas na areia → sentado → de pé */
+
+const lieKey = (() => {
+  const q = newPose()
+  q.hipsY = -0.95; q.hipsX = -1.45; q.spineX = 0.08; q.neckX = 0.5; q.headX = 0.1
+  for (let i = 0; i < 2; i++) {
+    setLeg(q, i, -0.25 - 0.15 * i, 0.12, 0, 0.35 + 0.4 * i, 0.3)
+    setArm(q, i, -0.4, 1.15, 0, -0.3) // braços abertos na areia
+  }
+  return q
+})()
+const sitKey = (() => {
+  const q = newPose()
+  q.hipsY = -0.9; q.hipsX = -0.25; q.spineX = 0.35; q.neckX = -0.1
+  for (let i = 0; i < 2; i++) {
+    setLeg(q, i, -1.45, 0.1, 0, 0.5 + 0.6 * i, 0.2)
+    setArm(q, i, 0.7, 0.35, 0, -0.1) // mãos atrás, apoiando para levantar
+  }
+  return q
+})()
+
+/** el = tempo desde a bicicleta (0 → CHARGE.downT) */
+function downPose(q: Pose, el: number) {
+  const T = CHARGE.downT
+  const lie = ramp(el, 0, 0.22) * (1 - ramp(el, T * 0.55, T * 0.78))
+  const sit = ramp(el, T * 0.45, T * 0.66) * (1 - ramp(el, T * 0.8, T))
+  if (lie > 0) lerpPose(q, q, lieKey, lie)
+  if (sit > 0) lerpPose(q, q, sitKey, sit)
 }
 
 /* ------------------------------------------------------------------ */
@@ -148,7 +179,7 @@ function anticipate(g: Game, p: Player): { act: Action; w: number; hy: number } 
   const b = g.ball
   const G = g.gravity
   const fute = g.mode.startsWith('fute')
-  if (fute && (p.team === 0 ? b.x > 0.25 : b.x < -0.25)) return none
+  if (fute && b.x * teamDir(p.team) > 0.25) return none
   if (g.lastTouch === p.team && g.time - g.lastTouchT < 0.25 && (fute || p.hitT > 0)) return none
   // quem acabou de tocar não se prepara (não pode tocar duas vezes seguidas)
   if (fute && g.lastTouch === p.team && g.lastPlayer === p.id) return none
@@ -329,6 +360,9 @@ export function updateAnim(g: Game, p: Player, dt: number) {
       q[i === 0 ? 'armX0' : 'armX1'] -= 0.35 * e
     }
   }
+
+  // ------------------------------------------------ bicicleta: cai de costas, senta e levanta
+  if (p.downT > 0) downPose(q, CHARGE.downT - p.downT)
 
   // ------------------------------------------------ suavização e aplicação no rig
   const kicking = p.serveT > SERVE.runup - 0.25 && p.serveT < SERVE.runup + 0.35

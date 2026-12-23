@@ -6,6 +6,10 @@ import { useHud } from '../game/store'
 import { session } from '../game/session'
 import type { GameEvent } from '../game/types'
 import { addSandDetail } from '../game/sandDetail'
+import { arenaById } from '../game/arenas'
+
+/** tema da arena atual */
+export const useArena = () => arenaById(useHud((h) => h.arena))
 import { makeBark, makeCloud, makeFrond, makeNetBand, makeNetGrid, makeSand, makeSoftRect, makeStripes } from '../game/proctex'
 
 /** direção da luz do sol (mesma do directionalLight da cena) */
@@ -14,6 +18,7 @@ const SUN_POS = new THREE.Vector3(-70, 34, -300)
 
 /* -------------------------------- céu -------------------------------- */
 export function Sky() {
+  const th = useArena()
   const mat = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -25,14 +30,18 @@ export function Sky() {
           mid: { value: new THREE.Color('#7cbdf0') },
           horizon: { value: new THREE.Color('#ffd6a4') },
           sunDir: { value: SUN_POS.clone().normalize() },
+          sunK: { value: 1 },
+          stars: { value: 0 },
         },
         vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-        fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir; varying vec3 vP;
+        fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir; uniform float sunK; uniform float stars; varying vec3 vP;
+          float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
           void main(){ float h = clamp(vP.y, 0.0, 1.0);
             vec3 c = mix(horizon, mid, smoothstep(0.0, 0.2, h));
             c = mix(c, top, smoothstep(0.2, 0.9, h));
             float s = max(dot(normalize(vP), sunDir), 0.0);
-            c += vec3(1.0, 0.78, 0.5) * (pow(s, 8.0) * 0.5 + pow(s, 500.0) * 5.0);
+            c += vec3(1.0, 0.78, 0.5) * (pow(s, 8.0) * 0.5 + pow(s, 500.0) * 5.0) * sunK;
+            if (stars > 0.0) { vec3 q = floor(normalize(vP) * 260.0); float st = step(0.996, hash(q)); c += vec3(st) * smoothstep(0.05, 0.4, h) * stars * (0.6 + 0.4 * hash(q + 3.0)); }
             gl_FragColor = vec4(c, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -40,6 +49,11 @@ export function Sky() {
       }),
     [],
   )
+  useEffect(() => {
+    const u = mat.uniforms
+    u.top.value.set(th.sky.top); u.mid.value.set(th.sky.mid); u.horizon.value.set(th.sky.horizon)
+    u.sunK.value = th.sky.sun; u.stars.value = th.sky.stars ? 1 : 0
+  }, [mat, th])
   const clouds = useRef<THREE.Group>(null)
   const cloudTex = useMemo(() => [1, 2, 3, 4].map((s) => makeCloud(s * 13)), [])
   const cloudDefs = useMemo(
@@ -62,7 +76,7 @@ export function Sky() {
       <group ref={clouds}>
         {cloudDefs.map(([x, y, z, w, t], i) => (
           <sprite key={i} position={[x, y, z]} scale={[w, w * 0.42, 1]}>
-            <spriteMaterial map={cloudTex[t]} transparent depthWrite={false} fog={false} opacity={0.95} />
+            <spriteMaterial map={cloudTex[t]} transparent depthWrite={false} fog={false} opacity={th.sky.clouds} color={th.sky.cloudTint} />
           </sprite>
         ))}
       </group>
@@ -73,6 +87,7 @@ export function Sky() {
 
 /** morros/ilhas no horizonte (como nas artes de referência) */
 function Hills() {
+  const th = useArena()
   const defs = useMemo(
     () => [
       [-150, -235, 70, 26, 40], [-95, -250, 55, 18, 30], [130, -240, 85, 30, 46], [200, -260, 60, 20, 34], [40, -290, 45, 12, 30],
@@ -84,7 +99,7 @@ function Hills() {
       {defs.map(([x, z, w, h, d], i) => (
         <mesh key={i} position={[x, -2, z]} scale={[w, h, d]}>
           <sphereGeometry args={[1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color={i % 2 ? '#3f7d4a' : '#4c8a52'} roughness={1} />
+          <meshStandardMaterial color={th.hills[i % 2]} roughness={1} />
         </mesh>
       ))}
     </group>
@@ -160,6 +175,10 @@ export function Sea() {
     g.rotateX(-Math.PI / 2)
     return g
   }, [])
+  const th = useArena()
+  useEffect(() => {
+    mat.uniforms.uDeep.value.set(th.sea.deep); mat.uniforms.uShallow.value.set(th.sea.shallow); mat.uniforms.uSky.value.set(th.sea.sky)
+  }, [mat, th])
   useFrame((s) => { mat.uniforms.uTime.value = s.clock.elapsedTime })
   return <mesh geometry={geo} material={mat} position={[0, -0.12, -93]} />
 }
@@ -185,6 +204,7 @@ export function duneHeight(x: number, z: number) {
 }
 
 export function Sand() {
+  const th = useArena()
   const mode = useHud((s) => s.mode)
   const fute = mode.startsWith('fute')
   const { halfW, halfD } = COURT
@@ -226,7 +246,7 @@ export function Sand() {
     <group>
       <mesh geometry={terrain} receiveShadow>
         <meshStandardMaterial map={sets.dunes.map} normalMap={sets.dunes.normalMap} normalScale={new THREE.Vector2(1.1, 1.1)}
-          vertexColors roughness={0.96} />
+          vertexColors roughness={0.96} color={th.sand} />
       </mesh>
       {/* areia molhada brilhante na beira d'água */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, -16.6]}>
@@ -237,7 +257,7 @@ export function Sand() {
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} receiveShadow>
         <planeGeometry args={[halfW * 2 + 5, halfD * 2 + 5]} />
         <meshStandardMaterial map={sets.court.map} normalMap={sets.court.normalMap} normalScale={new THREE.Vector2(1.6, 1.6)}
-          alphaMap={sets.edge} transparent depthWrite={false} roughness={0.97} polygonOffset polygonOffsetFactor={-1}
+          alphaMap={sets.edge} transparent depthWrite={false} roughness={0.97} polygonOffset polygonOffsetFactor={-1} color={th.sand}
           onUpdate={(m: THREE.MeshStandardMaterial) => { if (!m.userData.areia) { m.userData.areia = true; addSandDetail(m, { x: halfW, z: halfD }); m.needsUpdate = true } }} />
       </mesh>
       {/* fitas da quadra */}

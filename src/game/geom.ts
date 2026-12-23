@@ -8,7 +8,12 @@ import type { Ball, Game, Player } from './types'
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 export const isFuteMode = (g: Game) => g.mode.startsWith('fute')
 /** sentido da rede no eixo X para o time */
-export const teamDir = (team: number) => (team === 0 ? 1 : -1)
+/**
+ * Lados da quadra: sem troca, o time 0 fica à esquerda (ataca para +X). As duplas viram a
+ * quadra a cada terço do set (sides.flip), e tudo que depende do lado lê teamDir.
+ */
+export const sides = { flip: false }
+export const teamDir = (team: number) => ((team === 0) !== sides.flip ? 1 : -1)
 
 /** diferença angular em (−π, π] */
 export function angDiff(a: number, b: number) {
@@ -21,18 +26,28 @@ export function angDiff(a: number, b: number) {
 /** deslocamento horizontal da bola em t segundos (arrasto linear) */
 export const dragDist = (v: number, t: number) => (v * (1 - Math.exp(-BALL_DRAG * t))) / BALL_DRAG
 
+/**
+ * Vento: aceleração horizontal constante sobre a bola (m/s²), atualizada pelo motor a cada passo.
+ * Com arrasto k e aceleração a: v(t) = a/k + (v0 − a/k)·e^(−kt).
+ */
+export const WIND = { ax: 0, az: 0 }
+/** quanto o vento (m/s) empurra a bola (m/s² por m/s) */
+export const WIND_K = 0.45
+/** deslocamento horizontal em t segundos com arrasto e vento */
+export const windDist = (v: number, a: number, t: number) => dragDist(v - a / BALL_DRAG, t) + (a / BALL_DRAG) * t
+
 /** Instante e posição (X/Z) em que a bola, descendo, alcança a altura `y`. */
 export function predict(b: Ball, G: number, y: number): { t: number; x: number; z: number } | null {
   const disc = b.vy * b.vy + 2 * G * (b.y - y)
   if (disc < 0) return null
   const t = (b.vy + Math.sqrt(disc)) / G
   if (t < 0) return null
-  return { t, x: b.x + dragDist(b.vx, t), z: b.z + dragDist(b.vz, t) }
+  return { t, x: b.x + windDist(b.vx, WIND.ax, t), z: b.z + windDist(b.vz, WIND.az, t) }
 }
 
 /** posição da bola daqui a t segundos (sem colisões) */
 export function ballAt(b: Ball, G: number, t: number) {
-  return { x: b.x + dragDist(b.vx, t), y: b.y + b.vy * t - 0.5 * G * t * t, z: b.z + dragDist(b.vz, t) }
+  return { x: b.x + windDist(b.vx, WIND.ax, t), y: b.y + b.vy * t - 0.5 * G * t * t, z: b.z + windDist(b.vz, WIND.az, t) }
 }
 
 export function inCourt(x: number, z: number, margin = 0.15) {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { session } from '../game/session'
+import { teamDir } from '../game/geom'
 import { currentWind } from '../game/engine'
 import type { GameEvent } from '../game/types'
 import { makeMarks, makeRing, makeSoftDot } from '../game/proctex'
@@ -67,7 +68,7 @@ export function Puffs() {
         }
       } else if (e.type === 'serve') {
         // chute no montinho: a areia do monte voa para frente
-        const d = session.g?.players[e.player]?.team === 1 ? -1 : 1
+        const d = teamDir(session.g?.players[e.player]?.team ?? 0)
         spawn(30, e.x, 0.15, { color: '#e2c58c', speed: 2.6, up: 3.2, size: 0.07, life: 0.7, gravity: 12, drag: 0.8, dirX: d * 2.5 }, e.z)
         spawn(8, e.x, 0.15, { color: '#f0dcae', speed: 1.2, up: 0.6, size: 0.3, life: 1.1, gravity: 0.3, drag: 2.2, grow: 0.9 }, e.z)
       } else if (e.type === 'jump') {
@@ -290,7 +291,7 @@ export function SandMarks() {
 const SAND_N = 320
 const LEAF_N = 26
 
-/** Areia e folhas carregadas pelo vento (Altinha). */
+/** Areia e folhas carregadas pelo vento (praias com vento). */
 export function WindParticles() {
   const pts = useRef<THREE.Points>(null)
   const leaves = useRef<THREE.InstancedMesh>(null)
@@ -330,19 +331,24 @@ export function WindParticles() {
     if (!g) return
     const dt = Math.min(dtRaw, 0.05)
     const t = s.clock.elapsedTime
-    const ax = currentWind(g)
-    const target = g.mode.startsWith('altinha') && g.wind.level > 0 ? Math.min(1, 0.35 + g.wind.level * 0.15) : 0
+    const lvl = currentWind(g)
+    const target = lvl > 0.4 ? Math.min(1, 0.25 + lvl * 0.18) : 0
     strength.current += (target - strength.current) * Math.min(1, 1.5 * dt)
     const st = strength.current
-    const vx = ax * 2.4
+    const vx = Math.cos(g.wind.dir) * lvl * 1.8
+    const vz = Math.sin(g.wind.dir) * lvl * 1.8
     const pos = sand.attributes.position as THREE.BufferAttribute
     for (let i = 0; i < SAND_N; i++) {
-      let x = pos.getX(i) + vx * dt * (0.6 + (i % 7) * 0.12)
+      const k = 0.6 + (i % 7) * 0.12
+      let x = pos.getX(i) + vx * dt * k
       let y = pos.getY(i) + Math.sin(t * 2 + i) * 0.4 * dt
+      let z = pos.getZ(i) + vz * dt * k
       if (x > 22) x -= 44
       if (x < -22) x += 44
+      if (z > 8) z -= 14
+      if (z < -6) z += 14
       if (y > 7.5) y = 0.2
-      pos.setXYZ(i, x, y, pos.getZ(i))
+      pos.setXYZ(i, x, y, z)
     }
     pos.needsUpdate = true
     if (pts.current) {
@@ -355,6 +361,9 @@ export function WindParticles() {
       m.visible = st > 0.01
       leafData.forEach((l, i) => {
         l.x += vx * 0.9 * l.sp * dt
+        l.z += vz * 0.9 * l.sp * dt
+        if (l.z > 8) l.z -= 14
+        if (l.z < -6) l.z += 14
         l.y += Math.sin(t * 1.5 + l.ph) * 0.8 * dt - 0.15 * dt
         l.r += l.rs * dt
         if (l.x > 22) l.x -= 44

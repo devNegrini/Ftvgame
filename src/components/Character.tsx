@@ -3,10 +3,10 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { session } from '../game/session'
 import { humanArmed, isFute } from '../game/engine'
-import { predict } from '../game/geom'
+import { predict, teamDir } from '../game/geom'
 import { BONE, HIPS_Y, RIG_SCALE, S, boneList } from '../game/rig'
 import { useHud } from '../game/store'
-import { TEAMS } from '../game/constants'
+import { CHARGE, TEAMS } from '../game/constants'
 import { matchChars } from '../game/characters'
 import { ModelBoundary, PlayerModel } from './PlayerModel'
 
@@ -37,7 +37,7 @@ function badge(text: string, color: string, size = 70) {
 type GRef = MutableRefObject<THREE.Group | null>
 const useRefs = (n: number) => Array.from({ length: n }, () => useRef<THREE.Group>(null)) // eslint-disable-line react-hooks/rules-of-hooks
 
-/** Esferas de debug da hitbox (tecla H): cor por tipo de contato */
+/** Esferas de debug da hitbox (tecla F9): cor por tipo de contato */
 const DEBUG_PTS = [
   { key: 'toe', color: '#ff3b3b', r: 0.3 },
   { key: 'instep', color: '#ffd23f', r: 0.3 },
@@ -91,16 +91,37 @@ export function Character({ index }: { index: number }) {
   const tex = useMemo(() => ({
     saque: badge('SAQUE', '#ffd23f'),
     t: [badge('1/3', '#7fe3ff'), badge('2/3', '#ffd23f'), badge('3/3', '#ff9a3c'), badge('4/3', '#ff4d4d')],
-    pad: [badge('J1', TEAMS[0].color), badge('J2', TEAMS[1].color)],
-    intent: { set: badge('LEVANTA', '#3bff7a', 40), send: badge('MANDA', '#ff9a3c', 50) },
+    pad: [badge('J1', '#ffd23f'), badge('J2', '#3bff9a'), badge('J3', '#ff5bd6'), badge('J4', '#5bc8ff')],
+    // o que o atleta vai fazer com a bola escolhida (plano da assistência)
+    plan: {
+      passe: badge('PASSE', '#3bff7a', 46), levanta: badge('LEVANTA', '#3bff7a', 40), shark: badge('SHARK', '#ff4d4d', 46),
+      cabeca: badge('CABEÇA', '#ff9a3c', 42), manda: badge('MANDA', '#ff9a3c', 50), curta: badge('LARGADA', '#ffd23f', 40),
+    },
     // a bola é sua e você ainda não escolheu: sem botão ela passa
-    prompt: { pass: badge('Q · E', '#ffd23f', 54), atk: badge('ESP·F·E', '#ff9a3c', 36) },
+    prompt: { pass: badge('TOCAR!', '#ffd23f', 44), atk: badge('▼ ATACAR', '#3bff7a', 40) },
   }), [])
+
+  // seta de mira/força no chão (amarela → vermelha conforme a força)
+  const arrow = useRef<THREE.Group>(null)
+  const arrowGeo = useMemo(() => {
+    const sh = new THREE.Shape()
+    sh.moveTo(0, -0.12); sh.lineTo(0.6, -0.12); sh.lineTo(0.6, -0.3); sh.lineTo(1, 0)
+    sh.lineTo(0.6, 0.3); sh.lineTo(0.6, 0.12); sh.lineTo(0, 0.12); sh.closePath()
+    return new THREE.ShapeGeometry(sh)
+  }, [])
+  const arrowMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.95, depthWrite: false, depthTest: false }), [])
+  const cYellow = useMemo(() => new THREE.Color('#ffd23f'), [])
+  const cRed = useMemo(() => new THREE.Color('#ff2a2a'), [])
+
+  // barra de força acima do jogador (enche segurando, congela ao soltar)
+  const barBg = useRef<THREE.Sprite>(null)
+  const barFill = useRef<THREE.Sprite>(null)
+  const camRight = useMemo(() => new THREE.Vector3(), [])
 
   const st = useRef({ tagTex: null as THREE.Texture | null, pop: 0 })
   const wp = useMemo(() => new THREE.Vector3(), [])
 
-  useFrame((_, dtRaw) => {
+  useFrame((state, dtRaw) => {
     const g = session.g
     if (!g || !root.current) return
     const dt = Math.min(dtRaw, 0.05)
@@ -161,7 +182,7 @@ export function Character({ index }: { index: number }) {
       // defesa assistida: amarelo correndo para a bola, verde piscando = aperte agora
       const assist = human ? p.assist : 0
       m.color.set(blocked ? '#ff3b3b' : assist === 2 ? (Math.sin(g.time * 30) > 0 ? '#3bff7a' : '#ffffff') : assist === 1 ? '#ffd23f' : TEAMS[p.team].color)
-      m.opacity = (human || blocked ? 0.95 : p.pad >= 0 ? 0.45 : 0.7) * kk
+      m.opacity = (human || blocked ? 0.95 : g.players.some((q) => q.team === p.team && q.pad >= 0) ? 0.45 : 0.7) * kk
       if (assist === 2) ring.current.scale.multiplyScalar(1.25)
     }
 
@@ -174,7 +195,7 @@ export function Character({ index }: { index: number }) {
       // sacador humano: a barra de força do HUD já identifica o saque (o selo taparia a quadra)
       if (fute && g.phase === 'ready' && g.serverId === p.id && !g.demo) { showTex = human ? null : tex.saque }
       else if (fute && g.lastTouch === p.team && g.lastPlayer === p.id && mine > 0 && g.phase !== 'ready') {
-        const onOwnSide = p.team === 0 ? b.x < 0.3 : b.x > -0.3
+        const onOwnSide = b.x * teamDir(p.team) < 0.3
         const age = g.time - g.lastTouchT
         if (onOwnSide || age < 1.0) {
           showTex = tex.t[clamp(mine - 1, 0, 3)]
@@ -198,21 +219,75 @@ export function Character({ index }: { index: number }) {
       who.current.visible = human && !(fute && g.phase === 'ready' && g.serverId === p.id)
       if (human) {
         const mat = who.current.material as THREE.SpriteMaterial
-        // mostra a escolha para a próxima bola (Q levantar / E mandar) no lugar do J1/J2
+        // mostra o que o atleta vai fazer com a próxima bola no lugar do J1/J2
         const choice = p.intentSerial === g.touchSerial ? p.intent : 'none'
         // aviso: bola sua chegando (menos de 1,2 s) sem ação escolhida
         let prompt: THREE.Texture | null = null
-        if (fute && choice === 'none' && g.phase === 'play' && g.recv[p.team] === p.id && !humanArmed(g, p)) {
+        if (fute && choice === 'none' && g.phase === 'play' && p.downT <= 0 && g.recv[p.team] === p.id && !humanArmed(g, p)) {
           const pr = predict(g.ball, g.gravity, 1.3)
-          if (pr && pr.t < 1.2) prompt = g.lastTouch === p.team && g.touches[p.team] >= 2 ? tex.prompt.atk : tex.prompt.pass
+          // bola levantada para você atacar (3º toque, ou 2º perto da rede): seta verde piscando
+          const hi = predict(g.ball, g.gravity, 2.5)
+          const setForYou = g.lastTouch === p.team && (g.touches[p.team] >= 2 || (g.touches[p.team] === 1 && !!hi && Math.abs(hi.x) < 2.8))
+          if (pr && pr.t < 1.2) prompt = setForYou ? tex.prompt.atk : tex.prompt.pass
         }
-        const t = choice === 'set' ? tex.intent.set : choice === 'send' ? tex.intent.send : prompt ?? tex.pad[p.pad === 1 ? 1 : 0]
+        let planTex: THREE.Texture | null = null
+        if (choice !== 'none') {
+          const a = p.ai
+          const ready = a.planSerial === g.touchSerial && a.choice === choice
+          const plan = ready ? a.plan : choice === 'send' ? 'send' : 'set'
+          const tc = g.lastTouch === p.team ? g.touches[p.team] : 0
+          planTex = plan === 'smash' ? tex.plan.shark : plan === 'header' ? tex.plan.cabeca
+            : plan === 'send' ? (choice === 'place' ? tex.plan.curta : tex.plan.manda)
+            : tc === 1 || choice === 'place' ? tex.plan.levanta : tex.plan.passe
+        }
+        const t = planTex ?? prompt ?? tex.pad[Math.max(0, Math.min(3, p.pad))]
         if (mat.map !== t) { mat.map = t; mat.needsUpdate = true }
         const up = tag.current?.visible ? 3.5 : 2.75
         who.current.position.set(p.x, p.y + up + Math.sin(g.time * 5) * 0.05, z)
         const big = choice !== 'none' || !!prompt
         const pulse = prompt ? 1 + 0.12 * Math.abs(Math.sin(g.time * 10)) : 1
         who.current.scale.set((big ? 1.5 : 0.9) * pulse, (big ? 0.75 : 0.45) * pulse, 1)
+        mat.opacity = prompt === tex.prompt.atk && Math.sin(g.time * 18) < 0 ? 0.25 : 1
+      }
+    }
+    // seta de mira e barra de força: aparecem enquanto o humano segura/escolheu um golpe
+    const active = human && fute && g.phase === 'play' && p.downT <= 0 &&
+      (p.charging || p.blockMode !== 'none' || (p.intentSerial === g.touchSerial && p.intent !== 'none'))
+    if (barBg.current && barFill.current) {
+      barBg.current.visible = barFill.current.visible = active
+      if (active) {
+        const W = 1.1, H = 0.14, y = p.y + 2.25
+        const c = p.charge
+        camRight.set(1, 0, 0).applyQuaternion(state.camera.quaternion)
+        barBg.current.position.set(p.x, y, z)
+        barBg.current.scale.set(W + 0.08, H + 0.08, 1)
+        // preenchimento ancorado à esquerda da barra (o sprite sempre encara a câmera)
+        const fw = Math.max(0.001, W * c)
+        barFill.current.position.set(p.x, y, z).addScaledVector(camRight, -(W - fw) / 2)
+        barFill.current.scale.set(fw, H, 1)
+        const fm = barFill.current.material as THREE.SpriteMaterial
+        // força máxima (bicicleta perto da rede): pisca branco
+        if (c >= CHARGE.bike && Math.sin(g.time * 30) > 0) fm.color.set('#ffffff')
+        else fm.color.copy(cYellow).lerp(cRed, c)
+        fm.opacity = p.charging ? 1 : 0.8
+      }
+    }
+    // seta de mira: a força encolhe o alcance da mira
+    if (arrow.current) {
+      arrow.current.visible = active
+      if (active) {
+        const d = teamDir(p.team)
+        const k = 1 - CHARGE.aimLoss * p.charge
+        // com alvo na quadra adversária a seta aponta para ele; senão, para a mira
+        const hasTgt = p.tgtSerial === g.touchSerial
+        const ax = hasTgt ? p.tgtX - p.x : d + p.aimX * k * 0.9
+        const az = hasTgt ? p.tgtZ - z : p.aimZ * k * 1.1
+        const ang = Math.atan2(-az, ax)
+        arrow.current.position.set(p.x + Math.cos(ang) * 0.65, 0.06, z - Math.sin(ang) * 0.65)
+        arrow.current.rotation.y = ang
+        const len = 1.1 + p.charge * 1.1
+        arrow.current.scale.set(len, 1, 1)
+        arrowMat.color.copy(cYellow).lerp(cRed, p.charge)
       }
     }
   })
@@ -331,7 +406,7 @@ export function Character({ index }: { index: number }) {
         </Suspense>
       </ModelBoundary>
 
-      {/* debug da hitbox dinâmica (tecla H) */}
+      {/* debug da hitbox dinâmica (tecla F9) */}
       {DEBUG_PTS.map((d, i) => (
         <mesh key={d.key} ref={dbg[i]} visible={false} renderOrder={30}>
           <sphereGeometry args={[d.r, 12, 8]} />
@@ -339,6 +414,15 @@ export function Character({ index }: { index: number }) {
         </mesh>
       ))}
 
+      <sprite ref={barBg} visible={false} renderOrder={22}>
+        <spriteMaterial color="#0b1530" transparent opacity={0.75} depthTest={false} />
+      </sprite>
+      <sprite ref={barFill} visible={false} renderOrder={23}>
+        <spriteMaterial color="#ffd23f" transparent depthTest={false} />
+      </sprite>
+      <group ref={arrow} visible={false}>
+        <mesh geometry={arrowGeo} material={arrowMat} rotation={[-Math.PI / 2, 0, 0]} renderOrder={12} />
+      </group>
       <mesh ref={shadow} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.55, 20]} />
         <meshBasicMaterial color="#000" transparent opacity={0.3} depthWrite={false} />
