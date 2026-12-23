@@ -1,5 +1,5 @@
 import { Component, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
@@ -186,11 +186,20 @@ export function PlayerModel({ index, id, onReady, rig }: { index: number; id: st
   }, [data, onReady])
 
   const delta = useMemo(() => new THREE.Vector3(), [])
-  useFrame(() => {
+  const { camera } = useThree()
+  const look = useMemo(() => ({
+    yaw: 0, pitch: 0,
+    qc: new THREE.Quaternion(), qcInv: new THREE.Quaternion(), qh: new THREE.Quaternion(),
+    dc: new THREE.Quaternion(), dn: new THREE.Quaternion(), dh: new THREE.Quaternion(),
+    qn: new THREE.Quaternion(), qhl: new THREE.Quaternion(), tmp: new THREE.Quaternion(), id: new THREE.Quaternion(),
+    v: new THREE.Vector3(), f: new THREE.Vector3(), hp: new THREE.Vector3(), e: new THREE.Euler(0, 0, 0, 'YXZ'),
+  }), [])
+  useFrame((_, dtRaw) => {
     const g = session.g
     const w = wrap.current
     const r = rig ?? g?.players[index]?.anim.rig
     if (!w || !r) return
+    const dt = Math.min(dtRaw, 0.05)
     w.position.copy(r.root.position)
     w.quaternion.copy(r.root.quaternion)
     w.scale.copy(r.root.scale)
@@ -199,6 +208,7 @@ export function PlayerModel({ index, id, onReady, rig }: { index: number; id: st
       if (!b) continue
       b.bone.quaternion.copy(b.invParentRest).multiply(rigNode(r, n).quaternion).multiply(b.rest)
     }
+    lookAtTarget(r, dt)
     // agachamento / amortecimento: deslocamento vertical do quadril
     const hb = data.bound.hips
     if (hb) {
@@ -206,6 +216,53 @@ export function PlayerModel({ index, id, onReady, rig }: { index: number; id: st
       hb.bone.position.copy(data.hipsRest).add(delta)
     }
   })
+
+  /**
+   * Olhar vivo (só no visual; o rig do motor e a hitbox não mudam): pescoço e cabeça acompanham a
+   * bola — na escalação, a câmera — com limites anatômicos e suavização. Some durante a chapa, o
+   * peito e a cabeçada, quando a pose do motor manda.
+   */
+  function lookAtTarget(r: Rig, dt: number) {
+    const L = look
+    const nb = data.bound.neck, hb = data.bound.head
+    if (!nb || !hb) return
+    let wgt = 1
+    if (rig) L.v.copy(camera.position)
+    else {
+      const g = session.g
+      const p = g?.players[index]
+      if (!g || !p) return
+      L.v.set(g.ball.x, g.ball.y, g.ball.z)
+      if (p.anim.action !== 'none') wgt = 1 - p.anim.actW
+    }
+    r.head.getWorldPosition(L.hp)
+    r.chest.getWorldQuaternion(L.qc)
+    L.qcInv.copy(L.qc).invert()
+    L.v.sub(L.hp).applyQuaternion(L.qcInv) // alvo no referencial do peito
+    r.head.getWorldQuaternion(L.qh)
+    L.f.set(0, 0, 1).applyQuaternion(L.qh).applyQuaternion(L.qcInv) // frente atual da cabeça
+    const yawT = Math.atan2(L.v.x, L.v.z)
+    // alvo atrás das costas: não torce o pescoço, volta ao neutro
+    if (Math.abs(yawT) > 2.0) wgt *= Math.max(0, 1 - (Math.abs(yawT) - 2.0) / 0.6)
+    const pitchT = Math.atan2(L.v.y, Math.hypot(L.v.x, L.v.z))
+    const yaw0 = Math.atan2(L.f.x, L.f.z)
+    const pitch0 = Math.atan2(L.f.y, Math.hypot(L.f.x, L.f.z))
+    const cl = (x: number, a: number) => Math.max(-a, Math.min(a, x))
+    const dy = cl(cl(yawT, 1.15) - yaw0, 1.15) * wgt
+    const dp = cl(cl(pitchT, 0.75) - pitch0, 0.7) * wgt
+    const k = 1 - Math.exp(-7 * dt)
+    L.yaw += (dy - L.yaw) * k
+    L.pitch += (dp - L.pitch) * k
+    L.dc.setFromEuler(L.e.set(-L.pitch, L.yaw, 0, 'YXZ'))
+    // 40% no pescoço, 60% na cabeça (mesmo eixo: a composição é exata)
+    L.dn.copy(L.id).slerp(L.dc, 0.4)
+    L.dh.copy(L.id).slerp(L.dc, 0.6)
+    L.qn.copy(L.dn).multiply(r.neck.quaternion) // pescoço local'
+    // cabeça local' = inv(Qn') · Dh · Qn' · Qh
+    L.qhl.copy(L.qn).invert().multiply(L.dh).multiply(L.qn).multiply(r.head.quaternion)
+    nb.bone.quaternion.copy(nb.invParentRest).multiply(L.qn).multiply(nb.rest)
+    hb.bone.quaternion.copy(hb.invParentRest).multiply(L.qhl).multiply(hb.rest)
+  }
 
   return (
     <group ref={wrap}>
