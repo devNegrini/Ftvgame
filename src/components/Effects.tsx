@@ -6,7 +6,7 @@ import { currentWind } from '../game/engine'
 import type { GameEvent } from '../game/types'
 import { makeMarks, makeRing, makeSoftDot } from '../game/proctex'
 
-const N = 160
+const N = 220
 
 /** Poeira de areia, faíscas de impacto e explosão do Shark Attack (partículas suaves). */
 export function Puffs() {
@@ -19,9 +19,13 @@ export function Puffs() {
     Array.from({ length: N }, () => ({ x: 0, y: -50, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0, gravity: 0, drag: 1.5, grow: 0 })),
   )
   const cursor = useRef(0)
+  type SpawnOpt = { color: string; speed: number; up: number; size: number; life: number; gravity: number; spreadZ?: number; drag?: number; grow?: number; dirX?: number; dirZ?: number }
+  const spawnRef = useRef<((n: number, x: number, y: number, o: SpawnOpt, z?: number) => void) | null>(null)
+  /** passadas: fase da corrida e velocidade anterior de cada jogador (poeira dos pés e da freada) */
+  const feet = useRef(Array.from({ length: 4 }, () => ({ last: 0, sp: 0, skid: 0 })))
 
   useEffect(() => {
-    type Opt = { color: string; speed: number; up: number; size: number; life: number; gravity: number; spreadZ?: number; drag?: number; grow?: number; dirX?: number }
+    type Opt = SpawnOpt
     const spawn = (n: number, x: number, y: number, o: Opt, z = 0) => {
       const mesh = ref.current
       if (!mesh) return
@@ -32,7 +36,7 @@ export function Puffs() {
         const a = Math.random() * Math.PI * 2
         const sp = o.speed * (0.4 + Math.random() * 0.8)
         p.x = x; p.y = y; p.z = z + (Math.random() - 0.5) * (o.spreadZ ?? 0.6)
-        p.vx = Math.cos(a) * sp + (o.dirX ?? 0); p.vy = o.up * (0.4 + Math.random() * 0.9); p.vz = Math.sin(a) * sp * 0.6
+        p.vx = Math.cos(a) * sp + (o.dirX ?? 0); p.vy = o.up * (0.4 + Math.random() * 0.9); p.vz = Math.sin(a) * sp * 0.6 + (o.dirZ ?? 0)
         p.life = p.max = o.life * (0.6 + Math.random() * 0.6)
         p.size = o.size * (0.6 + Math.random() * 0.8)
         p.gravity = o.gravity
@@ -43,6 +47,7 @@ export function Puffs() {
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
+    spawnRef.current = spawn
     const on = (e: GameEvent) => {
       if (e.type === 'land') {
         if (e.kind === 'ball') {
@@ -78,6 +83,31 @@ export function Puffs() {
     const mesh = ref.current
     if (!mesh) return
     const dt = Math.min(dtRaw, 0.05)
+    // areia levantada pelos pés: grãos jogados para trás a cada passada rápida e uma
+    // nuvem baixa quando o jogador freia/muda de direção de repente
+    const g = session.g
+    const spawn = spawnRef.current
+    if (g && spawn) {
+      g.players.forEach((p, k) => {
+        const f = feet.current[k]
+        if (!f) return
+        const sp = Math.hypot(p.vx, p.vz)
+        const ph = p.anim.phase
+        if (p.onGround && sp > 3.2 && Math.floor(ph / Math.PI) !== Math.floor(f.last / Math.PI)) {
+          const nx = p.vx / sp, nz = p.vz / sp
+          const k2 = Math.min(1, (sp - 3.2) / 3)
+          spawn(3 + Math.round(3 * k2), p.x - nx * 0.15, 0.06, { color: '#e2c58c', speed: 0.6, up: 1.3 + k2, size: 0.045, life: 0.45, gravity: 11, drag: 1.2, spreadZ: 0.15, dirX: -nx * (1.2 + k2), dirZ: -nz * (1.2 + k2) }, p.z - nz * 0.15)
+        }
+        f.skid = Math.max(0, f.skid - dt)
+        if (p.onGround && f.sp - sp > 9 * dt * 2.2 && f.sp > 4 && f.skid <= 0) {
+          f.skid = 0.35
+          spawn(4, p.x, 0.08, { color: '#f0dcae', speed: 0.9, up: 0.35, size: 0.2, life: 0.9, gravity: 0.2, drag: 2.6, grow: 0.9, spreadZ: 0.3 }, p.z)
+          spawn(6, p.x, 0.06, { color: '#e2c58c', speed: 2.2, up: 1.1, size: 0.05, life: 0.45, gravity: 11, drag: 1 }, p.z)
+        }
+        f.last = ph
+        f.sp = sp
+      })
+    }
     dummy.quaternion.copy(camera.quaternion)
     parts.current.forEach((p, i) => {
       if (p.life > 0) {
