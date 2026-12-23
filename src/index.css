@@ -9,3 +9,10 @@ body { font-family: system-ui, 'Segoe UI', sans-serif; user-select: none; -webki
 .banner-pop { animation: pop 1.7s ease-out forwards; }
 @keyframes bump { 0% { transform: scale(1) } 35% { transform: scale(1.35) } 100% { transform: scale(1) } }
 .bump { animation: bump .22s ease-out; }
+@keyframes menuIn { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
+.menu-in { animation: menuIn .35s ease-out both; }
+.fv-title { font-weight: 900; font-family: 'Arial Black', Impact, system-ui, sans-serif; text-shadow: 0 3px 0 rgba(0,0,0,.35), 0 0 18px rgba(0,0,0,.25); }
+#menu-root button:focus { outline: 3px solid #ffd23f; outline-offset: 2px; }
+#menu-root .fv-btn:focus { outline: none; }
+@keyframes eq { 0%,100% { height: 4px } 50% { height: 14px } }
+.eq { display: inline-block; width: 3px; height: 8px; background: #000; border-radius: 1px; animation: eq .8s ease-in-out infinite; }

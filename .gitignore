@@ -1,2 +1,7 @@
 node_modules
 dist
+
+# assets de terceiros do MPFB/MakeHuman (zips de centenas de MB, baixados de novo quando precisar)
+assets/blender/vendor/
+*.iso
+tsconfig.tsbuildinfo

@@ -1,96 +1,647 @@
+/**
+ * Motor do jogo: física 3D (X = comprimento, Z = largura, Y = altura), regras e
+ * colisões, em passo fixo de 120 Hz. Sem DOM/React: roda em Node para testes.
+ *
+ * Futevôlei 2×2:
+ *  - cada time tem 2 jogadores; o humano controla sempre o "jogador ativo" do time
+ *    (troca automática para quem deve jogar a próxima bola) e a CPU dirige o parceiro;
+ *  - até 3 toques por time, e ninguém toca duas vezes seguidas;
+ *  - o saque alterna entre os parceiros a cada troca de saque e tem que passar direto;
+ *  - nos 1º e 2º toques a bola vai para o parceiro (passe / levantada); segurando
+ *    para a rede perto dela o jogador manda direto. O 3º toque sempre vai para o outro lado.
+ */
 import {
-  ATTACK_CD, ATTACK_DUR, ATTACK_WIN, BALL_R, COURT, GRAVITY, HIT_CD, JUMP_V,
-  PLAYER_G, RUN_ACC, RUN_V, WIN_SCORE,
+  VIAGEM, ATTACK_CD, ATTACK_DUR, ATTACK_WIN, SHARK_R, BALL_DRAG, BALL_HIT_R, BALL_R, BLOCK, BUFFER, COURT, DEFENSE, GRAVITY, HEADER, HIT_CD,
+  CHARGE, WINDOW, JUMP_V, MATE_GAP, POINT_DUR, PLAYER_G, RELEASE, RUN_ACC, RUN_OUT, RUN_V, SERVE, SHARK_STRIKE_T, WIN_SCORE,
 } from './constants'
-import { runAI } from './ai'
+import { assistHuman, runAI } from './ai'
 import { createAnim, updateAnim } from './pose'
-import type { Ball, Difficulty, Game, GameEvent, HitKind, Mode, Player } from './types'
+import { WIND, WIND_K, ballAt, canTouch, sides, clamp, gapZ, inCourt, isFuteMode, partnerOf, predict, teamDir, teamPlayers } from './geom'
+import type { Ball, Difficulty, Game, GameEvent, GameHooks, HitKind, HumanChoice, Input, Mode, Player, ReleaseGrade, ServeState } from './types'
 
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
-export const isFute = (g: Game) => g.mode.startsWith('fute')
+export const isFute = isFuteMode
 
 /** chance de a CPU reagir a tempo a um Shark Attack */
-const DEFEND_CHANCE: Record<Difficulty, number> = { easy: 0.3, normal: 0.5, hard: 0.68 }
+const DEFEND_CHANCE: Record<Difficulty, number> = { easy: 0.22, normal: 0.38, hard: 0.55 }
 
-function newPlayer(id: 0 | 1): Player {
+const newInput = (): Input => ({ mx: 0, mz: 0, jump: false, attack: false, pass: false, send: false, hold: false })
+
+function newPlayer(id: number, team: 0 | 1, slot: 0 | 1): Player {
   return {
-    id, team: id, cpu: false, x: 0, y: 0, vx: 0, vy: 0, onGround: true,
-    face: id === 0 ? 1 : -1, attackT: -1, attackCd: 0, attackBuf: 0, hitCd: 0,
-    hitT: 0, hitKind: 'body', speedMul: 1,
-    input: { left: false, right: false, jump: false, attack: false },
-    ai: { timer: 0, targetX: 0, err: 0, plan: 'send', planLand: 0, planSerial: -1, mine: false, style: 'head', canDefend: true },
+    id, team, slot, pad: -1, out: false, cpu: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, onGround: true,
+    face: teamDir(team) as 1 | -1, attackT: -1, attackCd: 0, attackBuf: 0, hitCd: 0,
+    hitT: 0, hitKind: 'body', speedMul: 1, serveT: -1, jumpT: -1, defT: 0, assist: 0, intent: 'none', intentSerial: -1, intentAt: -9,
+    holdOn: false, releaseAt: -1, defPress: -9, attackDelay: 0, aimX: 0, aimZ: 0,
+    blockMode: 'none', blockHigh: false, charge: 0, charging: false, call: 'none', callSerial: -1, callAimZ: 0, bike: false, downT: 0, tgtX: 0, tgtZ: 0, tgtSerial: -1, tgtKey: '',
+    input: newInput(),
+    ai: {
+      timer: 0, targetX: 0, targetZ: 0, err: 0, plan: 'send', planLand: 0, planLandZ: 0,
+      planSerial: -1, mine: false, style: 'head', canDefend: true, block: false, blockSerial: -1, choice: 'none', callSeen: '', shot: 'normal',
+    },
     anim: createAnim(id),
   }
 }
 
-function newBall(): Ball {
-  return { x: 0, y: 5, vx: 0, vy: 0, spin: { x: 0, y: 0, z: 0 }, power: 0 }
+function newServe(): ServeState {
+  return { stage: 'setup', t: 0, aimZ: 0, power: 0, pdir: 1, moundX: 0, moundZ: 0, startX: 0, startZ: 0, kind: 'forte', cpuAt: 1, cpuPower: 0.65 }
 }
 
-export function createGame(
-  mode: Mode,
-  diff: Difficulty,
-  opts: { demo?: boolean; best?: number; emit?: (e: GameEvent) => void } = {},
-): Game {
+/** CPU: desvio da força do saque por dificuldade (erra na rede / fora) */
+const SERVE_SIGMA: Record<Difficulty, number> = { easy: 0.15, normal: 0.085, hard: 0.05 }
+
+/** profundidade (m além da rede) onde o saque cai para uma força 0..1 */
+export const serveDepth = (power: number) => -0.8 + power * 10
+/** saque fraco sai mais baixo (bate na rede); forte sai num arco alto */
+const serveVy = (power: number) => 7 + power * 8
+
+function newBall(): Ball {
+  return { x: 0, y: 5, z: 0, vx: 0, vy: 0, vz: 0, spin: { x: 0, y: 0, z: 0 }, power: 0 }
+}
+
+/** time tem algum humano (o parceiro CPU de um humano joga como companheiro, não como adversário) */
+export const teamHuman = (g: Game, team: number) => g.players.some((q) => q.team === team && q.pad >= 0)
+
+export interface GameOpts {
+  demo?: boolean
+  emit?: (e: GameEvent) => void
+  /**
+   * controle de cada jogador (ordem de game.players): índice do pad humano (0..3) ou −1 (CPU).
+   * Sem isso: fute-cpu = J1 no capitão azul; fute-2p = J1 azul × J2 laranja.
+   */
+  control?: number[]
+  winScore?: number
+  hooks?: GameHooks
+  /** jogadores fora do jogo (minigames) */
+  out?: number[]
+  /** vento médio da arena (m/s); 0 = sem vento */
+  wind?: number
+}
+
+export function createGame(mode: Mode, diff: Difficulty, opts: GameOpts = {}): Game {
+  // futevôlei 2×2: [time0 capitão, time1 capitão, time0 parceiro, time1 parceiro]
+  const players = [newPlayer(0, 0, 0), newPlayer(1, 1, 0), newPlayer(2, 0, 1), newPlayer(3, 1, 1)]
   const g: Game = {
-    mode, diff, demo: !!opts.demo, phase: 'ready', phaseT: 0, readyDur: 1.1, pointDur: 1.9,
+    mode, diff, demo: !!opts.demo, phase: 'ready', phaseT: 0, readyDur: 1.1, pointDur: POINT_DUR,
     time: 0, acc: 0, hitStop: 0, shake: 0,
-    players: [newPlayer(0), newPlayer(1)], ball: newBall(),
-    score: [0, 0], server: 0, touches: [0, 0], lastTouch: -1, lastTouchT: -9,
-    touchSerial: 0, matchWinner: null, pointWinner: null, reason: '',
-    combo: 0, best: opts.best ?? 0, gravity: GRAVITY,
-    wind: { base: 0, level: 0, dir: 1 }, altRecord: false,
+    players, pads: [newInput(), newInput(), newInput(), newInput()], active: [-1, -1], recv: [-1, -1], recvSerial: [-1, -1],
+    ball: newBall(),
+    score: [0, 0], server: 0, serverId: 0, nextSlot: [0, 0], serve: newServe(),
+    touches: [0, 0], lastTouch: -1, lastPlayer: -1, lastTouchT: -9,
+    touchSerial: 0, rallyHits: 0, crossed: false, lastAttack: 'none', padJump: [false, false, false, false], flip: false, switchPending: false, highlight: false, lastLand: { x: 0, z: 0 },
+    matchWinner: null, pointWinner: null, reason: '',
+    gravity: GRAVITY,
+    winScore: opts.winScore ?? WIN_SCORE,
+    hooks: opts.hooks ?? {},
+    wind: { base: opts.wind ?? 0, level: 0, dir: Math.random() * Math.PI * 2 },
     emit: opts.emit ?? (() => {}),
   }
-  g.players[1].cpu = mode === 'fute-cpu' || mode === 'altinha-cpu' || g.demo
-  g.players[0].cpu = g.demo
-  if (g.demo) { g.diff = 'hard' }
+  if (g.demo) g.diff = 'hard'
+  else {
+    // quem tem controle humano: cada jogador tem (ou não) o seu pad
+    const control = opts.control ?? (mode === 'fute-2p' ? [0, 1, -1, -1] : [0, -1, -1, -1])
+    for (const p of players) p.pad = control[p.id] ?? -1
+    for (const t of [0, 1] as const) {
+      const h = players.find((q) => q.team === t && q.pad >= 0)
+      if (h) g.active[t] = h.id
+    }
+  }
+  for (const id of opts.out ?? []) if (players[id]) players[id].out = true
+  sides.flip = false
   startServe(g)
   return g
 }
 
+const capOf = (g: Game, team: number, slot: number) => g.players.find((q) => q.team === team && q.slot === slot) ?? g.players[team]
+
+/** vento muda um pouco a cada ponto: rajada em volta da média da arena, direção girando devagar */
+function newGust(g: Game) {
+  const w = g.wind
+  if (w.base <= 0) { w.level = 0; return }
+  w.dir += (Math.random() - 0.5) * 0.7
+  w.level = w.base * (0.55 + Math.random() * 0.65)
+  g.emit({ type: 'wind', level: w.level, dir: w.dir })
+}
+
+/** aceleração do vento atual no módulo de previsão (geom) */
+export function applyWind(g: Game) {
+  WIND.ax = Math.cos(g.wind.dir) * g.wind.level * WIND_K
+  WIND.az = Math.sin(g.wind.dir) * g.wind.level * WIND_K
+}
+
 export function startServe(g: Game) {
+  // troca de lado anunciada no ponto anterior: as duplas viram a quadra agora
+  if (g.switchPending) { g.flip = !g.flip; g.switchPending = false }
+  g.highlight = false
+  sides.flip = g.flip
+  newGust(g)
+  applyWind(g)
   g.phase = 'ready'
   g.phaseT = 0
   g.touches = [0, 0]
   g.lastTouch = -1
+  g.lastPlayer = -1
+  g.rallyHits = 0
+  g.crossed = false
+  g.lastAttack = 'none'
+  g.recv = [-1, -1]
   g.touchSerial++
   g.pointWinner = null
   const b = g.ball
-  b.vx = b.vy = 0
+  b.vx = b.vy = b.vz = 0
   b.power = 0
   b.spin = { x: 0, y: 0, z: 0 }
   for (const p of g.players) {
-    p.y = 0; p.vx = 0; p.vy = 0; p.onGround = true
-    p.attackT = -1; p.attackCd = 0; p.attackBuf = 0; p.hitCd = 0; p.hitT = 0
-    p.ai.planSerial = -1; p.ai.mine = false
+    p.y = 0; p.vx = 0; p.vy = 0; p.vz = 0; p.onGround = true
+    p.attackT = -1; p.attackCd = 0; p.attackBuf = 0; p.hitCd = 0; p.hitT = 0; p.serveT = -1
+    p.jumpT = -1; p.defT = 0; p.assist = 0; p.defPress = -9; p.attackDelay = 0; p.intent = 'none'
+    p.blockMode = 'none'; p.blockHigh = false; p.charge = 0; p.charging = false; p.call = 'none'; p.bike = false; p.downT = 0
+    p.ai.planSerial = -1; p.ai.mine = false; p.ai.block = false; p.ai.blockSerial = -1
     p.anim.landT = 0; p.anim.action = 'none'; p.anim.actW = 0
   }
+  if (g.hooks.start?.(g)) { placeOut(g); syncControl(g); g.emit({ type: 'hud' }); return }
   if (isFute(g)) {
-    g.players[0].x = -4.5
-    g.players[1].x = 4.5
-    g.players[0].face = 1
-    g.players[1].face = -1
-    b.x = g.players[g.server].x
-    g.readyDur = 1.1
-  } else {
-    g.players[0].x = -3
-    g.players[1].x = 3
-    b.x = -3
-    g.readyDur = 1.4
+    const srv = capOf(g, g.server, g.nextSlot[g.server])
+    g.serverId = srv.id
+    for (const p of g.players) {
+      const dir = teamDir(p.team)
+      p.face = dir
+      if (p.team === g.server) {
+        // sacador no fundo, parceiro mais à frente no lado oposto
+        const side = p.slot === 0 ? 1 : -1
+        if (p.id === srv.id) { p.x = -dir * 5.4; p.z = side * 1.2 }
+        else { p.x = -dir * 2.6; p.z = -(srv.slot === 0 ? 1 : -1) * 2.2 }
+      } else {
+        // recepção: os dois no fundo, dividindo a largura
+        p.x = -dir * 5.0
+        p.z = (p.slot === 0 ? 1 : -1) * 2.2
+      }
+    }
+    setupServe(g, srv)
+    g.readyDur = SERVE.setup
+    placeOut(g)
   }
-  b.y = 4.8
+  syncControl(g)
   g.emit({ type: 'ready' })
   g.emit({ type: 'hud' })
 }
 
 /* ------------------------------------------------------------------ */
+/* Saque no montinho de areia                                          */
 
-function windAx(g: Game): number {
-  if (g.wind.level === 0) return 0
-  return g.wind.dir * g.wind.base * (0.7 + 0.3 * Math.sin(g.time * 1.4) + 0.15 * Math.sin(g.time * 3.1))
+const randn = () => (Math.random() + Math.random() + Math.random() - 1.5) / 0.75
+
+function setupServe(g: Game, srv: Player) {
+  const s = g.serve
+  const dir = teamDir(srv.team)
+  const side = srv.slot === 0 ? 1 : -1
+  s.stage = 'setup'
+  s.kind = 'forte'
+  s.t = 0
+  s.power = 0
+  s.pdir = 1
+  s.moundX = -dir * (COURT.halfW + SERVE.back)
+  s.moundZ = side * 1.2
+  s.aimZ = -side * 1.2 // diagonal por padrão
+  // corrida: de trás e de leve pelo lado; a bola fica do lado da perna de chute (perna 0)
+  s.startX = s.moundX - dir * SERVE.runDist
+  s.startZ = s.moundZ + dir * 0.9
+  s.cpuAt = 0.25 + Math.random() * 0.45
+  s.cpuPower = clamp(0.66 + randn() * SERVE_SIGMA[g.diff], 0, 1)
+  srv.x = s.startX
+  srv.z = s.startZ
+  placeBallOnMound(g)
 }
-export const currentWind = windAx
+
+function placeBallOnMound(g: Game) {
+  const b = g.ball, s = g.serve
+  b.x = s.moundX
+  b.z = s.moundZ
+  b.y = SERVE.mound + BALL_R * 0.92
+  b.vx = b.vy = b.vz = 0
+  b.spin.x = b.spin.y = b.spin.z = 0
+}
+
+/** ponto onde o sacador planta o pé de apoio no chute */
+const kickSpot = (s: ServeState, dir: number) => ({ x: s.moundX - dir * 0.55, z: s.moundZ + dir * 0.22 })
+
+/**
+ * Máquina do saque (futevôlei, fase 'ready'):
+ * setup → aim (mira com o direcional) → charge (barra de força vai e volta)
+ * → runup (corre até a bola) → chute → fase 'play'.
+ * Humano: aperta e segura TOCAR para a barra de força, solta para chutar. CPU: escolhe mira e força.
+ */
+function updateServe(g: Game, dt: number) {
+  const s = g.serve
+  const p = g.players[g.serverId]
+  const dir = teamDir(p.team)
+  const inp = p.input
+  const press = inp.attack
+  inp.attack = false
+  s.t += dt
+  if (s.stage !== 'done') placeBallOnMound(g)
+  const lim = COURT.halfD - 0.4
+  const human = !p.cpu
+
+  if (s.stage === 'setup' || s.stage === 'aim' || s.stage === 'charge') {
+    p.vx = p.vz = 0
+    p.x = s.startX
+    p.z = s.startZ
+  }
+  if (s.stage === 'setup') {
+    if (s.t >= SERVE.setup) { s.stage = 'aim'; s.t = 0 }
+    return
+  }
+  if (s.stage === 'aim' || s.stage === 'charge') {
+    if (human) {
+      s.aimZ = clamp(s.aimZ + inp.mz * 4.5 * dt, -lim, lim)
+      if (s.stage === 'aim' && press) { s.stage = 'charge'; s.t = 0; s.power = 0; s.pdir = 1 }
+      else if (s.stage === 'charge') {
+        s.power += s.pdir * SERVE.meter * dt
+        if (s.power >= 1) { s.power = 1; s.pdir = -1 }
+        if (s.power <= 0) { s.power = 0; s.pdir = 1 }
+        // segurar carrega e soltar chuta (um 2º aperto também chuta)
+        if (press || (!inp.hold && s.t > 0.12)) { s.stage = 'runup'; s.t = 0 }
+      }
+    } else if (s.t >= s.cpuAt) {
+      s.aimZ = clamp(gapZ(g, p.team, 1.0) * 0.9, -lim, lim)
+      s.power = s.cpuPower
+      s.stage = 'runup'
+      s.t = 0
+    }
+    return
+  }
+  if (s.stage === 'runup') {
+    // corrida com passos acelerando até plantar o pé ao lado da bola
+    const u = clamp(s.t / SERVE.runup, 0, 1)
+    const e = u * u * (3 - 2 * u) * 0.6 + u * 0.4
+    const k = kickSpot(s, dir)
+    const nx = s.startX + (k.x - s.startX) * e
+    const nz = s.startZ + (k.z - s.startZ) * e
+    p.vx = (nx - p.x) / dt
+    p.vz = (nz - p.z) / dt
+    p.x = nx
+    p.z = nz
+    p.serveT = s.t
+    if (s.t >= SERVE.runup) kickServe(g, p)
+  }
+}
+
+function kickServe(g: Game, p: Player) {
+  const s = g.serve
+  const b = g.ball
+  const dir = teamDir(p.team)
+  const pw = s.power
+  // erro do chute (a força escolhida já define o risco de rede / fora)
+  // humano escolhe o tipo: forte (padrão) · viagem (rasante, rápido e arriscado) · fraco (preciso)
+  const kind = p.cpu ? 'forte' : s.kind
+  const spread = p.cpu ? 0.25 : kind === 'viagem' ? 0.5 : kind === 'fraco' ? 0.12 : 0.35
+  const depth = serveDepth(pw) * (kind === 'fraco' ? 0.8 : 1) + (Math.random() - 0.5) * 2 * spread
+  const tz = s.aimZ + (Math.random() - 0.5) * 2 * spread
+  const vy0 = kind === 'viagem' ? 4 + pw * 4.5 : kind === 'fraco' ? serveVy(pw) + 1.2 : serveVy(pw)
+  // saque: o humano lê o vento e mira (sem compensação); a CPU compensa quase tudo
+  const sol = kind === 'viagem'
+    ? clearNet(b, g.gravity, dir * depth, tz, vy0, BALL_HIT_R)
+    : solveShot(b, g.gravity, dir * depth, tz, vy0, BALL_HIT_R, p.cpu ? 0.9 : 0)
+  b.vx = sol.vx
+  b.vy = sol.vy
+  b.vz = sol.vz
+  b.power = 0
+  if (kind === 'viagem') {
+    // rasante e forte: chega como bola de ataque (a CPU pode não reagir = ace) e às vezes
+    // raspa a fita (risco maior com mais força)
+    b.power = 0.9
+    g.highlight = true
+    for (const q of g.players) if (q.team !== p.team) q.ai.canDefend = Math.random() < VIAGEM.recv[g.diff]
+    if (Math.random() < VIAGEM.netRisk[0] + (VIAGEM.netRisk[1] - VIAGEM.netRisk[0]) * pw) b.vy -= 1.1
+  }
+  b.spin.x = -dir * 9 // peito do pé: bola sai girando para frente
+  b.spin.y = (Math.random() - 0.5) * 3
+
+  g.touches[p.team] = 1
+  g.touches[1 - p.team] = 0
+  g.lastTouch = p.team
+  g.lastPlayer = p.id
+  g.lastTouchT = g.time
+  g.rallyHits = 1
+  g.crossed = false
+  g.lastAttack = 'none'
+  g.touchSerial++
+  p.hitKind = 'foot'
+  p.hitCd = HIT_CD // (sem hitT: a animação do chute é a do saque, não a da chapa)
+  p.vx *= 0.35
+  p.vz *= 0.35
+  s.stage = 'done'
+  g.phase = 'play'
+  g.phaseT = 0
+  g.emit({ type: 'serve', x: s.moundX, z: s.moundZ, power: pw, player: p.id })
+  g.emit({ type: 'hit', x: b.x, y: b.y, z: b.z, power: 0, player: p.id })
+  g.emit({ type: 'play' })
+  g.emit({ type: 'hud' })
+}
+
+/* ------------------------------------------------------------------ */
+/* Controle: quem é dirigido pelo humano e quem é da CPU               */
+
+function syncControl(g: Game) {
+  for (const p of g.players) p.cpu = p.pad < 0
+}
+
+/** jogadores fora do jogo ficam parados na beira da quadra, de frente para ela */
+export function placeOut(g: Game) {
+  for (const p of g.players) {
+    if (!p.out) continue
+    const dir = teamDir(p.team)
+    p.x = -dir * (COURT.halfW + 2.2)
+    p.z = (p.slot === 0 ? 1 : -1) * (COURT.halfD + 1.4)
+    p.vx = p.vz = 0
+  }
+}
+
+/**
+ * Quem de cada time deve jogar a próxima bola: o jogador que PODE tocar
+ * (regras de toque) mais perto do ponto onde a bola chega na altura de contato.
+ */
+function updateReceivers(g: Game) {
+  const b = g.ball
+  for (const t of [0, 1] as const) {
+    if (g.phase !== 'play') { g.recv[t] = -1; continue }
+    const dir = teamDir(t)
+    const land = predict(b, g.gravity, 1.1) ?? predict(b, g.gravity, BALL_R)
+    if (!land || land.x * dir > 0.3) { g.recv[t] = -1; continue }
+    const cands = teamPlayers(g, t).filter((q) => !q.out && canTouch(g, q))
+    const keep = g.recvSerial[t] === g.touchSerial ? g.recv[t] : -1
+    let best = -1, bestD = Infinity
+    for (const q of cands) {
+      const d = Math.hypot(q.x - land.x, q.z - land.z) - (q.id === keep ? 1.2 : 0)
+      if (d < bestD) { bestD = d; best = q.id }
+    }
+    g.recv[t] = best
+    g.recvSerial[t] = g.touchSerial
+  }
+}
+
+/**
+ * Controle fixo: o humano dirige sempre o mesmo jogador e o parceiro é sempre da CPU
+ * (sem troca automática). Mantido como função para o modo antigo, se for preciso.
+ */
+const AUTO_SWITCH = false
+function updateActive(g: Game) {
+  if (!isFute(g) || !AUTO_SWITCH) { syncControl(g); return }
+  for (const t of [0, 1] as const) {
+    const cur = g.active[t]
+    if (cur < 0) continue
+    let next = cur
+    if (g.phase === 'ready') next = t === g.server ? g.serverId : cur
+    else if (g.phase === 'play') {
+      if (g.recv[t] >= 0) next = g.recv[t]
+      else if (g.lastTouch === t && g.lastPlayer === cur) next = partnerOf(g, g.players[cur])!.id
+    }
+    if (next !== cur) {
+      g.active[t] = next
+      g.emit({ type: 'switch', team: t, player: next })
+    }
+  }
+  syncControl(g)
+}
+
+/**
+ * Ataque do adversário vindo para o lado do time: onde e quando a bola chega na
+ * altura de defesa (≈ peito). null se não há ataque vindo.
+ */
+export function incomingAttack(g: Game, team: number) {
+  const b = g.ball
+  if (g.phase !== 'play' || g.lastAttack === 'none' || b.power < 0.3 || g.lastTouch !== 1 - team) return null
+  const dir = teamDir(team)
+  if (b.vx * dir > 0) return null
+  const pr = predict(b, g.gravity, 1.0) ?? predict(b, g.gravity, BALL_R)
+  if (!pr || pr.x * dir > 0.3) return null
+  return pr
+}
+
+/** a bola mandada pelo time vai cair do outro lado da rede */
+function sentOver(g: Game, team: number) {
+  const pr = predict(g.ball, g.gravity, BALL_R)
+  return !!pr && pr.x * teamDir(team) > 0.3
+}
+
+/**
+ * Entrega a entrada dos controles humanos ao jogador ativo de cada time.
+ * Defesa assistida: com um ataque adversário vindo, o jogador corre sozinho para a bola
+ * (o direcional só ajusta) e Espaço/F no tempo certo viram a defesa com mergulho.
+ */
+/**
+ * Onde o humano pode bloquear: com a bola levantada do lado de lá, perto da rede, o círculo
+ * azul aparece na frente de onde sai o ataque. null = sem bloqueio possível agora.
+ */
+export function blockSpot(g: Game, p: Player) {
+  if (!isFute(g) || g.phase !== 'play' || p.out) return null
+  const opp = (1 - p.team) as 0 | 1
+  if (g.lastTouch !== opp || g.touches[opp] < 1 || g.lastAttack !== 'none' || g.rallyHits < 2) return null
+  const pr = predict(g.ball, g.gravity, 2.6)
+  const dir = teamDir(p.team)
+  if (!pr || Math.abs(pr.x) > 3 || pr.x * dir < 0) return null
+  return { x: -dir * 0.85, z: clamp(pr.z, -COURT.halfD + 0.5, COURT.halfD - 0.5) }
+}
+
+function feedPads(g: Game, dt: number) {
+  for (const p of g.players) {
+    if (p.cpu || p.pad < 0 || p.out) { p.assist = 0; continue }
+    const pi = p.pad
+    const pad = g.pads[pi]
+    // K/A = TOCAR · J/X = COLOCAR · I/Y = DEVOLVER: bordas consumidas aqui
+    const touch = pad.attack, place = pad.pass, ret = pad.send
+    const any = touch || place || ret
+    const choice: HumanChoice = touch ? 'touch' : place ? 'place' : ret ? 'send' : 'none'
+    pad.attack = pad.pass = pad.send = false
+    const held = pad.hold || pad.jump
+    p.aimX = pad.mx
+    p.aimZ = pad.mz
+    let mx = pad.mx, mz = pad.mz, jump = false, attack = false
+    p.speedMul = 1
+    p.assist = 0
+    p.input.hold = held
+
+    // força: enche enquanto o botão está seguro e congela ao soltar
+    if (any) { p.charge = 0; p.charging = true }
+    if (p.charging) {
+      if (held) p.charge = Math.min(1, p.charge + dt / CHARGE.time)
+      else p.charging = false
+    }
+
+    // saque: o botão escolhe o tipo (K forte · J viagem · I fraco); segurar carrega, soltar chuta
+    if (g.phase === 'ready') {
+      if (any && g.serverId === p.id && g.serve.stage === 'aim') g.serve.kind = touch ? 'forte' : place ? 'viagem' : 'fraco'
+      p.input.mx = mx; p.input.mz = mz; p.input.jump = false
+      if (any) p.input.attack = true
+      p.intent = 'none'
+      continue
+    }
+
+    // segurar e soltar: hora em que o botão foi solto (toque rápido entre dois passos = agora)
+    if (any) p.releaseAt = -1
+    if (held) p.releaseAt = -1
+    else if (p.holdOn || (any && p.releaseAt < 0)) p.releaseAt = g.time
+    const released = p.holdOn && !held
+    p.holdOn = held
+
+    const fute = isFute(g)
+    // caído na areia depois da bicicleta: não se mexe nem joga
+    if (p.downT > 0) {
+      p.input.mx = p.input.mz = 0; p.input.jump = p.input.attack = false
+      p.intent = 'none'; p.blockMode = 'none'
+      continue
+    }
+    const inc = fute ? incomingAttack(g, p.team) : null
+    const mine = g.phase === 'play' && g.recv[p.team] === p.id && canTouch(g, p)
+    const mate = partnerOf(g, p)
+    const mateBall = fute && g.phase === 'play' && !!mate && g.recv[p.team] === mate.id && canTouch(g, mate)
+    const spot = blockSpot(g, p)
+    const nearNet = Math.abs(p.x) < BLOCK.netDist
+    if (inc && mine && !nearNet) {
+      // DEFESA assistida: corre sozinho para a bola atacada; o aperto no anel verde
+      // (ou pouco antes, pelo buffer) vira a defesa com mergulho
+      const dx = inc.x - p.x, dz = inc.z - p.z, d = Math.hypot(dx, dz)
+      const k = d > 0.15 ? Math.min(1, d * 2.5) / d : 0
+      mx = dx * k + mx * 0.35
+      mz = dz * k + mz * 0.35
+      p.speedMul = DEFENSE.assistSpeed
+      const ready = inc.t < DEFENSE.window
+      p.assist = ready ? 2 : 1
+      if (any && !ready) p.defPress = g.time
+      const buffered = g.time - p.defPress <= BUFFER.defense
+      if ((any || buffered) && ready && p.defT <= 0) { p.defT = DEFENSE.dur; p.defPress = -9 }
+      if (p.defT > 0) {
+        const tt = Math.max(inc.t, 0.08)
+        let vx = dx / tt, vz = dz / tt
+        const v = Math.hypot(vx, vz)
+        if (v > DEFENSE.diveMax) { vx *= DEFENSE.diveMax / v; vz *= DEFENSE.diveMax / v }
+        p.vx = vx
+        p.vz = vz
+        mx = mz = 0
+      }
+      p.intent = 'none'
+    } else if (spot && (p.blockMode !== 'none' || ((touch || place) && !mine))) {
+      // BLOQUEIO: segurando K (rápido, Shark) ou J (alto, salto) corre até o círculo azul;
+      // soltar salta — a hora certa é quando o rival bate na bola
+      if (p.blockMode === 'none') p.blockMode = touch ? 'quick' : 'high'
+      const dx = spot.x - p.x, dz = spot.z - p.z, d = Math.hypot(dx, dz)
+      if (d > 0.1) { const k = Math.min(1, d * 3) / d; mx = dx * k; mz = dz * k }
+      p.assist = 1
+      if (released || !held) {
+        if (p.blockMode === 'quick') attack = true
+        else if (p.onGround) { jump = true; p.blockHigh = true }
+        p.blockMode = 'none'
+      }
+      p.intent = 'none'
+    } else {
+      if (!spot) p.blockMode = 'none'
+      if (any && mateBall) {
+        // PEDIR A BOLA ao parceiro CPU (levantada perto / mais atrás / mandar direto, ou
+        // o golpe do ataque dele) — a mira escolhe o lado
+        p.call = choice
+        p.callSerial = g.touchSerial
+        p.callAimZ = pad.mz
+      } else if (any && fute && g.phase === 'play' && (mine || (g.lastTouch === p.team && canTouch(g, p)))) {
+        // escolha para a bola que está vindo (vale só para ela)
+        if (p.intent !== choice || p.intentSerial !== g.touchSerial) p.intentAt = g.time
+        p.intent = choice
+        p.intentSerial = g.touchSerial
+      }
+      if (p.intentSerial !== g.touchSerial) p.intent = 'none'
+      if (p.intent !== 'none' && mine) {
+        // o atleta corre e executa o fundamento na hora certa
+        assistHuman(g, p, p.intent)
+        mx = p.input.mx; mz = p.input.mz
+        jump = p.input.jump; attack = p.input.attack
+        // bicicleta: Shark com força máxima e a bola a uns dois metros da rede
+        if (attack && p.ai.plan === 'smash' && p.charge >= CHARGE.bike && Math.abs(g.ball.x) < 3) p.bike = true
+        // ALVO: golpe para o outro lado → o direcional move o ponto onde a bola vai cair
+        // (mais força, alvo mais lento: dá para mirar menos)
+        if (p.ai.plan !== 'set') steerAim(g, p, dt)
+        p.assist = 1
+      } else if (fute && g.phase === 'play' && g.lastTouch === p.team && Math.hypot(mx, mz) < 0.1 &&
+        g.recv[p.team] < 0 && sentOver(g, p.team)) {
+        // depois do ataque/envio do time: volta sozinho para a posição de defesa
+        const side = mate ? (p.z >= mate.z ? 1 : -1) : 0
+        const hx = -teamDir(p.team) * 4.6 - p.x, hz = side * 2.2 - p.z
+        const hd = Math.hypot(hx, hz)
+        if (hd > 0.2) { const k = Math.min(1, hd * 1.5) / hd; mx = hx * k; mz = hz * k }
+      }
+    }
+    // ponto encerrado (comemoração, replay, fim de jogo): o jogador não se mexe
+    if (g.phase === 'point' || g.phase === 'over') {
+      mx = mz = 0
+      jump = attack = false
+      p.intent = 'none'
+      p.blockMode = 'none'
+    }
+    p.input.mx = mx
+    p.input.mz = mz
+    p.input.jump = jump
+    p.input.attack = attack
+  }
+  g.padJump = g.pads.map((q) => q.jump)
+}
+
+/* ------------------------------------------------------------------ */
+
+/** vento (era da altinha, removida): fica sempre parado; mantido para os efeitos visuais */
+export const currentWind = (g: Game) => g.wind.level
+
+/**
+ * a bola estará no ponto do chicote do Shark se o salto sair daqui a `d` s?
+ * (mesma conta da CPU, com tolerância maior e a posição do jogador projetada)
+ */
+function sharkFits(g: Game, p: Player, d: number) {
+  const f = ballAt(g.ball, g.gravity, SHARK_STRIKE_T + d)
+  const fx = (f.x - (p.x + p.vx * d)) * p.face
+  const fz = f.z - (p.z + p.vz * d)
+  return fx > -0.3 && fx < 1.5 && Math.abs(fz) < 0.9 && f.y > 1.7 && f.y < 3.3
+}
+
+/**
+ * Buffer do Shark do humano: quanto esperar para o chicote encontrar a bola. Só vale para
+ * a bola do próprio time (levantada do parceiro); sem encaixe no prazo sai na hora.
+ */
+function sharkLead(g: Game, p: Player) {
+  if (!isFute(g) || g.phase !== 'play' || g.lastTouch !== p.team || sharkFits(g, p, 0)) return 0
+  for (let d = 1 / 60; d <= BUFFER.shark; d += 1 / 60) if (sharkFits(g, p, d)) return d
+  return 0
+}
+
+/** faixa de profundidade do alvo (m depois da rede) e ponto inicial, por golpe */
+function aimRange(p: Player): [number, number, number] {
+  const a = p.ai
+  if (a.plan === 'smash') return [2, 6.8, 4]
+  if (a.plan === 'header') return [1.5, 7, 3.8]
+  if (a.shot === 'soft') return [0.7, 3.2, 1.2]
+  return [1.6, 7.2, 4.5]
+}
+
+/** move o alvo do golpe com o direcional (cursor na quadra adversária) */
+function steerAim(g: Game, p: Player, dt: number) {
+  const dir = teamDir(p.team)
+  const [d0, d1, dd] = aimRange(p)
+  const key = p.ai.plan + p.ai.shot
+  if (p.tgtSerial !== g.touchSerial || p.tgtKey !== key) {
+    // começa no ponto padrão do golpe, já puxado para onde o direcional aponta
+    p.tgtSerial = g.touchSerial
+    p.tgtKey = key
+    p.tgtX = dir * clamp(dd + p.aimX * dir * 1.5, d0, d1)
+    p.tgtZ = clamp(p.aimZ * 2.5, -COURT.halfD + 0.3, COURT.halfD - 0.3)
+  }
+  const sp = CHARGE.aimSpeed * (1 - CHARGE.aimLoss * p.charge)
+  p.tgtX = dir * clamp((p.tgtX + p.aimX * sp * dt) * dir, d0, d1)
+  p.tgtZ = clamp(p.tgtZ + p.aimZ * sp * dt, -COURT.halfD + 0.3, COURT.halfD - 0.3)
+}
+
+/** qualidade do segurar e soltar no contato (pela hora em que LEVANTAR/MANDAR foi solto) */
+function releaseGrade(g: Game, p: Player): ReleaseGrade {
+  if (p.holdOn) return 'held'
+  if (p.releaseAt < 0) return 'normal'
+  const dt = g.time - p.releaseAt
+  return dt <= RELEASE.perfect ? 'perfect' : dt <= RELEASE.good ? 'good' : 'normal'
+}
 
 function updatePlayer(g: Game, p: Player, dt: number) {
   const inp = p.input
@@ -101,101 +652,169 @@ function updatePlayer(g: Game, p: Player, dt: number) {
   p.attackCd -= dt
   p.hitCd -= dt
   p.hitT -= dt
-  if (inp.attack) { p.attackBuf = 0.16; inp.attack = false }
+  if (p.serveT >= 0 && g.phase !== 'ready') {
+    p.serveT += dt
+    if (p.serveT > SERVE.runup + 0.6) p.serveT = -1
+  }
+  // sacador preso à máquina do saque até o chute
+  if (fute && g.phase === 'ready' && p.id === g.serverId) {
+    inp.attack = false
+    p.face = teamDir(p.team) as 1 | -1
+    return
+  }
+  p.attackDelay -= dt
+  if (p.downT > 0) { p.downT -= dt; p.vx *= 0.85; p.vz *= 0.85 }
+  if (inp.attack) {
+    // humano: um Shark apertado cedo espera a bola chegar ao ponto do chicote (buffer)
+    const lead = p.cpu ? 0 : sharkLead(g, p)
+    p.attackDelay = lead
+    p.attackBuf = 0.16 + lead
+    inp.attack = false
+  }
   if (p.attackT >= 0) {
     p.attackT += dt
-    if (p.attackT > ATTACK_DUR) p.attackT = -1
+    if (p.attackT > ATTACK_DUR) { p.attackT = -1; p.bike = false }
   }
 
-  // movimento horizontal
+  if (p.defT > 0) p.defT -= dt
+  if (p.jumpT >= 0) p.jumpT += dt
+
+  // movimento no plano da quadra (vetor 2D com aceleração limitada)
   const maxV = RUN_V * p.speedMul
-  const dirIn = frozen ? 0 : (inp.right ? 1 : 0) - (inp.left ? 1 : 0)
-  const acc = (p.onGround ? RUN_ACC : RUN_ACC * 0.65) * (dirIn === 0 ? 1.25 : 1)
-  const target = dirIn * maxV
-  const dv = clamp(target - p.vx, -acc * dt, acc * dt)
-  p.vx += dv
+  let mx = frozen ? 0 : inp.mx, mz = frozen ? 0 : inp.mz
+  const m = Math.hypot(mx, mz)
+  if (m > 1) { mx /= m; mz /= m }
+  // no mergulho da defesa a velocidade vem do guia (feedPads), sem frear pelo direcional
+  const acc = (p.defT > 0 ? 0 : p.onGround ? RUN_ACC : RUN_ACC * 0.65) * (m < 0.1 ? 1.25 : 1)
+  let dvx = mx * maxV - p.vx, dvz = mz * maxV - p.vz
+  const dl = Math.hypot(dvx, dvz), step = acc * dt
+  if (dl > step) { dvx *= step / dl; dvz *= step / dl }
+  p.vx += dvx
+  p.vz += dvz
 
   // pulo
   if (!frozen && inp.jump && p.onGround) {
     p.vy = JUMP_V
     p.onGround = false
-    g.emit({ type: 'jump', x: p.x })
+    p.jumpT = 0
+    g.emit({ type: 'jump', x: p.x, z: p.z })
   }
 
   // ataque (Shark Attack)
-  if (!frozen && p.attackBuf > 0 && p.attackCd <= 0 && p.attackT < 0) {
+  if (!frozen && p.attackBuf > 0 && p.attackCd <= 0 && p.attackT < 0 && (p.attackDelay <= 0 || sharkFits(g, p, 0))) {
+    p.attackDelay = 0
     p.attackT = 0
     p.attackCd = ATTACK_CD
     p.attackBuf = 0
     if (p.onGround) { p.vy = 10.4; p.onGround = false }
+    p.jumpT = -1
     g.emit({ type: 'attack', player: p.id })
   }
 
   p.x += p.vx * dt
+  p.z += p.vz * dt
   p.vy -= PLAYER_G * dt
   p.y += p.vy * dt
   if (p.y <= 0) {
-    if (!p.onGround && p.vy < -4) g.emit({ type: 'land', x: p.x, y: 0, kind: 'player', power: Math.min(1, -p.vy / 12) })
+    if (!p.onGround && p.vy < -4) g.emit({ type: 'land', x: p.x, y: 0, z: p.z, kind: 'player', power: Math.min(1, -p.vy / 12) })
     if (!p.onGround && p.vy < -3) p.anim.landT = 0.26 // amortece a queda flexionando os joelhos
     p.y = 0
     p.vy = 0
     p.onGround = true
+    p.jumpT = -1
+    p.blockHigh = false
   }
 
+  // limites: cada time no seu lado da rede; um pouco de espaço fora das linhas
   let minX: number, maxX: number
+  const backX = COURT.halfW + RUN_OUT.back
   if (fute) {
-    minX = p.team === 0 ? -COURT.halfW - 1 : 0.75
-    maxX = p.team === 0 ? -0.75 : COURT.halfW + 1
+    minX = teamDir(p.team) > 0 ? -backX : 0.75
+    maxX = teamDir(p.team) > 0 ? -0.75 : backX
   } else { minX = -10; maxX = 10 }
   if (p.x < minX) { p.x = minX; p.vx = Math.max(0, p.vx) }
   if (p.x > maxX) { p.x = maxX; p.vx = Math.min(0, p.vx) }
+  const maxZ = COURT.halfD + RUN_OUT.side
+  if (p.z < -maxZ) { p.z = -maxZ; p.vz = Math.max(0, p.vz) }
+  if (p.z > maxZ) { p.z = maxZ; p.vz = Math.min(0, p.vz) }
 
-  // direção do olhar
-  const bdx = g.ball.x - p.x
-  if (fute) p.face = p.team === 0 ? 1 : -1
-  else if (Math.abs(bdx) < 2.2 && Math.abs(bdx) > 0.12 && g.ball.y < 4.5) p.face = bdx > 0 ? 1 : -1 // encara a bola que chega
-  else if (Math.abs(p.vx) > 0.6) p.face = p.vx > 0 ? 1 : -1
-  else if (Math.abs(bdx) > 0.5) p.face = bdx > 0 ? 1 : -1
+  if (fute) p.face = teamDir(p.team) as 1 | -1
 }
 
-function segClosest(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
-  const abx = bx - ax, aby = by - ay
-  const t = clamp(((px - ax) * abx + (py - ay) * aby) / (abx * abx + aby * aby), 0, 1)
-  const cx = ax + abx * t, cy = ay + aby * t
-  return { cx, cy, d: Math.hypot(px - cx, py - cy) }
+/** parceiros não se atravessam */
+function separateMates(g: Game) {
+  const ps = g.players
+  for (let i = 0; i < ps.length; i++) {
+    for (let j = i + 1; j < ps.length; j++) {
+      const a = ps[i], b = ps[j]
+      if (a.team !== b.team) continue
+      const dx = b.x - a.x, dz = b.z - a.z
+      const d = Math.hypot(dx, dz)
+      if (d >= MATE_GAP || d < 1e-5) continue
+      const push = (MATE_GAP - d) / 2
+      a.x -= (dx / d) * push; a.z -= (dz / d) * push
+      b.x += (dx / d) * push; b.z += (dz / d) * push
+    }
+  }
 }
 
-interface Contact { cx: number; cy: number; d: number; r: number; kind: HitKind; smash: boolean }
-const best: Contact = { cx: 0, cy: 0, d: 0, r: 0, kind: 'body', smash: false }
+function segClosest(px: number, py: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+  const abx = bx - ax, aby = by - ay, abz = bz - az
+  const L = abx * abx + aby * aby + abz * abz
+  const t = L < 1e-9 ? 0 : clamp(((px - ax) * abx + (py - ay) * aby + (pz - az) * abz) / L, 0, 1)
+  const cx = ax + abx * t, cy = ay + aby * t, cz = az + abz * t
+  return { cx, cy, cz, d: Math.hypot(px - cx, py - cy, pz - cz) }
+}
+
+interface Contact { cx: number; cy: number; cz: number; d: number; r: number; kind: HitKind; smash: boolean }
+const best: Contact = { cx: 0, cy: 0, cz: 0, d: 0, r: 0, kind: 'body', smash: false }
 let bestPen = 0
 
+type P3 = { x: number; y: number; z: number }
 /** testa um segmento (cápsula) de raio r contra a bola e guarda o de maior penetração relativa */
 let probeScale = 1
-function probe(b: Ball, ax: number, ay: number, bx: number, by: number, r: number, kind: HitKind, smash: boolean) {
+function probe(b: Ball, a: P3, c: P3, r: number, kind: HitKind, smash: boolean) {
   r *= probeScale
-  const s = ax === bx && ay === by
-    ? { cx: ax, cy: ay, d: Math.hypot(b.x - ax, b.y - ay) }
-    : segClosest(b.x, b.y, ax, ay, bx, by)
-  const pen = r + BALL_R - s.d
+  const s = segClosest(b.x, b.y, b.z, a.x, a.y, a.z, c.x, c.y, c.z)
+  const pen = r + BALL_HIT_R - s.d
   if (pen < 0) return
-  const rel = pen / (r + BALL_R)
+  const rel = pen / (r + BALL_HIT_R)
   if (rel <= bestPen) return
   bestPen = rel
-  best.cx = s.cx; best.cy = s.cy; best.d = s.d; best.r = r; best.kind = kind; best.smash = smash
+  best.cx = s.cx; best.cy = s.cy; best.cz = s.cz; best.d = s.d; best.r = r; best.kind = kind; best.smash = smash
 }
 
 /**
  * Hitbox dinâmica: a bola colide com as posições mundiais dos ossos do rig
  * (pé/peito do pé na chapa e no Shark, tórax no peito, testa na cabeçada).
  */
+/**
+ * No futevôlei o humano só toca na bola se escolheu uma ação para ela:
+ * Q levantar / E mandar (para esta bola), Espaço (no ar: cabeçada), F (Shark) ou a
+ * defesa no tempo certo. Sem apertar nada a bola passa pelo corpo.
+ */
+export function humanArmed(g: Game, p: Player) {
+  return p.attackT >= 0 || p.jumpT >= 0 || p.defT > 0 ||
+    (p.intentSerial === g.touchSerial && p.intent !== 'none')
+}
+
 function playerCollide(g: Game, p: Player) {
   if (p.hitCd > 0) return
   const b = g.ball
   const fute = isFute(g)
+  if (p.out) return
+  if (fute && !p.cpu && p.pad >= 0 && !humanArmed(g, p)) return
   if (fute) {
-    if (p.team === 0 && b.x > 0.15) return
-    if (p.team === 1 && b.x < -0.15) return
+    // no bloqueio (Shark colado na rede) o pé passa um pouco por cima da rede
+    const lim = (p.attackT >= 0 || p.blockHigh) && Math.abs(p.x) < BLOCK.netDist ? BLOCK.reach : 0.15
+    if (b.x * teamDir(p.team) > lim) return
   }
+  // descarte barato: bola longe do jogador
+  if (Math.hypot(b.x - p.x, b.z - p.z) > 2.6 || b.y - p.y > 3.6) return
+  // a bola que acabou de sair do próprio jogador ainda passa pelo corpo dele (a chapa a
+  // joga para cima rente ao tronco): não conta como toque enquanto ela sobe do toque.
+  // Se ela cair de volta nele, aí sim é "dois toques seguidos".
+  if (g.lastPlayer === p.id && (fute ? g.lastTouch === p.team : true) && (b.vy > 0 || g.time - g.lastTouchT < 0.45)) return
   const a = p.anim
   const c = a.c
   const k = a.kick
@@ -204,8 +823,8 @@ function playerCollide(g: Game, p: Player) {
 
   // Shark Attack: pé de ataque varrendo do quadro anterior ao atual + canela
   if (p.attackT >= ATTACK_WIN[0] && p.attackT <= ATTACK_WIN[1]) {
-    probe(b, c.prevToe.x, c.prevToe.y, c.toe[k].x, c.toe[k].y, 0.44, 'foot', true)
-    probe(b, c.knee[k].x, c.knee[k].y, c.toe[k].x, c.toe[k].y, 0.36, 'foot', true)
+    probe(b, c.prevToe, c.toe[k], SHARK_R.toe, 'foot', true)
+    probe(b, c.knee[k], c.toe[k], SHARK_R.shin, 'foot', true)
     if (bestPen > 0) { hitBall(g, p, best); return }
   }
   // tesoura subindo (antes do chicote): a perna de ataque ainda não golpeia
@@ -215,153 +834,337 @@ function playerCollide(g: Game, p: Player) {
   // na chapa/peito a cabeça recua (sai da hitbox), na cabeçada tudo vale
   const w = a.actW
   // bola de cortada chegando a toda velocidade: só uma defesa "limpa" pega (tempo de reação)
-  const fast = b.power > 0.3 && g.lastTouch !== p.team && Math.abs(b.vx) > 12 ? 0.5 : 1
-  if (fast < 1 && p.cpu && !p.ai.canDefend) return // CPU não reagiu a tempo a esta cortada
+  // defesa no tempo certo: hitbox maior (o mergulho leva o corpo até a bola)
+  // (o saque viagem conta como bola rápida mesmo depois de o arrasto frear um pouco)
+  const fastBall = b.power > 0.3 && g.lastTouch !== p.team && (Math.hypot(b.vx, b.vz) > 12 || g.rallyHits === 1)
+  let scale = 1
+  if (p.defT > 0) scale = DEFENSE.scale
+  else if (fastBall) {
+    if (p.cpu && !p.ai.canDefend) return // CPU não reagiu a tempo a este ataque
+    scale = p.cpu ? (g.rallyHits === 1 ? 0.85 : 0.5) : DEFENSE.humanFast
+  }
   const chapa = a.action === 'chapa' ? w : 0
   const peito = a.action === 'peito' ? w : 0
   const headOn = chapa + peito < 0.5
-  probeScale = fast
+  probeScale = scale
   // pés / chapa (face interna do pé de ataque)
   if (legsOn) {
-    probe(b, c.instep[k].x, c.instep[k].y, c.toe[k].x, c.toe[k].y, 0.3 + 0.16 * chapa, 'foot', false)
-    probe(b, c.knee[k].x, c.knee[k].y, c.toe[k].x, c.toe[k].y, 0.24 + 0.06 * chapa, 'foot', false)
-    probe(b, c.toe[1 - k].x, c.toe[1 - k].y, c.knee[1 - k].x, c.knee[1 - k].y, 0.22, 'foot', false)
-    for (let i = 0; i < 2; i++) probe(b, c.hip[i].x, c.hip[i].y, c.knee[i].x, c.knee[i].y, 0.26, 'foot', false)
+    probe(b, c.instep[k], c.toe[k], 0.3 + 0.16 * chapa, 'foot', false)
+    probe(b, c.knee[k], c.toe[k], 0.24 + 0.06 * chapa, 'foot', false)
+    probe(b, c.toe[1 - k], c.knee[1 - k], 0.22, 'foot', false)
+    for (let i = 0; i < 2; i++) probe(b, c.hip[i], c.knee[i], 0.26, 'foot', false)
   }
   // tórax (peito) e tronco
-  probe(b, c.chest.x, c.chest.y, c.chest.x, c.chest.y, 0.44 + 0.08 * peito - 0.26 * chapa, 'body', false)
-  probe(b, c.pelvis.x, c.pelvis.y, c.neck.x, c.neck.y, 0.34 - 0.16 * chapa, 'body', false)
+  probe(b, c.chest, c.chest, 0.44 + 0.08 * peito - 0.26 * chapa, 'body', false)
+  probe(b, c.pelvis, c.neck, 0.34 - 0.16 * chapa, 'body', false)
   // cabeça
-  if (headOn) probe(b, c.head.x, c.head.y, c.head.x, c.head.y, 0.4, 'head', false)
+  if (headOn) probe(b, c.head, c.head, 0.4, 'head', false)
   if (bestPen > 0) hitBall(g, p, best)
+}
+
+/**
+ * Resolve a velocidade para a bola cair em (tx, tz) quando descer até a altura yT,
+ * saindo com velocidade vertical vy (compensa o arrasto horizontal).
+ */
+function solveShot(b: Ball, G: number, tx: number, tz: number, vy: number, yT: number, comp = 0.75) {
+  let disc = vy * vy + 2 * G * (b.y - yT)
+  if (disc < 0) { vy = Math.sqrt(2 * G * (yT - b.y)) + 0.5; disc = vy * vy + 2 * G * (b.y - yT) }
+  const T = (vy + Math.sqrt(disc)) / G
+  const k = BALL_DRAG / (1 - Math.exp(-BALL_DRAG * T))
+  // compensa parte do vento (comp): o resto desvia a bola, como na praia de verdade
+  const ax = WIND.ax * comp, az = WIND.az * comp
+  const sol = (d: number, a: number) => a / BALL_DRAG + (d - (a / BALL_DRAG) * T) * k
+  return { vx: sol(tx - b.x, ax), vz: sol(tz - b.z, az), vy }
+}
+
+/** garante que a bola mandada para o outro lado passe por cima da fita */
+function clearNet(b: Ball, G: number, tx: number, tz: number, vy: number, yT: number, minH = COURT.netH + BALL_HIT_R + 0.3) {
+  let s = solveShot(b, G, tx, tz, vy, yT)
+  for (let i = 0; i < 14; i++) {
+    if (Math.abs(s.vx) < 0.5 || Math.sign(s.vx) !== Math.sign(-b.x || s.vx)) break
+    const tc = Math.abs(b.x) / Math.abs(s.vx)
+    const yc = b.y + s.vy * tc - 0.5 * G * tc * tc
+    if (yc > minH) break
+    vy += 0.7
+    s = solveShot(b, G, tx, tz, vy, yT)
+  }
+  return s
+}
+
+function fault(g: Game, p: Player, reason: string) {
+  g.emit({ type: 'fault', team: p.team, player: p.id, reason })
+  awardPoint(g, (1 - p.team) as 0 | 1, reason)
 }
 
 function hitBall(g: Game, p: Player, c: Contact) {
   const smash = c.smash
   const b = g.ball
   const fute = isFute(g)
-  const dir = p.team === 0 ? 1 : -1
-  // mira relativa ao corpo (a hitbox adiantada do pé/tórax não deve alongar o passe)
-  const dx = clamp(b.x - p.x, -0.85, 0.85)
-  const relY = b.y - p.y
-  const keyDir = (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0)
-  const other = g.players[1 - p.id]
+  const dir = teamDir(p.team)
+  const human = !p.cpu
+  // força do humano (segurar e soltar): mais força, menos alcance de mira
+  const pw = human ? p.charge : 0.6
+  const aimK = human ? 1 - CHARGE.aimLoss * pw : 0
+  const kx = human ? p.aimX * aimK : 0, kz = human ? p.aimZ * aimK : 0
+  const mate = partnerOf(g, p)
+  const bike = p.bike && smash
 
   // expulsa a bola do osso de contato (na cortada ela sai rápida o bastante sozinha;
   // empurrá-la pelo raio largo do chicote a jogaria ~1 m para cima)
   if (!smash) {
-    let nx = b.x - c.cx, ny = b.y - c.cy
-    const nl = Math.hypot(nx, ny) || 1
-    nx /= nl; ny /= nl
-    const rr = c.r + BALL_R + 0.02
+    let nx = b.x - c.cx, ny = b.y - c.cy, nz = b.z - c.cz
+    const nl = Math.hypot(nx, ny, nz) || 1
+    nx /= nl; ny /= nl; nz /= nl
+    const rr = c.r + BALL_HIT_R + 0.02
     b.x = c.cx + nx * rr
     b.y = c.cy + ny * rr
+    b.z = c.cz + nz * rr
   }
 
-  const defendingRaw = fute && !smash && b.power > 0.3 && g.lastTouch !== p.team
+  // escolha do humano para esta bola (Q levantar / E mandar), feita antes do contato
+  const intent = human && p.intentSerial === g.touchSerial ? p.intent : 'none'
+  p.intent = 'none'
+  // alvo escolhido pelo humano para esta bola (cursor na quadra adversária)
+  const tgt = human && intent !== 'none' && p.tgtSerial === g.touchSerial ? { x: p.tgtX, z: p.tgtZ } : null
+  p.tgtSerial = -1
+  // segurar e soltar: só conta quando o humano escolheu levantar/mandar esta bola
+  const grade: ReleaseGrade = intent !== 'none' ? releaseGrade(g, p) : 'normal'
+  // antecedência do aperto (janela medida no jogo de referência): em cima da hora o toque
+  // espirra; bem cedo o atleta chega antes e toca mais limpo
+  const lead = intent !== 'none' ? g.time - p.intentAt : 1
+  const errK = RELEASE.err[grade] * (lead < WINDOW.lateLead ? 2.5 : lead > WINDOW.earlyLead ? 0.75 : 1)
+  p.releaseAt = -1
+  // BLOQUEIO: Shark colado na rede (rápido) ou salto alto com o corpo, contra um ataque
+  const atkComing = g.lastTouch === 1 - p.team && (g.lastAttack !== 'none' || b.power > 0.3)
+  const block = fute && atkComing && Math.abs(p.x) < BLOCK.netDist && (smash || (p.blockHigh && !p.onGround))
+  const defending = fute && !smash && !block && b.power > 0.3 && g.lastTouch !== p.team
+  const perfect = defending && p.defT > 0
+  // ATAQUE DE CABEÇA: cabeçada no ar, perto da rede, com o pulo no tempo certo
+  // (bola chegando na cabeça perto do ápice do pulo)
+  const headerAtk = fute && !smash && !defending && c.kind === 'head' && !p.onGround &&
+    p.jumpT >= HEADER.win[0] && p.jumpT <= HEADER.win[1] && Math.abs(p.x) < HEADER.netDist && b.y > 2.3 &&
+    p.ai.plan === 'header'
 
-  // contagem de toques
+  // ------------------------------------------------ regras de toque
   if (fute) {
-    if (g.lastTouch === p.team) g.touches[p.team]++
-    else { g.touches[p.team] = 1; g.touches[1 - p.team] = 0 }
+    if (g.server === p.team && g.rallyHits > 0 && !g.crossed) {
+      fault(g, p, 'O saque tem que passar direto!')
+      return
+    }
+    if (g.lastTouch === p.team) {
+      if (g.lastPlayer === p.id) {
+        fault(g, p, 'Dois toques seguidos do mesmo jogador!')
+        return
+      }
+      g.touches[p.team]++
+    } else { g.touches[p.team] = 1; g.touches[1 - p.team] = 0 }
     g.lastTouch = p.team
-  } else {
-    g.combo++
+    g.lastPlayer = p.id
+    g.rallyHits++
   }
   g.lastTouchT = g.time
   g.touchSerial++
+  g.lastAttack = block ? 'bloqueio' : smash ? 'shark' : headerAtk ? 'cabeca' : 'none'
+  if (block) {
+    // o bloqueio não conta como toque: na recuperação a dupla ainda tem os 3 toques e
+    // o primeiro pode ser de qualquer um, inclusive de quem bloqueou. A bola continua
+    // "da dupla que bloqueou" (lastTouch) para a regra de bola fora.
+    g.touches[p.team] = 0
+    g.lastPlayer = -1
+  }
 
-  // bola de cortada chegando (ainda com energia): defesa
-  const defending = defendingRaw
+  if (fute && g.touches[p.team] > 3) {
+    fault(g, p, `${g.touches[p.team]}º toque! Só valem 3 por lado`)
+    return
+  }
 
-  let vx: number, vy: number
+  const n = fute ? g.touches[p.team] : 0
+  let vx: number, vy: number, vz: number
+  const G = g.gravity
+
   if (defending) {
-    // DEFESA: amortece a pancada e levanta a bola no próprio campo para o próximo toque
-    // qualidade da defesa: bola no centro do osso amortece bem; na borda espirra
-    const q = clamp(1 - c.d / (c.r + BALL_R), 0, 1)
-    const spill = (1 - q) * (Math.random() * 2 - 0.6)
-    vy = 9.5 + 3.5 * q + Math.random() * 1.2
-    vx = clamp(-dir * 0.6 + dx * 2.2 + p.vx * 0.08 + (p.cpu ? 0 : keyDir * 1.2) + dir * spill * 7, -9, 9)
-  } else if (smash && fute) {
-    // SHARK ATTACK: diagonal rápida para baixo mirando um ponto do campo adversário
-    // (o direcional encurta/alonga a cortada), com assistência para passar a rede
-    vx = dir * 17.5
-    const depth = clamp(2.8 + keyDir * dir * 1.8 + (Math.random() - 0.5) * (p.cpu ? 3 : 1.4), 1.2, 6.8)
+    // DEFESA: amortece a pancada e levanta a bola no próprio campo para o parceiro.
+    // No tempo certo (perfect) a levantada sai limpa na zona do parceiro; senão a
+    // qualidade depende de onde a bola pegou no osso (na borda espirra)
+    const q = perfect ? 1 : clamp(1 - c.d / (c.r + BALL_HIT_R), 0, 1)
+    const spill = (1 - q) * 3.2
+    const a = Math.random() * Math.PI * 2
+    const tx = -dir * (perfect ? 2.4 : 2.8) + Math.cos(a) * spill
+    const tz = (mate ? mate.z * (perfect ? 0.7 : 0.5) : p.z * 0.6) + Math.sin(a) * spill + kz * 1.2
+    const s = solveShot(b, G, tx, tz, 9.5 + 3.5 * q + (perfect ? 0.8 : Math.random() * 1.2), 1.3)
+    vx = s.vx; vy = s.vy; vz = s.vz
+    if (perfect) p.defT = 0
+    if (perfect || q > 0.6) g.emit({ type: 'defense', player: p.id, perfect })
+  } else if (block && Math.random() < BLOCK.soft) {
+    // BLOQUEIO AMORTECIDO (1 em cada 4): a bola espirra
+    // para cima no próprio campo. O bloqueio não conta como toque: a dupla tem os 3 toques
+    // e o primeiro pode ser até de quem bloqueou
+    const tx = -dir * (1.6 + Math.random() * 1.8)
+    const tz = clamp(b.z + (Math.random() - 0.5) * 2.4, -COURT.halfD + 0.6, COURT.halfD - 0.6)
+    const s = solveShot(b, G, tx, tz, 6.5 + Math.random() * 2, BALL_R)
+    vx = s.vx; vy = s.vy; vz = s.vz
+    g.emit({ type: 'blockSoft', player: p.id })
+  } else if (block) {
+    // rebote do bloqueio: para baixo, perto da rede, no campo de quem atacou
+    vx = dir * BLOCK.speed
+    const tx = dir * clamp(1.6 + Math.random() * 2.2 + kx * dir * 0.8, 0.8, 4.5)
+    const tz = clamp(b.z + (Math.random() - 0.5) * 2.5 + kz * 1.5, -COURT.halfD + 0.3, COURT.halfD - 0.3)
+    const T = Math.max(0.1, (tx - b.x) / vx)
+    vy = clamp((BALL_R - b.y + 0.5 * G * T * T) / T, -10, 3)
+    vz = clamp((tz - b.z) / T, -8, 8)
+  } else if ((smash || headerAtk) && fute) {
+    // SHARK ATTACK (pé) ou ATAQUE DE CABEÇA: diagonal rápida para baixo mirando um ponto
+    // do campo adversário; o direcional escolhe profundidade (frente/trás) e faixa (lados).
+    // A cabeçada sai mais lenta que o Shark e é mais fácil de defender.
+    // humano: a força acelera o golpe; bicicleta (força máxima perto da rede) sai mais rápida
+    vx = dir * (bike ? CHARGE.bikeSpeed : smash ? (human ? 16.5 + 5.5 * pw : 18) : (human ? HEADER.speed - 2 + 3.5 * pw : HEADER.speed))
+    const spread = p.cpu ? (smash ? 3 : 2.4) : (smash ? 1.4 : 1.0) * (0.6 + 0.6 * pw)
+    const depth = clamp((tgt ? tgt.x * dir : (smash ? 2.8 : 3.4) + kx * dir * 1.8) + (Math.random() - 0.5) * spread, 1.2, smash ? 6.8 : 7.0)
+    const tzWant = p.cpu ? p.ai.planLandZ : tgt ? tgt.z : kz * 3.4
+    const tz = clamp(tzWant + (Math.random() - 0.5) * (p.cpu ? 1.6 : 0.8 * (0.6 + 0.6 * pw)), -COURT.halfD + 0.3, COURT.halfD - 0.3)
     const T = Math.max(0.12, (dir * depth - b.x) / vx)
-    vy = clamp((BALL_R - b.y + 0.5 * g.gravity * T * T) / T, -14, 2)
+    vy = clamp((BALL_HIT_R - b.y + 0.5 * G * T * T) / T, -14, smash ? 2 : 4)
+    vz = clamp((tz - b.z) / T, -9, 9)
     const dxn = Math.abs(b.x)
-    if (dxn > 0.7) {
+    if (tgt) {
+      // humano com alvo: a bola cai onde ele marcou. Sai na maior velocidade que ainda passa
+      // a rede e chega no alvo (alvo no fundo = pancada; alvo curto = bola mais colocada)
+      const top = Math.abs(vx)
+      for (let sp = top; sp >= 6; sp -= 0.5) {
+        const TT = Math.max(0.12, (dir * depth - b.x) / (dir * sp))
+        const vyy = (BALL_HIT_R - b.y + 0.5 * G * TT * TT) / TT
+        const tc = dxn / sp
+        const yc = b.y + vyy * tc - 0.5 * G * tc * tc
+        vx = dir * sp; vy = vyy; vz = clamp((tz - b.z) / TT, -9, 9)
+        if (yc > COURT.netH + BALL_HIT_R + 0.15 && vyy < 7) break
+      }
+    } else if (dxn > 0.7) {
       const t = dxn / Math.abs(vx)
-      const need = (COURT.netH + BALL_R + 0.3 - b.y + 0.5 * g.gravity * t * t) / t
+      const need = (COURT.netH + BALL_HIT_R + 0.3 - b.y + 0.5 * G * t * t) / t
       vy = Math.max(vy, Math.min(need, 9))
       if (vy > 3) vx *= Math.max(0.55, 1 - (vy - 3) * 0.06)
     }
-  } else if (smash) {
-    // Altinha: chutão longo e alto na direção do parceiro
-    vy = 16
-    const T = (2 * vy) / g.gravity
-    const tx = clamp(other.x, -9, 9)
-    vx = clamp((tx - b.x) / T, -11, 11)
-    if (Math.abs(other.x - p.x) < 2) vx = dx * 4
-  } else if (fute) {
-    vx = dir * 2.6 + dx * 6.5 + p.vx * (p.cpu ? 0.12 : 0.3) + (p.cpu ? 0 : keyDir * (c.kind === 'foot' ? 2.3 : 1.8))
-    vy = 12.8 + (relY > 1.5 ? 0.8 : 0) + (p.onGround ? 0 : 1.2)
-    // peito: amortece e devolve em arco mais alto; chapa: passe mais tenso e direcionado
-    if (c.kind === 'body') vy += 0.7
-    else if (c.kind === 'foot') vy -= 0.4
-    if (p.cpu) {
-      // CPU: mira no ponto de queda planejado (o erro da dificuldade entra em ai.err)
-      const T = (vy + Math.sqrt(vy * vy + 2 * g.gravity * Math.max(0, b.y - BALL_R))) / g.gravity
-      const want = p.ai.planLand + p.ai.err * 1.3
-      vx = vx * 0.2 + ((want - b.x) / T) * 0.8
-    }
-    vx = clamp(vx, -12, 12)
   } else {
-    // Altinha: toque controlado com leve assistência até o parceiro
-    vy = 11.8 + (relY > 1.5 ? 0.6 : 0) + (p.onGround ? 0 : 0.8)
-    const T = (vy + Math.sqrt(vy * vy + 2 * g.gravity * (b.y - BALL_R))) / g.gravity
-    const manual = dx * 5 + p.vx * 0.3 + keyDir * 1.5
-    const assist = Math.abs(other.x - p.x) > 1.6 ? clamp((other.x - b.x) / T, -9.5, 9.5) : manual
-    vx = manual * 0.35 + assist * 0.65
+    // manda para o outro lado se for o 3º toque, se não houver parceiro, se o humano
+    // apertou MANDAR (E: de primeira / de segunda) ou se a CPU planejou mandar.
+    // Sem escolha (ou com LEVANTAR, Q) o humano passa/levanta para o parceiro.
+    // humano: o plano vem da escolha (TOCAR/COLOCAR/DEVOLVER) feita pela assistência
+    const send = n >= 3 || !mate || p.ai.plan !== 'set'
+    // largada (DEVOLVER na bola de ataque): curta, por cima da rede; colocado: preciso
+    const soft = send && p.ai.shot === 'soft' && (p.cpu || intent !== 'none')
+    const placed = send && human && p.ai.shot === 'placed'
+    const air = p.onGround ? 0 : 1
+    if (send) {
+      // por cima da rede: o direcional escolhe profundidade e faixa
+      let tx: number, tz: number
+      if (p.cpu) { tx = p.ai.planLand + p.ai.err * 1.3; tz = p.ai.planLandZ + p.ai.err }
+      else {
+        // largada: curtinha, logo atrás da rede (o direcional abre um pouco a profundidade)
+        if (tgt) { tx = tgt.x; tz = tgt.z }
+        else {
+          tx = soft ? dir * clamp(1.1 + kx * dir * 0.6, 0.7, 2.2) : dir * clamp(4.3 + kx * dir * 2.2 + pw * 0.8, 1.6, 7.2)
+          tz = clamp(kz * 3.4 + gapZ(g, p.team, 1.5) * 0.25, -COURT.halfD + 0.4, COURT.halfD - 0.4)
+        }
+        const e = 0.8 * errK * (placed ? 0.4 : 1) * (0.7 + 0.6 * pw)
+        tx += (Math.random() - 0.5) * e; tz += (Math.random() - 0.5) * e
+      }
+      // força: bola mais baixa e rápida (mais risco de rede, mais difícil de defender)
+      let vy0 = (soft ? 7.4 : human ? 12.8 - 1.8 * pw : 11.8) + (air ? 0.4 : 0)
+      if (c.kind === 'body') vy0 += 0.7
+      else if (c.kind === 'foot') vy0 -= 0.4
+      // largada contra bloqueio: passa por cima do pé de quem subiu na rede e morre logo atrás
+      const blockers = soft ? g.players.filter((q) => q.team !== p.team && !q.out && Math.abs(q.x) < BLOCK.netDist + 0.4 &&
+        (q.attackT >= 0 || !q.onGround || q.blockMode !== 'none' || q.ai.block)) : []
+      const blocked = blockers.length > 0
+      if (blocked) {
+        // quem subiu para bloquear está comprometido: não alcança a bola a tempo, e ela
+        // morre atrás dele (antes de o defensor do fundo chegar)
+        for (const q of blockers) q.hitCd = 0.75 + Math.random() * 0.5
+        if (!p.cpu) tx = dir * clamp(tgt ? Math.abs(tgt.x) : 2.7 + kx * dir * 0.5, 2.2, 3.2)
+        else tx = dir * (2.4 + Math.random() * 0.6)
+      }
+      const s = clearNet(b, G, tx, tz, vy0, BALL_HIT_R, soft ? (blocked ? 3.45 : 2.95) : undefined)
+      vx = s.vx; vy = s.vy; vz = s.vz
+    } else {
+      // passe (1º toque) ou levantada (2º toque) para o parceiro
+      const m = mate!
+      // COLOCAR no 1º toque: levantada direto, colada na rede
+      const set = n === 2 || (human && intent === 'place')
+      // recepção: passe alto para o meio (4–5 m da rede); levantada: colada na rede
+      // medido no jogo de referência: levantada a ~2 m da rede, passe a ~4 m dela
+      let tx = -dir * (set ? 2.1 : 4.3)
+      let tz = clamp(m.z, -COURT.halfD + 0.6, COURT.halfD - 0.6) * (set ? 0.85 : 0.7)
+      if (p.cpu) { tx = p.ai.planLand; tz = p.ai.planLandZ }
+      else {
+        // segurar para trás afasta o passe da rede; para os lados abre/fecha
+        const back = Math.max(0, -kx * dir)
+        tx -= dir * 1.4 * back
+        tz += kz * 1.4
+      }
+      const err = p.cpu ? p.ai.err : (Math.random() - 0.5) * 0.6 * errK
+      tx += err * 0.7; tz += err * 0.7
+      tx = dir > 0 ? clamp(tx, -COURT.halfW + 0.5, -0.9) : clamp(tx, 0.9, COURT.halfW - 0.5)
+      // nunca quase na vertical: a bola cairia de volta em quem tocou (dois toques seguidos).
+      // Fica a pelo menos 2,2 m do ponto de contato, abrindo para o lado do parceiro
+      {
+        const ddx = tx - b.x, ddz = tz - b.z, dd = Math.hypot(ddx, ddz)
+        if (dd < 2.2) {
+          let ux = m.x - b.x, uz = m.z - b.z
+          const ul = Math.hypot(ux, uz)
+          if (dd > 0.3) { ux = ddx / dd; uz = ddz / dd } else if (ul > 0.1) { ux /= ul; uz /= ul } else { ux = -dir; uz = 0 }
+          tx = b.x + ux * 2.2; tz = b.z + uz * 2.2
+          tx = dir > 0 ? clamp(tx, -COURT.halfW + 0.5, -0.9) : clamp(tx, 0.9, COURT.halfW - 0.5)
+          tz = clamp(tz, -COURT.halfD + 0.5, COURT.halfD - 0.5)
+        }
+      }
+      // passe e levantada mais baixos: a jogada anda mais rápido
+      let vy0 = set ? 12.9 : 10.6
+      if (c.kind === 'body') vy0 += 0.5
+      // segurou até o contato: levantada mais baixa e menos aproveitável
+      if (grade === 'held') vy0 -= 0.8
+      // força na levantada/passe: mais alta (tempo para o parceiro chegar)
+      if (human) vy0 += (pw - 0.4) * 1.2
+      const s = solveShot(b, G, tx, tz, vy0, 1.4)
+      vx = s.vx; vy = s.vy; vz = s.vz
+    }
+    const hs = Math.hypot(vx, vz)
+    if (hs > 14) { vx *= 14 / hs; vz *= 14 / hs }
   }
 
   b.vx = vx
   b.vy = vy
-  b.power = smash ? 1 : 0
+  b.vz = vz
+  const atkPower = block ? BLOCK.power : smash ? 1 : headerAtk ? HEADER.power : 0
+  b.power = atkPower
   b.spin.y = (Math.random() < 0.5 ? -1 : 1) * (smash ? 14 : 4 + Math.random() * 4)
   b.spin.x = (Math.random() - 0.5) * (smash ? 12 : 5)
+
+  if (intent !== 'none') g.emit({ type: 'release', player: p.id, grade })
 
   // animação do jogador: o tipo vem do osso que tocou na bola
   p.hitKind = c.kind
   p.hitT = 0.3
   p.hitCd = HIT_CD
-  if (smash) {
-    g.hitStop = 0.07; g.shake = 0.5
-    // a CPU adversária consegue (ou não) reagir a esta cortada
-    other.ai.canDefend = Math.random() < DEFEND_CHANCE[g.diff]
+  if (smash || headerAtk) {
+    g.hitStop = bike ? 0.1 : smash ? 0.07 : 0.045; g.shake = bike ? 0.7 : smash ? 0.5 : 0.3
+    // bicicleta: cai de costas na areia e demora a levantar
+    if (bike) { p.downT = CHARGE.downT; p.bike = false; p.anim.landT = 0.26; g.highlight = true }
+    // a CPU adversária consegue (ou não) reagir a este ataque (cabeçada é mais lenta)
+    const chance = DEFEND_CHANCE[g.diff] + (headerAtk ? 0.3 : 0)
+    // o parceiro CPU do humano defende melhor (é seu companheiro de time)
+    for (const q of g.players) if (q.team !== p.team) q.ai.canDefend = Math.random() < chance + (teamHuman(g, q.team) ? 0.25 : 0)
   }
 
-  g.emit({ type: 'hit', x: b.x, y: b.y, power: smash ? 1 : 0, player: p.id })
+  g.emit({ type: 'hit', x: b.x, y: b.y, z: b.z, power: atkPower, player: p.id })
+  if (block) { g.emit({ type: 'block', player: p.id }); g.highlight = true }
+  g.hooks.hit?.(g, p)
 
-  if (fute && g.touches[p.team] > 3) {
-    g.emit({ type: 'fault', team: p.team })
-    awardPoint(g, (1 - p.team) as 0 | 1, `${g.touches[p.team]}º toque! Só valem 3 por lado`)
-    return
-  }
-
-  // altinha: ventos a cada 10 toques
-  if (!fute && g.combo > 0 && g.combo % 10 === 0) {
-    g.wind.level = g.combo / 10
-    g.wind.dir = Math.random() < 0.5 ? -1 : 1
-    g.wind.base = Math.min(1.6 + g.wind.level * 0.9, 8)
-    g.gravity = GRAVITY * (1 + Math.min(g.wind.level * 0.05, 0.4))
-    g.emit({ type: 'wind', level: g.wind.level, dir: g.wind.dir })
-  }
   g.emit({ type: 'hud' })
 }
 
 function netCollide(g: Game) {
   const b = g.ball
+  if (Math.abs(b.z) > COURT.netHalfD + BALL_R) return
   const cy = clamp(b.y, 0, COURT.netH)
   const rr = BALL_R + 0.05
   let nx = b.x, ny = b.y - cy
@@ -379,8 +1182,9 @@ function netCollide(g: Game) {
     b.vx -= (1 + e) * vn * nx
     b.vy -= (1 + e) * vn * ny
     b.vx *= 0.92
+    b.vz *= 0.8
     b.power = 0
-    if (-vn > 1.2) g.emit({ type: 'net', x: b.x, y: b.y })
+    if (-vn > 1.2) g.emit({ type: 'net', x: b.x, y: b.y, z: b.z })
   }
 }
 
@@ -389,110 +1193,163 @@ function stepBall(g: Game, dt: number) {
   const fute = isFute(g)
 
   b.vy -= g.gravity * dt
-  if (!fute && g.phase === 'play') b.vx += windAx(g) * dt
-  b.vx -= b.vx * 0.1 * dt
+  b.vx += (WIND.ax - b.vx * BALL_DRAG) * dt
+  b.vz += (WIND.az - b.vz * BALL_DRAG) * dt
   b.x += b.vx * dt
   b.y += b.vy * dt
+  b.z += b.vz * dt
 
-  if (fute && g.phase === 'play') netCollide(g)
+  if (fute && g.phase === 'play') {
+    netCollide(g)
+    // o saque cruzou a rede
+    if (g.rallyHits > 0 && !g.crossed && b.x * teamDir(g.server) > 0.2) g.crossed = true
+  }
   if (g.phase === 'play') {
-    for (const p of g.players) playerCollide(g, p)
+    for (const p of g.players) {
+      playerCollide(g, p)
+      if (g.phase !== 'play') break
+    }
   }
 
   // areia
   if (b.y <= BALL_R) {
     b.y = BALL_R
     if (g.phase === 'play' && b.vy < 0) {
-      g.emit({ type: 'land', x: b.x, y: 0, kind: 'ball', power: clamp(-b.vy / 14, 0.2, 1) })
+      g.emit({ type: 'land', x: b.x, y: 0, z: b.z, kind: 'ball', power: clamp(-b.vy / 14, 0.2, 1) })
       onBallLand(g)
     }
     if (b.vy < -1.5) {
       b.vy = -b.vy * 0.28
       b.vx *= 0.7
+      b.vz *= 0.7
     } else b.vy = 0
-    b.vx *= 1 - Math.min(1, 4 * dt)
+    const f = 1 - Math.min(1, 4 * dt)
+    b.vx *= f
+    b.vz *= f
     b.power = 0
   }
-  // limite lateral frouxo
-  if (b.x > 60) { b.x = 60; b.vx = 0 }
-  if (b.x < -60) { b.x = -60; b.vx = 0 }
+  // limite frouxo
+  if (Math.abs(b.x) > 60) { b.x = Math.sign(b.x) * 60; b.vx = 0 }
+  if (Math.abs(b.z) > 40) { b.z = Math.sign(b.z) * 40; b.vz = 0 }
 
-  b.power = Math.max(0, b.power - dt * (Math.hypot(b.vx, b.vy) < 11 ? 2.5 : 0.7))
+  // (o saque viagem segura a força até o primeiro toque: a recepção é difícil)
+  if (!(g.rallyHits === 1 && g.serve.kind === 'viagem')) b.power = Math.max(0, b.power - dt * (Math.hypot(b.vx, b.vy, b.vz) < 11 ? 2.5 : 0.7))
   b.spin.y *= Math.exp(-1.2 * dt)
   b.spin.x *= Math.exp(-1.2 * dt)
 }
 
 function onBallLand(g: Game) {
   const b = g.ball
-  if (!isFute(g)) {
-    g.phase = 'point'
-    g.phaseT = 0
-    g.pointDur = 1.5
-    g.altRecord = g.combo > g.best
-    if (g.altRecord) g.best = g.combo
-    g.emit({ type: 'altinhaEnd', combo: g.combo, best: g.best, record: g.altRecord })
-    g.emit({ type: 'hud' })
-    return
-  }
-  const side: 0 | 1 = b.x < 0 ? 0 : 1
-  const inBounds = Math.abs(b.x) <= COURT.halfW + 0.15
-  if (inBounds) {
-    awardPoint(g, (1 - side) as 0 | 1, 'Bola na areia!')
+  g.lastLand = { x: b.x, z: b.z }
+  if (g.hooks.land?.(g)) return
+  // lado onde a bola caiu (com as duplas trocadas, o time 0 fica à direita)
+  const side: 0 | 1 = b.x * teamDir(0) < 0 ? 0 : 1
+  if (g.rallyHits === 1 && !g.crossed && side === g.server) {
+    awardPoint(g, (1 - g.server) as 0 | 1, 'Saque na rede!')
+  } else if (g.rallyHits === 1 && g.crossed && !inCourt(b.x, b.z)) {
+    awardPoint(g, (1 - g.server) as 0 | 1, 'Saque fora!')
+  } else if (inCourt(b.x, b.z)) {
+    awardPoint(g, (1 - side) as 0 | 1, g.lastAttack === 'shark' ? 'Shark Attack no chão!' : g.lastAttack === 'cabeca' ? 'Cabeçada no chão!' : g.lastAttack === 'bloqueio' ? 'Bloqueio!' : 'Bola na areia!')
   } else {
     const loser = g.lastTouch >= 0 ? g.lastTouch : g.server
     awardPoint(g, (1 - loser) as 0 | 1, 'Bola fora!')
   }
 }
 
-function awardPoint(g: Game, winner: 0 | 1, reason: string) {
-  g.score[winner]++
-  g.server = winner
+/**
+ * Minigames: encerra a jogada sem ponto (fase 'point' por `dur` s e depois o próximo
+ * início). Com `over`, termina a partida no fim da pausa.
+ */
+export function endRally(g: Game, dur = 1.2, over = false) {
   g.phase = 'point'
   g.phaseT = 0
-  g.pointDur = 1.9
+  g.pointDur = dur
+  g.pointWinner = null
+  g.ball.power = 0
+  g.recv = [-1, -1]
+  if (over) g.matchWinner = 0
+  g.emit({ type: 'hud' })
+}
+
+/**
+ * Minigames: começa a jogada com a bola caindo de `h` m sobre (x, z), sem saque.
+ * touches/lastPlayer definem quem pode tocar primeiro.
+ */
+export function dropBall(g: Game, x: number, z: number, team: 0 | 1, touches: number, lastPlayer: number, h = 4.2) {
+  const b = g.ball
+  b.x = x; b.z = z; b.y = h
+  b.vx = b.vz = 0; b.vy = 1.5
+  b.power = 0
+  b.spin = { x: 0, y: 0, z: 0 }
+  g.touches = [0, 0]
+  g.touches[team] = touches
+  g.lastTouch = touches > 0 ? team : -1
+  g.lastPlayer = lastPlayer
+  g.lastTouchT = g.time
+  g.rallyHits = 2
+  g.crossed = true
+  g.lastAttack = 'none'
+  g.touchSerial++
+  g.serve.stage = 'done'
+  g.phase = 'play'
+  g.phaseT = 0
+  g.emit({ type: 'play' })
+}
+
+function awardPoint(g: Game, winner: 0 | 1, reason: string) {
+  g.score[winner]++
+  if (g.server !== winner) {
+    // troca de saque: o time que recupera o saque alterna o sacador
+    g.server = winner
+    g.nextSlot[winner] = (1 - g.nextSlot[winner]) as 0 | 1
+  }
+  g.phase = 'point'
+  g.phaseT = 0
+  g.pointDur = POINT_DUR
   g.pointWinner = winner
   g.reason = reason
   g.ball.power = 0
+  g.recv = [-1, -1]
   const [a, b] = g.score
-  if (Math.max(a, b) >= WIN_SCORE && Math.abs(a - b) >= 2) g.matchWinner = a > b ? 0 : 1
+  if (g.winScore > 0 && Math.max(a, b) >= g.winScore && Math.abs(a - b) >= 2) g.matchWinner = a > b ? 0 : 1
   g.emit({ type: 'point', winner, reason })
+  // a cada terço do set (em pontos somados) as duplas viram a quadra no próximo saque
+  const every = Math.max(1, Math.round(g.winScore / 3))
+  if (isFute(g) && g.mode !== 'fute-mini' && !g.hooks.start && g.winScore > 0 && g.matchWinner === null && (a + b) % every === 0) {
+    g.switchPending = true
+    g.emit({ type: 'sides' })
+  }
   g.emit({ type: 'hud' })
 }
 
 export function stepGame(g: Game, dt: number) {
+  sides.flip = g.flip
+  applyWind(g)
   g.time += dt
   g.phaseT += dt
   g.shake = Math.max(0, g.shake - dt * 2.5)
 
+  updateReceivers(g)
+  updateActive(g)
+  feedPads(g, dt)
+  g.hooks.step?.(g, dt)
+  const serving = isFute(g) && g.phase === 'ready' && g.serve.stage !== 'done'
+  if (serving) updateServe(g, dt)
   for (const p of g.players) {
-    if (p.cpu) runAI(g, p, dt)
+    if (p.out) { p.vx = p.vz = 0; p.input.mx = p.input.mz = 0; p.input.jump = false; p.input.attack = false }
+    else if (p.cpu) runAI(g, p, dt)
     updatePlayer(g, p, dt)
-    updateAnim(g, p, dt)
   }
+  separateMates(g)
+  for (const p of g.players) updateAnim(g, p, dt)
 
-  if (g.phase === 'ready') {
-    const b = g.ball
-    const host = isFute(g) ? g.players[g.server] : g.players[0]
-    b.x += (host.x - b.x) * Math.min(1, 6 * dt)
-    b.y = 4.8 + Math.sin(g.time * 5) * 0.08
-    b.vx = b.vy = 0
-    b.spin.y = 2
-    if (g.phaseT >= g.readyDur) {
-      g.phase = 'play'
-      g.phaseT = 0
-      g.emit({ type: 'play' })
-      g.emit({ type: 'hud' })
-    }
-    return
-  }
+  if (serving && g.phase === 'ready') return
+  if (g.phase === 'ready') return
 
   stepBall(g, dt)
 
   if (g.phase === 'point' && g.phaseT > g.pointDur) {
-    if (!isFute(g)) {
-      if (g.demo) startServe(g)
-      else { g.phase = 'over'; g.phaseT = 0; g.emit({ type: 'hud' }) }
-    } else if (g.matchWinner !== null) {
+    if (g.matchWinner !== null) {
       if (g.demo) { g.score = [0, 0]; g.matchWinner = null; startServe(g) }
       else { g.phase = 'over'; g.phaseT = 0; g.emit({ type: 'over', winner: g.matchWinner }); g.emit({ type: 'hud' }) }
     } else startServe(g)

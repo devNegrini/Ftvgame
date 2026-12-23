@@ -3,44 +3,22 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { COURT } from '../game/constants'
 import { useHud } from '../game/store'
+import { session } from '../game/session'
+import type { GameEvent } from '../game/types'
+import { addSandDetail } from '../game/sandDetail'
+import { arenaById } from '../game/arenas'
 
-/* ----------------------------- texturas ----------------------------- */
-function makeSandTexture() {
-  const c = document.createElement('canvas')
-  c.width = c.height = 256
-  const x = c.getContext('2d')!
-  x.fillStyle = '#e6cb91'
-  x.fillRect(0, 0, 256, 256)
-  for (let i = 0; i < 2600; i++) {
-    const a = Math.random()
-    x.fillStyle = a < 0.5 ? 'rgba(255,240,200,.35)' : 'rgba(170,130,70,.25)'
-    x.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2)
-  }
-  const t = new THREE.CanvasTexture(c)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.repeat.set(40, 20)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 4
-  return t
-}
+/** tema da arena atual */
+export const useArena = () => arenaById(useHud((h) => h.arena))
+import { makeBark, makeCloud, makeFrond, makeNetBand, makeNetGrid, makeSand, makeSoftRect, makeStripes } from '../game/proctex'
 
-function makeNetTexture() {
-  const c = document.createElement('canvas')
-  c.width = c.height = 128
-  const x = c.getContext('2d')!
-  x.clearRect(0, 0, 128, 128)
-  x.strokeStyle = 'rgba(255,255,255,0.95)'
-  x.lineWidth = 5
-  x.strokeRect(0, 0, 128, 128)
-  const t = new THREE.CanvasTexture(c)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.repeat.set(36, 5)
-  t.colorSpace = THREE.SRGBColorSpace
-  return t
-}
+/** direção da luz do sol (mesma do directionalLight da cena) */
+export const SUN_DIR = new THREE.Vector3(-10, 18, 12).normalize()
+const SUN_POS = new THREE.Vector3(-70, 34, -300)
 
 /* -------------------------------- céu -------------------------------- */
 export function Sky() {
+  const th = useArena()
   const mat = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -48,144 +26,252 @@ export function Sky() {
         depthWrite: false,
         fog: false,
         uniforms: {
-          top: { value: new THREE.Color('#1763d6') },
-          mid: { value: new THREE.Color('#4fb3ff') },
-          horizon: { value: new THREE.Color('#ffe9c2') },
+          top: { value: new THREE.Color('#2366c9') },
+          mid: { value: new THREE.Color('#7cbdf0') },
+          horizon: { value: new THREE.Color('#ffd6a4') },
+          sunDir: { value: SUN_POS.clone().normalize() },
+          sunK: { value: 1 },
+          stars: { value: 0 },
         },
         vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-        fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; varying vec3 vP;
+        fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir; uniform float sunK; uniform float stars; varying vec3 vP;
+          float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
           void main(){ float h = clamp(vP.y, 0.0, 1.0);
-            vec3 c = mix(horizon, mid, smoothstep(0.0, 0.22, h));
-            c = mix(c, top, smoothstep(0.18, 0.85, h));
+            vec3 c = mix(horizon, mid, smoothstep(0.0, 0.2, h));
+            c = mix(c, top, smoothstep(0.2, 0.9, h));
+            float s = max(dot(normalize(vP), sunDir), 0.0);
+            c += vec3(1.0, 0.78, 0.5) * (pow(s, 8.0) * 0.5 + pow(s, 500.0) * 5.0) * sunK;
+            if (stars > 0.0) { vec3 q = floor(normalize(vP) * 260.0); float st = step(0.996, hash(q)); c += vec3(st) * smoothstep(0.05, 0.4, h) * stars * (0.6 + 0.4 * hash(q + 3.0)); }
             gl_FragColor = vec4(c, 1.0);
+            #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }`,
       }),
     [],
   )
+  useEffect(() => {
+    const u = mat.uniforms
+    u.top.value.set(th.sky.top); u.mid.value.set(th.sky.mid); u.horizon.value.set(th.sky.horizon)
+    u.sunK.value = th.sky.sun; u.stars.value = th.sky.stars ? 1 : 0
+  }, [mat, th])
   const clouds = useRef<THREE.Group>(null)
-  useFrame((_, dt) => {
-    if (!clouds.current) return
-    clouds.current.position.x += dt * 0.6
-    if (clouds.current.position.x > 80) clouds.current.position.x = -80
-  })
+  const cloudTex = useMemo(() => [1, 2, 3, 4].map((s) => makeCloud(s * 13)), [])
   const cloudDefs = useMemo(
-    () => [[-60, 38, -150, 1.2], [-10, 52, -170, 1.6], [50, 42, -140, 1], [95, 34, -160, 1.3], [-110, 46, -160, 1.4]],
+    () => [
+      [-120, 42, -230, 70, 0], [-40, 58, -260, 90, 1], [40, 46, -240, 64, 2], [120, 52, -250, 80, 3],
+      [-180, 50, -200, 60, 1], [190, 40, -210, 70, 2], [0, 70, -280, 110, 3], [-80, 36, -190, 46, 0],
+    ],
     [],
   )
+  useFrame((_, dt) => {
+    if (!clouds.current) return
+    clouds.current.position.x += dt * 0.8
+    if (clouds.current.position.x > 120) clouds.current.position.x = -120
+  })
   return (
     <>
       <mesh material={mat} renderOrder={-10}>
-        <sphereGeometry args={[600, 24, 16]} />
-      </mesh>
-      {/* sol */}
-      <mesh position={[-70, 55, -300]}>
-        <sphereGeometry args={[14, 16, 12]} />
-        <meshBasicMaterial color="#fff6cf" toneMapped={false} fog={false} />
-      </mesh>
-      <mesh position={[-70, 55, -300]}>
-        <sphereGeometry args={[24, 16, 12]} />
-        <meshBasicMaterial color="#ffe9a8" transparent opacity={0.28} fog={false} depthWrite={false} />
+        <sphereGeometry args={[600, 32, 16]} />
       </mesh>
       <group ref={clouds}>
-        {cloudDefs.map(([x, y, z, s], i) => (
-          <group key={i} position={[x, y, z]} scale={s}>
-            {[[0, 0, 0, 9], [8, -1, 1, 7], [-8, -1.5, 0, 6.5], [3, 3, -1, 6]].map(([cx, cy, cz, r], j) => (
-              <mesh key={j} position={[cx, cy, cz]} scale={[1.4, 0.8, 1]}>
-                <icosahedronGeometry args={[r, 1]} />
-                <meshStandardMaterial color="#ffffff" flatShading emissive="#ffffff" emissiveIntensity={0.35} fog={false} />
-              </mesh>
-            ))}
-          </group>
+        {cloudDefs.map(([x, y, z, w, t], i) => (
+          <sprite key={i} position={[x, y, z]} scale={[w, w * 0.42, 1]}>
+            <spriteMaterial map={cloudTex[t]} transparent depthWrite={false} fog={false} opacity={th.sky.clouds} color={th.sky.cloudTint} />
+          </sprite>
         ))}
       </group>
+      <Hills />
     </>
+  )
+}
+
+/** morros/ilhas no horizonte (como nas artes de referência) */
+function Hills() {
+  const th = useArena()
+  const defs = useMemo(
+    () => [
+      [-150, -235, 70, 26, 40], [-95, -250, 55, 18, 30], [130, -240, 85, 30, 46], [200, -260, 60, 20, 34], [40, -290, 45, 12, 30],
+    ],
+    [],
+  )
+  return (
+    <group>
+      {defs.map(([x, z, w, h, d], i) => (
+        <mesh key={i} position={[x, -2, z]} scale={[w, h, d]}>
+          <sphereGeometry args={[1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshStandardMaterial color={th.hills[i % 2]} roughness={1} />
+        </mesh>
+      ))}
+    </group>
   )
 }
 
 /* -------------------------------- mar -------------------------------- */
 export function Sea() {
+  const mat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        fog: true,
+        uniforms: THREE.UniformsUtils.merge([
+          THREE.UniformsLib.fog,
+          {
+            uTime: { value: 0 },
+            uDeep: { value: new THREE.Color('#0b4fa8') },
+            uShallow: { value: new THREE.Color('#27d3c3') },
+            uSky: { value: new THREE.Color('#bfd8ef') },
+            uSunDir: { value: SUN_POS.clone().normalize() },
+          },
+        ]),
+        vertexShader: `
+          uniform float uTime; varying vec3 vW; varying float vShore;
+          #include <fog_pars_vertex>
+          void main(){
+            vec3 p = position;
+            float k = clamp((p.z + 75.0) / 150.0, 0.0, 1.0);
+            float w = sin(p.x * 0.12 + uTime * 0.9 + p.z * 0.05) * 0.22 + cos(p.z * 0.21 + uTime * 0.7) * 0.18;
+            p.y += w * (0.25 + 0.75 * k);
+            vec4 wp = modelMatrix * vec4(p, 1.0);
+            vW = wp.xyz; vShore = k;
+            vec4 mvPosition = viewMatrix * wp;
+            gl_Position = projectionMatrix * mvPosition;
+            #include <fog_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky; uniform vec3 uSunDir;
+          varying vec3 vW; varying float vShore;
+          #include <fog_pars_fragment>
+          vec2 wave(vec2 p, vec2 d, float f, float a, float s){ float ph = dot(d, p) * f + uTime * s; return d * (a * f * cos(ph)); }
+          void main(){
+            vec2 p = vW.xz;
+            vec2 g = vec2(0.0);
+            g += wave(p, normalize(vec2(1.0, 0.3)), 0.35, 0.18, 1.1);
+            g += wave(p, normalize(vec2(-0.6, 1.0)), 0.6, 0.09, 1.5);
+            g += wave(p, normalize(vec2(0.2, 1.0)), 1.6, 0.035, 2.3);
+            g += wave(p, normalize(vec2(1.0, -0.8)), 3.1, 0.016, 3.1);
+            g += wave(p, normalize(vec2(-1.0, -0.2)), 6.3, 0.007, 4.7);
+            g += wave(p, normalize(vec2(0.7, 0.7)), 11.0, 0.004, 6.1);
+            vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+            vec3 V = normalize(cameraPosition - vW);
+            float F = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+            vec3 water = mix(uDeep, uShallow, pow(vShore, 2.2));
+            vec3 col = mix(water, uSky, clamp(F * 0.9, 0.0, 1.0));
+            float spec = pow(max(dot(reflect(-uSunDir, N), V), 0.0), 220.0);
+            col += vec3(1.0, 0.82, 0.55) * spec * 4.5;
+            // espuma da arrebentação e linhas de onda chegando
+            float edge = vShore + 0.012 * sin(vW.x * 0.6 + uTime * 1.3) + 0.008 * sin(vW.x * 1.7 - uTime * 0.9);
+            float foam = smoothstep(0.955, 0.99, edge);
+            float lines = smoothstep(0.93, 1.0, sin(vShore * 60.0 - uTime * 1.6 + sin(vW.x * 0.3) * 1.5) * 0.5 + 0.5) * smoothstep(0.8, 0.95, vShore);
+            col = mix(col, vec3(0.94, 0.97, 1.0), clamp(foam * 0.9 + lines * 0.28, 0.0, 1.0));
+            gl_FragColor = vec4(col, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            #include <fog_fragment>
+          }`,
+      }),
+    [],
+  )
   const geo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(420, 150, 70, 26)
+    const g = new THREE.PlaneGeometry(460, 150, 160, 60)
     g.rotateX(-Math.PI / 2)
-    const pos = g.attributes.position
-    const col = new Float32Array(pos.count * 3)
-    const near = new THREE.Color('#35e0c9')
-    const far = new THREE.Color('#0d56b8')
-    const tmp = new THREE.Color()
-    for (let i = 0; i < pos.count; i++) {
-      const z = pos.getZ(i) // -75..75
-      const k = THREE.MathUtils.clamp((75 - z) / 120, 0, 1) // 0 perto da areia
-      tmp.copy(near).lerp(far, Math.pow(k, 0.7))
-      col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
     return g
   }, [])
-  const base = useMemo(() => Float32Array.from(geo.attributes.position.array as Float32Array), [geo])
-  const foam = useRef<THREE.Mesh>(null)
-  useFrame((s) => {
-    const t = s.clock.elapsedTime
-    const pos = geo.attributes.position as THREE.BufferAttribute
-    for (let i = 0; i < pos.count; i++) {
-      const x = base[i * 3], z = base[i * 3 + 2]
-      const amp = 0.12 + Math.min(0.5, (75 - z) / 160)
-      pos.setY(i, (Math.sin(x * 0.12 + t * 0.9 + z * 0.05) + Math.cos(z * 0.2 + t * 0.7) * 0.8) * amp)
-    }
-    pos.needsUpdate = true
-    if (foam.current) {
-      foam.current.position.z = -17.4 + Math.sin(t * 0.7) * 0.5
-      ;(foam.current.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 0.7 + 1) * 0.25
-    }
-  })
-  return (
-    <>
-      <mesh geometry={geo} position={[0, -0.25, -95]} receiveShadow>
-        <meshStandardMaterial vertexColors flatShading roughness={0.28} metalness={0.15} />
-      </mesh>
-      <mesh ref={foam} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, -17.4]}>
-        <planeGeometry args={[400, 1.1]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.6} depthWrite={false} />
-      </mesh>
-    </>
-  )
+  const th = useArena()
+  useEffect(() => {
+    mat.uniforms.uDeep.value.set(th.sea.deep); mat.uniforms.uShallow.value.set(th.sea.shallow); mat.uniforms.uSky.value.set(th.sea.sky)
+  }, [mat, th])
+  useFrame((s) => { mat.uniforms.uTime.value = s.clock.elapsedTime })
+  return <mesh geometry={geo} material={mat} position={[0, -0.12, -93]} />
 }
 
 /* ------------------------------- areia ------------------------------- */
-function Line({ pos, size }: { pos: [number, number, number]; size: [number, number, number] }) {
+function Tape({ pos, size }: { pos: [number, number, number]; size: [number, number, number] }) {
   return (
     <mesh position={pos} receiveShadow>
       <boxGeometry args={size} />
-      <meshStandardMaterial color="#ffffff" roughness={0.9} />
+      <meshStandardMaterial color="#2453c9" roughness={0.75} />
     </mesh>
   )
 }
 
+/** altura das dunas fora da área de jogo (0 na quadra) */
+export function duneHeight(x: number, z: number) {
+  const dx = Math.max(0, Math.abs(x) - 11.5)
+  const dz = Math.max(0, z - 7.5, -z - 9)
+  const mask = Math.min(1, Math.hypot(dx, dz) / 6)
+  const n = Math.sin(x * 0.21 + z * 0.13) * 0.5 + Math.sin(x * 0.07 - z * 0.31 + 1.7) * 0.6 + Math.sin(x * 0.53 + z * 0.41) * 0.18
+  const shore = THREE.MathUtils.smoothstep(z, -16.5, -12) // desce até o mar
+  return Math.max(0, (0.18 + n * 0.22) * mask * shore)
+}
+
 export function Sand() {
-  const tex = useMemo(makeSandTexture, [])
+  const th = useArena()
   const mode = useHud((s) => s.mode)
   const fute = mode.startsWith('fute')
   const { halfW, halfD } = COURT
+  const sets = useMemo(() => ({
+    dunes: makeSand({ size: 1024, ripples: true, base: '#e8cf98', tile: 4, seed: 3 }),
+    court: makeSand({ size: 512, ripples: false, base: '#dcc08c', tile: 3, seed: 8 }),
+    edge: makeSoftRect(0.1),
+  }), [])
+  const terrain = useMemo(() => {
+    const W = 400, D = 60
+    const g = new THREE.PlaneGeometry(W, D, 260, 70)
+    g.rotateX(-Math.PI / 2)
+    g.translate(0, 0, 12)
+    const pos = g.attributes.position as THREE.BufferAttribute
+    const col = new Float32Array(pos.count * 3)
+    const uv = g.attributes.uv as THREE.BufferAttribute
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i)
+      pos.setY(i, duneHeight(x, z))
+      // variação ampla de tom (quebra a repetição da textura) e areia úmida perto do mar
+      const tone = 0.93 + 0.05 * Math.sin(x * 0.045 + z * 0.11) + 0.04 * Math.sin(x * 0.13 - z * 0.07)
+      const wet = 1 - THREE.MathUtils.smoothstep(z, -17, -13.5)
+      const k = tone * (1 - 0.38 * wet)
+      col[i * 3] = k * (1 - 0.05 * wet); col[i * 3 + 1] = k * (1 - 0.03 * wet); col[i * 3 + 2] = k
+      uv.setXY(i, x / 4, z / 4)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    g.computeVertexNormals()
+    return g
+  }, [])
+  useEffect(() => {
+    for (const s of [sets.dunes, sets.court]) {
+      for (const t of [s.map, s.normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping }
+    }
+    sets.court.map.repeat.set((halfW * 2 + 5) / 3, (halfD * 2 + 5) / 3)
+    sets.court.normalMap.repeat.copy(sets.court.map.repeat)
+  }, [sets, halfW, halfD])
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 12]} receiveShadow>
-        <planeGeometry args={[400, 58]} />
-        <meshStandardMaterial map={tex} color="#ffffff" roughness={1} />
+      <mesh geometry={terrain} receiveShadow>
+        <meshStandardMaterial map={sets.dunes.map} normalMap={sets.dunes.normalMap} normalScale={new THREE.Vector2(1.1, 1.1)}
+          vertexColors roughness={0.96} color={th.sand} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, -16.2]}>
-        <planeGeometry args={[400, 3.2]} />
-        <meshStandardMaterial color="#bf9c62" roughness={1} />
+      {/* areia molhada brilhante na beira d'água */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, -16.6]}>
+        <planeGeometry args={[400, 1.6]} />
+        <meshStandardMaterial color="#8f7448" roughness={0.25} metalness={0.05} transparent opacity={0.55} depthWrite={false} />
       </mesh>
-      {/* quadra */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 0]} receiveShadow>
-        <planeGeometry args={[halfW * 2 + 1, halfD * 2 + 1]} />
-        <meshStandardMaterial color="#f5e2b2" roughness={1} />
+      {/* quadra: areia pisoteada (fofa) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} receiveShadow>
+        <planeGeometry args={[halfW * 2 + 5, halfD * 2 + 5]} />
+        <meshStandardMaterial map={sets.court.map} normalMap={sets.court.normalMap} normalScale={new THREE.Vector2(1.6, 1.6)}
+          alphaMap={sets.edge} transparent depthWrite={false} roughness={0.97} polygonOffset polygonOffsetFactor={-1} color={th.sand}
+          onUpdate={(m: THREE.MeshStandardMaterial) => { if (!m.userData.areia) { m.userData.areia = true; addSandDetail(m, { x: halfW, z: halfD }); m.needsUpdate = true } }} />
       </mesh>
-      <Line pos={[0, 0.02, halfD]} size={[halfW * 2 + 0.12, 0.02, 0.12]} />
-      <Line pos={[0, 0.02, -halfD]} size={[halfW * 2 + 0.12, 0.02, 0.12]} />
-      <Line pos={[-halfW, 0.02, 0]} size={[0.12, 0.02, halfD * 2]} />
-      <Line pos={[halfW, 0.02, 0]} size={[0.12, 0.02, halfD * 2]} />
-      {fute && <Line pos={[0, 0.02, 0]} size={[0.1, 0.02, halfD * 2]} />}
+      {/* fitas da quadra */}
+      <Tape pos={[0, 0.014, halfD]} size={[halfW * 2 + 0.05, 0.012, 0.05]} />
+      <Tape pos={[0, 0.014, -halfD]} size={[halfW * 2 + 0.05, 0.012, 0.05]} />
+      <Tape pos={[-halfW, 0.014, 0]} size={[0.05, 0.012, halfD * 2]} />
+      <Tape pos={[halfW, 0.014, 0]} size={[0.05, 0.012, halfD * 2]} />
+      {[[-halfW, halfD], [halfW, halfD], [-halfW, -halfD], [halfW, -halfD]].map(([x, z], i) => (
+        <mesh key={i} position={[x, 0.03, z]}>
+          <cylinderGeometry args={[0.05, 0.06, 0.06, 8]} />
+          <meshStandardMaterial color="#d9d9d9" metalness={0.6} roughness={0.4} />
+        </mesh>
+      ))}
+      {fute && <Tape pos={[0, 0.014, 0]} size={[0.035, 0.01, halfD * 2]} />}
     </group>
   )
 }
@@ -193,133 +279,224 @@ export function Sand() {
 /* -------------------------------- rede -------------------------------- */
 export function Net() {
   const mode = useHud((s) => s.mode)
-  const tex = useMemo(makeNetTexture, [])
-  const mesh = useRef<THREE.Mesh>(null)
-  useEffect(() => () => tex.dispose(), [tex])
   const { netHalfD: hd, netH } = COURT
+  const NET_TOP = netH - 0.04
+  const NET_H = 0.95
+  const tex = useMemo(() => {
+    const grid = makeNetGrid()
+    grid.repeat.set((hd * 2) / 0.1, NET_H / 0.1)
+    return { grid, band: makeNetBand('FUTEVÔLEI'), stripes: makeStripes() }
+  }, [hd])
+  const geo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(hd * 2, NET_H, 72, 10)
+    g.rotateY(Math.PI / 2)
+    return g
+  }, [hd])
+  const base = useMemo(() => Float32Array.from(geo.attributes.position.array as Float32Array), [geo])
+  const hit = useRef({ t: -9, y: 1.7, a: 0 })
+  const band = useRef<THREE.Mesh>(null)
+
+  useEffect(() => {
+    const on = (e: GameEvent) => {
+      if (e.type === 'net') hit.current = { t: performance.now() / 1000, y: e.y, a: 0.22 }
+    }
+    session.listeners.add(on)
+    return () => { session.listeners.delete(on) }
+  }, [])
+  useEffect(() => () => { tex.grid.dispose(); tex.band.dispose(); tex.stripes.dispose() }, [tex])
+
   useFrame((s) => {
-    if (mesh.current) mesh.current.rotation.y = Math.PI / 2 + Math.sin(s.clock.elapsedTime * 1.3) * 0.015
+    const t = s.clock.elapsedTime
+    const pos = geo.attributes.position as THREE.BufferAttribute
+    const h = hit.current
+    const age = performance.now() / 1000 - h.t
+    const amp = age < 2.5 ? h.a * Math.exp(-age * 2.2) : 0
+    for (let i = 0; i < pos.count; i++) {
+      const y = base[i * 3 + 1], z = base[i * 3 + 2]
+      const edge = 1 - Math.pow(Math.abs(z) / hd, 6) // presa nas laterais
+      const lowY = (NET_H / 2 - y) / NET_H // 0 em cima, 1 embaixo (embaixo balança mais)
+      let x = Math.sin(t * 1.1 + z * 0.8) * 0.012 * lowY * edge // brisa
+      if (amp > 0) {
+        const d = Math.hypot(z, (y + NET_TOP - NET_H / 2) - h.y)
+        x += amp * Math.sin(age * 16 - d * 5) * Math.exp(-d * 1.1) * edge * (0.4 + lowY)
+      }
+      pos.setX(i, x)
+    }
+    pos.needsUpdate = true
+    if (band.current) band.current.position.x = amp * 0.15 * Math.sin(age * 16)
   })
+
   if (!mode.startsWith('fute')) return null
+  const poleZ = hd + 0.35
   return (
     <group>
-      {[-hd, hd].map((z) => (
-        <group key={z} position={[0, 0, z]}>
-          <mesh position={[0, 1.4, 0]} castShadow>
-            <cylinderGeometry args={[0.06, 0.07, 2.8, 10]} />
-            <meshStandardMaterial color="#c9d3dc" metalness={0.8} roughness={0.3} />
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          {/* poste com proteção acolchoada */}
+          <mesh position={[0, 1.35, s * poleZ]} castShadow>
+            <cylinderGeometry args={[0.05, 0.055, 2.7, 16]} />
+            <meshStandardMaterial color="#d7dde3" metalness={0.85} roughness={0.28} />
           </mesh>
-          <mesh position={[0, 2.84, 0]} castShadow>
-            <sphereGeometry args={[0.1, 10, 8]} />
-            <meshStandardMaterial color="#e63946" roughness={0.5} />
+          <mesh position={[0, 0.85, s * poleZ]} castShadow>
+            <cylinderGeometry args={[0.12, 0.12, 1.7, 20]} />
+            <meshStandardMaterial color="#1b3f9c" roughness={0.6} />
           </mesh>
-          <mesh position={[0, 0.06, 0]}>
-            <cylinderGeometry args={[0.28, 0.4, 0.14, 8]} />
-            <meshStandardMaterial color="#d8c48d" flatShading />
+          <mesh position={[0, 2.72, s * poleZ]}>
+            <sphereGeometry args={[0.06, 12, 8]} />
+            <meshStandardMaterial color="#d7dde3" metalness={0.85} roughness={0.28} />
+          </mesh>
+          {/* cabo do poste até a fita e estai até a estaca na areia */}
+          <Rope a={[0, netH + 0.02, s * hd]} b={[0, 2.6, s * poleZ]} />
+          <Rope a={[0, 2.65, s * poleZ]} b={[0, 0.04, s * (poleZ + 1.5)]} />
+          <mesh position={[0, 0.06, s * (poleZ + 1.5)]}>
+            <cylinderGeometry args={[0.025, 0.012, 0.18, 6]} />
+            <meshStandardMaterial color="#9a7b4a" />
+          </mesh>
+          {/* antena listrada e faixa lateral */}
+          <mesh position={[0, NET_TOP - NET_H + 0.9, s * hd]} castShadow>
+            <cylinderGeometry args={[0.011, 0.011, 1.8, 8]} />
+            <meshStandardMaterial map={tex.stripes} roughness={0.5} />
+          </mesh>
+          <mesh position={[0, NET_TOP - NET_H / 2, s * (hd - 0.025)]}>
+            <boxGeometry args={[0.012, NET_H, 0.05]} />
+            <meshStandardMaterial color="#f2f2ee" roughness={0.7} />
           </mesh>
         </group>
       ))}
-      <mesh ref={mesh} position={[0, netH - 0.5, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[hd * 2, 1.0]} />
-        <meshBasicMaterial map={tex} transparent opacity={0.8} side={THREE.DoubleSide} depthWrite={false} />
+      {/* malha */}
+      <mesh geometry={geo} position={[0, NET_TOP - NET_H / 2, 0]} castShadow>
+        <meshStandardMaterial map={tex.grid} color="#2a2a2e" transparent side={THREE.DoubleSide} depthWrite={false} roughness={0.9} />
       </mesh>
-      {/* fita superior (colisor) */}
-      <mesh position={[0, netH + 0.02, 0]} castShadow>
-        <boxGeometry args={[0.07, 0.11, hd * 2]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.6} />
+      {/* faixa superior (colisor no motor) e inferior */}
+      <mesh ref={band} position={[0, netH + 0.0, 0]} castShadow>
+        <boxGeometry args={[0.025, 0.075, hd * 2]} />
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <meshStandardMaterial key={i} attach={`material-${i}`} map={i < 2 ? tex.band : null} color={i < 2 ? '#ffffff' : '#1b3f9c'} roughness={0.6} />
+        ))}
       </mesh>
-      <mesh position={[0, netH - 1.0, 0]}>
-        <boxGeometry args={[0.03, 0.03, hd * 2]} />
-        <meshStandardMaterial color="#ffffff" />
+      <mesh position={[0, NET_TOP - NET_H, 0]}>
+        <boxGeometry args={[0.015, 0.04, hd * 2]} />
+        <meshStandardMaterial color="#1b3f9c" roughness={0.7} />
       </mesh>
     </group>
+  )
+}
+
+function Rope({ a, b }: { a: [number, number, number]; b: [number, number, number] }) {
+  const { pos, quat, len } = useMemo(() => {
+    const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b)
+    const d = vb.clone().sub(va)
+    return {
+      pos: va.clone().add(vb).multiplyScalar(0.5),
+      quat: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()),
+      len: d.length(),
+    }
+  }, [a, b])
+  return (
+    <mesh position={pos} quaternion={quat}>
+      <cylinderGeometry args={[0.006, 0.006, len, 5]} />
+      <meshStandardMaterial color="#e8e4da" roughness={0.9} />
+    </mesh>
   )
 }
 
 /* ------------------------------ coqueiros ------------------------------ */
-function Segment({ level, total, bend, rb, rt, len }: { level: number; total: number; bend: number; rb: number; rt: number; len: number }) {
-  const r0 = rb + ((rt - rb) * level) / total
-  const r1 = rb + ((rt - rb) * (level + 1)) / total
-  return (
-    <group rotation={[0, 0, bend]}>
-      <mesh position={[0, len / 2, 0]} castShadow>
-        <cylinderGeometry args={[r1, r0, len, 7]} />
-        <meshStandardMaterial color={level % 2 ? '#8a6038' : '#7a5230'} flatShading roughness={1} />
-      </mesh>
-      <group position={[0, len, 0]}>
-        {level + 1 < total ? <Segment level={level + 1} total={total} bend={bend} rb={rb} rt={rt} len={len} /> : <Crown />}
-      </group>
-    </group>
-  )
+const palmAssets = { bark: null as THREE.Texture | null, frond: null as THREE.Texture | null }
+function getPalmAssets() {
+  if (!palmAssets.bark) { palmAssets.bark = makeBark(); palmAssets.frond = makeFrond() }
+  return palmAssets as { bark: THREE.Texture; frond: THREE.Texture }
 }
 
-function Crown() {
-  const ref = useRef<THREE.Group>(null)
-  const phase = useMemo(() => Math.random() * 6, [])
-  useFrame((s) => {
-    if (ref.current) {
-      const t = s.clock.elapsedTime + phase
-      ref.current.rotation.z = Math.sin(t * 0.9) * 0.05
-      ref.current.rotation.x = Math.cos(t * 0.7) * 0.04
-    }
-  })
-  return (
-    <group ref={ref}>
-      {Array.from({ length: 9 }).map((_, i) => (
-        <group key={i} rotation={[0, (i / 9) * Math.PI * 2, 0]}>
-          <group rotation={[0, 0, -0.35 - (i % 3) * 0.12]}>
-            <mesh position={[1.15, 0, 0]} rotation={[0, 0, -Math.PI / 2]} scale={[1, 1, 0.14]} castShadow>
-              <coneGeometry args={[0.38, 2.4, 4]} />
-              <meshStandardMaterial color={i % 2 ? '#2f9e44' : '#3fbf55'} flatShading side={THREE.DoubleSide} />
-            </mesh>
-            <group position={[2.3, 0, 0]} rotation={[0, 0, -0.7]}>
-              <mesh position={[0.55, 0, 0]} rotation={[0, 0, -Math.PI / 2]} scale={[1, 1, 0.14]} castShadow>
-                <coneGeometry args={[0.3, 1.2, 4]} />
-                <meshStandardMaterial color={i % 2 ? '#2a8a3c' : '#37ad4c'} flatShading side={THREE.DoubleSide} />
-              </mesh>
-            </group>
-          </group>
-        </group>
-      ))}
-      {[0, 1, 2].map((i) => (
-        <mesh key={i} position={[Math.cos(i * 2.1) * 0.25, -0.2, Math.sin(i * 2.1) * 0.25]} castShadow>
-          <icosahedronGeometry args={[0.2, 0]} />
-          <meshStandardMaterial color="#5a3b1d" flatShading />
-        </mesh>
-      ))}
-    </group>
-  )
+function makeTrunk(len: number, lean: number) {
+  const g = new THREE.CylinderGeometry(0.16, 0.3, len, 14, 24, true)
+  g.translate(0, len / 2, 0)
+  const pos = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    const t = y / len
+    const swell = 1 + 0.35 * Math.exp(-t * 14) // base alargada
+    pos.setX(i, pos.getX(i) * swell + lean * len * t * t)
+    pos.setZ(i, pos.getZ(i) * swell)
+  }
+  g.computeVertexNormals()
+  return g
 }
 
-function Palm({ position, scale = 1, rotY = 0, bend = 0.06 }: { position: [number, number, number]; scale?: number; rotY?: number; bend?: number }) {
-  const g = useRef<THREE.Group>(null)
+function makeFrondGeo(len: number, droop: number) {
+  const g = new THREE.PlaneGeometry(len, len * 0.32, 16, 2)
+  g.translate(len / 2, 0, 0)
+  g.rotateX(-Math.PI / 2) // deita no plano XZ
+  const pos = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i)
+    const t = x / len
+    pos.setY(i, len * (0.25 * t - droop * t * t) - Math.abs(z) * 0.35) // arco + dobra em V
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+function Palm({ position, scale = 1, rotY = 0, lean = 0.08 }: { position: [number, number, number]; scale?: number; rotY?: number; lean?: number }) {
+  const { bark, frond } = getPalmAssets()
+  const L = 7.2
+  const trunk = useMemo(() => makeTrunk(L, lean), [lean])
+  const fronds = useMemo(() => {
+    const r = (k: number) => Math.abs(Math.sin(k * 12.9898 + lean * 78.233) * 43758.5453) % 1
+    return Array.from({ length: 13 }, (_, i) => ({
+      yaw: (i / 13) * Math.PI * 2 + r(i) * 0.3,
+      pitch: -0.15 + r(i + 20) * 0.45,
+      geo: makeFrondGeo(2.6 + r(i + 40) * 0.9, 0.55 + r(i + 60) * 0.5),
+    }))
+  }, [lean])
+  const crown = useRef<THREE.Group>(null)
   const phase = useMemo(() => Math.random() * 6, [])
   useFrame((s) => {
-    if (g.current) g.current.rotation.z = Math.sin(s.clock.elapsedTime * 0.6 + phase) * 0.012
+    if (!crown.current) return
+    const t = s.clock.elapsedTime + phase
+    crown.current.rotation.z = Math.sin(t * 0.8) * 0.04
+    crown.current.rotation.x = Math.cos(t * 0.6) * 0.03
   })
   return (
     <group position={position} scale={scale} rotation={[0, rotY, 0]}>
-      <group ref={g}>
-        <Segment level={0} total={8} bend={bend} rb={0.32} rt={0.17} len={0.95} />
+      <mesh geometry={trunk} castShadow receiveShadow>
+        <meshStandardMaterial map={bark} roughness={0.95} />
+      </mesh>
+      <group ref={crown} position={[lean * L, L, 0]}>
+        {fronds.map((f, i) => (
+          <group key={i} rotation={[0, f.yaw, 0]}>
+            <mesh geometry={f.geo} rotation={[0, 0, f.pitch]} castShadow>
+              <meshStandardMaterial map={frond} alphaTest={0.45} side={THREE.DoubleSide} roughness={0.75} />
+            </mesh>
+          </group>
+        ))}
+        {[0, 1, 2, 3].map((i) => (
+          <mesh key={i} position={[Math.cos(i * 1.6) * 0.2, -0.25 - (i % 2) * 0.1, Math.sin(i * 1.6) * 0.2]} castShadow>
+            <sphereGeometry args={[0.16, 12, 10]} />
+            <meshStandardMaterial color={i % 2 ? '#5e4423' : '#4f6b2a'} roughness={0.7} />
+          </mesh>
+        ))}
       </group>
     </group>
   )
 }
 
-function Umbrella({ position, color }: { position: [number, number, number]; color: string }) {
+function Umbrella({ position, colors }: { position: [number, number, number]; colors: [string, string] }) {
+  const stripes = useMemo(() => {
+    const t = makeStripes(colors[0], colors[1], 2)
+    t.wrapS = THREE.RepeatWrapping
+    t.rotation = Math.PI / 2
+    t.repeat.set(1, 8)
+    return t
+  }, [colors])
   return (
     <group position={position} rotation={[0, 0, 0.12]}>
       <mesh position={[0, 1.3, 0]} castShadow>
-        <cylinderGeometry args={[0.04, 0.04, 2.6, 6]} />
-        <meshStandardMaterial color="#ececec" />
+        <cylinderGeometry args={[0.03, 0.03, 2.6, 10]} />
+        <meshStandardMaterial color="#eeeeee" metalness={0.5} roughness={0.35} />
       </mesh>
-      <mesh position={[0, 2.55, 0]} castShadow>
-        <coneGeometry args={[1.7, 0.7, 8]} />
-        <meshStandardMaterial color={color} flatShading />
-      </mesh>
-      <mesh position={[0, 2.56, 0]} rotation={[0, Math.PI / 8, 0]}>
-        <coneGeometry args={[1.71, 0.7, 8, 1, true]} />
-        <meshStandardMaterial color="#ffffff" flatShading transparent opacity={0.0} />
+      <mesh position={[0, 2.5, 0]} castShadow>
+        <coneGeometry args={[1.8, 0.6, 32, 1, true]} />
+        <meshStandardMaterial map={stripes} side={THREE.DoubleSide} roughness={0.8} />
       </mesh>
     </group>
   )
@@ -328,23 +505,23 @@ function Umbrella({ position, color }: { position: [number, number, number]; col
 export function Props() {
   return (
     <group>
-      <Palm position={[-14, 0, -7]} scale={1.15} bend={0.07} rotY={0.4} />
-      <Palm position={[-10.5, 0, -11]} scale={1.0} bend={-0.05} />
-      <Palm position={[12.5, 0, -8]} scale={1.2} bend={-0.07} rotY={2.2} />
-      <Palm position={[16.5, 0, -4]} scale={0.95} bend={0.05} />
-      <Palm position={[1.5, 0, -14]} scale={1.1} bend={0.04} rotY={1.2} />
-      <Palm position={[-20, 0, -2]} scale={1.05} bend={0.06} />
-      <Palm position={[22, 0, -10]} scale={1.2} bend={-0.06} />
-      <Umbrella position={[-12.5, 0, -3]} color="#e63946" />
-      <Umbrella position={[14, 0, -2.5]} color="#ffd23f" />
+      <Palm position={[-14, 0.1, -7]} scale={1.05} lean={0.1} rotY={0.4} />
+      <Palm position={[-10.5, 0.1, -11]} scale={0.95} lean={-0.07} />
+      <Palm position={[12.5, 0.1, -8]} scale={1.1} lean={-0.1} rotY={2.2} />
+      <Palm position={[16.5, 0.1, -4]} scale={0.9} lean={0.07} />
+      <Palm position={[1.5, 0.05, -14]} scale={1.0} lean={0.06} rotY={1.2} />
+      <Palm position={[-20, 0.2, -2]} scale={1.0} lean={0.08} />
+      <Palm position={[22, 0.2, -10]} scale={1.1} lean={-0.08} />
+      <Umbrella position={[-12.5, 0.15, -3]} colors={['#e63946', '#f8f8f8']} />
+      <Umbrella position={[14, 0.15, -2.5]} colors={['#ffd23f', '#2a7fd4']} />
       {/* toalha e prancha */}
-      <mesh position={[-11.2, 0.02, -1.2]} rotation={[-Math.PI / 2, 0, 0.3]} receiveShadow>
+      <mesh position={[-11.2, 0.16, -1.2]} rotation={[-Math.PI / 2, 0, 0.3]} receiveShadow>
         <planeGeometry args={[1.8, 0.9]} />
-        <meshStandardMaterial color="#ff6b9d" />
+        <meshStandardMaterial color="#ff6b9d" roughness={0.95} />
       </mesh>
-      <mesh position={[11, 0.45, -5.5]} rotation={[0, 0, 1.45]} castShadow>
-        <capsuleGeometry args={[0.18, 2.4, 3, 8]} />
-        <meshStandardMaterial color="#2ec4b6" flatShading />
+      <mesh position={[11, 0.55, -5.5]} rotation={[0, 0, 1.45]} scale={[1, 1, 0.35]} castShadow>
+        <capsuleGeometry args={[0.24, 2.3, 8, 20]} />
+        <meshStandardMaterial color="#2ec4b6" roughness={0.35} />
       </mesh>
     </group>
   )

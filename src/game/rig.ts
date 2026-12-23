@@ -21,14 +21,15 @@
 import * as THREE from 'three'
 
 export const RIG_SCALE = 0.88
-export const HIPS_Y = 0.95
+export const HIPS_Y = 1.143
 export const S = [1, -1] as const
 
 /** Dimensões dos ossos (unidades locais, antes da escala) compartilhadas com o visual. */
 export const BONE = {
-  hipW: 0.14, hipDrop: -0.05, thigh: 0.47, shin: 0.4,
-  spineY: 0.1, chestY: 0.26, neckY: 0.46, headY: 0.2,
-  shoulderX: 0.42, shoulderY: 0.36, upperArm: 0.36,
+  // proporções reais (humano MPFB escalado para 2,10 de altura; ver assets/blender/gerar_personagens_realistas.py)
+  hipW: 0.133, hipDrop: -0.005, thigh: 0.51, shin: 0.546,
+  spineY: 0.104, chestY: 0.151, neckY: 0.416, headY: 0.118,
+  shoulderX: 0.242, shoulderY: 0.29, upperArm: 0.306,
 }
 
 export type Side = 0 | 1
@@ -94,10 +95,10 @@ export function createRig(): Rig {
     root, hips, spine, chest, neck, head, leg, knee, foot, arm, elbow,
     anchor: {
       // peito do pé / sola (ponta) e face interna (chapa)
-      toe: [anchor(foot[0], 0, -0.05, 0.13), anchor(foot[1], 0, -0.05, 0.13)],
-      instep: [anchor(foot[0], -S[0] * 0.08, -0.04, 0.06), anchor(foot[1], -S[1] * 0.08, -0.04, 0.06)],
-      chest: anchor(chest, 0, 0.2, 0.2),
-      head: anchor(head, 0, 0.06, 0.1),
+      toe: [anchor(foot[0], 0, -0.065, 0.14), anchor(foot[1], 0, -0.065, 0.14)],
+      instep: [anchor(foot[0], -S[0] * 0.055, -0.05, 0.06), anchor(foot[1], -S[1] * 0.055, -0.05, 0.06)],
+      chest: anchor(chest, 0, 0.12, 0.15),
+      head: anchor(head, 0, 0.1, 0.09),
     },
   }
 }

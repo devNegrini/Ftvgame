@@ -1,0 +1,118 @@
+/**
+ * Utilitários compartilhados por motor, IA, biomecânica e câmera
+ * (sem DOM/React: roda em Node).
+ */
+import { BALL_DRAG, COURT } from './constants'
+import type { Ball, Game, Player } from './types'
+
+export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+export const isFuteMode = (g: Game) => g.mode.startsWith('fute')
+/** sentido da rede no eixo X para o time */
+/**
+ * Lados da quadra: sem troca, o time 0 fica à esquerda (ataca para +X). As duplas viram a
+ * quadra a cada terço do set (sides.flip), e tudo que depende do lado lê teamDir.
+ */
+export const sides = { flip: false }
+export const teamDir = (team: number) => ((team === 0) !== sides.flip ? 1 : -1)
+
+/** diferença angular em (−π, π] */
+export function angDiff(a: number, b: number) {
+  let d = (a - b) % (Math.PI * 2)
+  if (d > Math.PI) d -= Math.PI * 2
+  if (d <= -Math.PI) d += Math.PI * 2
+  return d
+}
+
+/** deslocamento horizontal da bola em t segundos (arrasto linear) */
+export const dragDist = (v: number, t: number) => (v * (1 - Math.exp(-BALL_DRAG * t))) / BALL_DRAG
+
+/**
+ * Vento: aceleração horizontal constante sobre a bola (m/s²), atualizada pelo motor a cada passo.
+ * Com arrasto k e aceleração a: v(t) = a/k + (v0 − a/k)·e^(−kt).
+ */
+export const WIND = { ax: 0, az: 0 }
+/** quanto o vento (m/s) empurra a bola (m/s² por m/s) */
+export const WIND_K = 0.45
+/** deslocamento horizontal em t segundos com arrasto e vento */
+export const windDist = (v: number, a: number, t: number) => dragDist(v - a / BALL_DRAG, t) + (a / BALL_DRAG) * t
+
+/** Instante e posição (X/Z) em que a bola, descendo, alcança a altura `y`. */
+export function predict(b: Ball, G: number, y: number): { t: number; x: number; z: number } | null {
+  const disc = b.vy * b.vy + 2 * G * (b.y - y)
+  if (disc < 0) return null
+  const t = (b.vy + Math.sqrt(disc)) / G
+  if (t < 0) return null
+  return { t, x: b.x + windDist(b.vx, WIND.ax, t), z: b.z + windDist(b.vz, WIND.az, t) }
+}
+
+/** posição da bola daqui a t segundos (sem colisões) */
+export function ballAt(b: Ball, G: number, t: number) {
+  return { x: b.x + windDist(b.vx, WIND.ax, t), y: b.y + b.vy * t - 0.5 * G * t * t, z: b.z + windDist(b.vz, WIND.az, t) }
+}
+
+export function inCourt(x: number, z: number, margin = 0.15) {
+  return Math.abs(x) <= COURT.halfW + margin && Math.abs(z) <= COURT.halfD + margin
+}
+
+/** parceiro (futevôlei) ou o outro jogador (altinha) */
+export function partnerOf(g: Game, p: Player): Player | null {
+  if (isFuteMode(g)) return g.players.find((q) => q.team === p.team && q.id !== p.id) ?? null
+  return g.players.find((q) => q.id !== p.id) ?? null
+}
+
+export const teamPlayers = (g: Game, team: number) => g.players.filter((q) => q.team === team)
+
+/**
+ * Regras de toque do futevôlei 2×2 (para a IA e o controle automático):
+ *  - ninguém toca duas vezes seguidas;
+ *  - no máximo 3 toques por time;
+ *  - o saque tem que passar a rede direto (o time que sacou não toca até a bola cruzar).
+ */
+export function canTouch(g: Game, p: Player) {
+  if (!isFuteMode(g)) return true
+  if (g.lastTouch === p.team && g.lastPlayer === p.id) return false
+  if (g.lastTouch === p.team && g.touches[p.team] >= 3) return false
+  if (g.server === p.team && g.rallyHits > 0 && !g.crossed) return false
+  return true
+}
+
+/**
+ * Para onde o corpo do jogador deve olhar (yaw: frente = (sin, cos) no plano X/Z):
+ *  - bola perto e vindo para ele: encara de onde a bola vem (limitado a ±70° da rede no futevôlei);
+ *  - correndo: olha para onde corre;
+ *  - parado: encara a rede (futevôlei) ou a bola (altinha).
+ */
+export function desiredYaw(g: Game, p: Player, cur: number): number {
+  const b = g.ball
+  const fute = isFuteMode(g)
+  const netYaw = p.face === 1 ? Math.PI / 2 : -Math.PI / 2
+  const dx = b.x - p.x, dz = b.z - p.z
+  const dist = Math.hypot(dx, dz)
+  const around = (y: number, c: number, lim: number) => c + clamp(angDiff(y, c), -lim, lim)
+
+  if (p.attackT >= 0) return netYaw
+  if (g.phase === 'play' && dist < 5) {
+    const coming = !fute || b.x * p.face < 0.3 || b.vx * p.face < 0
+    if (coming) {
+      const hs = Math.hypot(b.vx, b.vz)
+      let y = hs > 1.2 ? Math.atan2(-b.vx, -b.vz) : dist > 0.4 ? Math.atan2(dx, dz) : cur
+      if (fute) y = around(y, netYaw, 1.2)
+      return y
+    }
+  }
+  const sp = Math.hypot(p.vx, p.vz)
+  if (sp > 1.8 && p.onGround) return Math.atan2(p.vx, p.vz)
+  if (fute) return netYaw
+  return dist > 0.5 ? Math.atan2(dx, dz) : cur
+}
+
+/** escolhe uma faixa da largura longe dos adversários (ataque no "buraco") */
+export function gapZ(g: Game, team: number, jitter = 0.6) {
+  const opp = teamPlayers(g, 1 - team)
+  let best = 0, bestD = -1
+  for (const z of [-3.4, -1.8, 0, 1.8, 3.4]) {
+    const d = Math.min(...opp.map((q) => Math.abs(q.z - z))) + Math.random() * jitter
+    if (d > bestD) { bestD = d; best = z }
+  }
+  return best
+}
