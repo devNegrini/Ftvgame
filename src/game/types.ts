@@ -227,6 +227,7 @@ export type GameEvent =
   | { type: 'release'; player: number; grade: ReleaseGrade }
   | { type: 'sides' }
   | { type: 'block'; player: number }
+  | { type: 'blockSoft'; player: number }
   | { type: 'attack'; player: number }
   | { type: 'point'; winner: 0 | 1; reason: string }
   | { type: 'fault'; team: 0 | 1; player: number; reason: string }

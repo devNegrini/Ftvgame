@@ -995,6 +995,15 @@ function hitBall(g: Game, p: Player, c: Contact) {
     vx = s.vx; vy = s.vy; vz = s.vz
     if (perfect) p.defT = 0
     if (perfect || q > 0.6) g.emit({ type: 'defense', player: p.id, perfect })
+  } else if (block && Math.random() < BLOCK.soft) {
+    // BLOQUEIO AMORTECIDO (1 em cada 4): a bola espirra
+    // para cima no próprio campo. O bloqueio não conta como toque: a dupla tem os 3 toques
+    // e o primeiro pode ser até de quem bloqueou
+    const tx = -dir * (1.6 + Math.random() * 1.8)
+    const tz = clamp(b.z + (Math.random() - 0.5) * 2.4, -COURT.halfD + 0.6, COURT.halfD - 0.6)
+    const s = solveShot(b, G, tx, tz, 6.5 + Math.random() * 2, BALL_R)
+    vx = s.vx; vy = s.vy; vz = s.vz
+    g.emit({ type: 'blockSoft', player: p.id })
   } else if (block) {
     // rebote do bloqueio: para baixo, perto da rede, no campo de quem atacou
     vx = dir * BLOCK.speed

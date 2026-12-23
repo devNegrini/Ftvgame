@@ -21,7 +21,7 @@ import {
 } from '../game/modes'
 import { loadStats, miniBest } from '../game/stats'
 import { setMusic } from '../game/music'
-import { narratorVoiceName, narratorVoices, setNarrator, setNarratorVoice, say } from '../game/narrator'
+import { GAME_VOICE, narratorVoiceName, narratorVoices, setNarrator, setNarratorVoice, say } from '../game/narrator'
 import {
   clearSlot, defaultServer, hostRoom, joinRoom, leave, lobbyChanged, pickSlot, setLobby, startOnline, useNet,
 } from '../game/net'
@@ -832,7 +832,7 @@ export function OptionsPage({ inGame = false, onControls }: { inGame?: boolean; 
         <Choice label="NARRADOR" value={narrator ? 'on' : 'off'} options={[['on', 'Ligado'], ['off', 'Desligado']]} onPick={(v) => { set({ narrator: v === 'on' }); savePref('futevolei-3d-narrador', v); setNarrator(v === 'on'); if (v === 'on') say('Narrador ligado! Bora pro jogo!', 3) }} />
         {narrator && <VoicePicker />}
         <button className={softBtn} onClick={() => set({ spotify: true })}>🎵 Abrir player do Spotify</button>
-        <div className="mt-2 text-xs text-white/55">O narrador usa a voz do sistema (melhor com uma voz em português instalada). Com o Spotify tocando, a trilha do jogo abaixa sozinha.</div>
+        <div className="mt-2 text-xs text-white/55">Com o Spotify tocando, a trilha do jogo abaixa sozinha.</div>
       </div>
     </div>
   )
@@ -884,7 +884,7 @@ export function ControlsPage() {
           </table>
         </div>
         <div className="mt-3 space-y-2 text-sm text-white/85">
-          <p><b>Bloqueio:</b> quando o <span className="text-sky-300">círculo azul</span> aparecer na rede, segure <K k="K" pad="A" /> ou <K k="J" pad="X" /> para correr até lá e <b>solte na hora em que o rival bater na bola</b>.</p>
+          <p><b>Bloqueio:</b> quando o <span className="text-sky-300">círculo azul</span> aparecer na rede, segure <K k="K" pad="A" /> ou <K k="J" pad="X" /> para correr até lá e <b>solte na hora em que o rival bater na bola</b>. <b>O bloqueio não conta como toque:</b> se a bola espirrar para o seu campo, o próximo toque é o 1º (pode ser até de quem bloqueou).</p>
           <p><b>Alvo:</b> nos ataques e nas bolas para o outro lado aparece uma mira na quadra adversária. Enquanto você segura o botão, <K k="WASD" pad="analógico" /> move a mira; com mais força ela anda mais devagar. A bola cai ali (com um pouco de erro, maior com muita força).</p>
           <p><b>Largada:</b> com a bola levantada para você e um rival subindo para bloquear, aperte <K k="I" pad="Y" />: a bola sai curtinha por cima do bloqueio e morre logo atrás da rede.</p>
           <p><b>Bicicleta:</b> com a bola levantada a uns dois metros da rede, segure <K k="K" pad="A" /> até a força máxima. Sai mais rápida que os outros ataques, mas você cai na areia e demora a levantar.</p>
@@ -920,15 +920,15 @@ function VoicePicker() {
     const t = setTimeout(up, 400)
     return () => { s.removeEventListener('voiceschanged', up); clearTimeout(t) }
   }, [])
-  if (!voices.length) return <div className="text-xs text-white/60">Nenhuma voz em português no navegador (o narrador usa a padrão).</div>
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-[10px] font-black tracking-[0.3em] text-white/60">VOZ</span>
       <select value={cur} onChange={(e) => { setNarratorVoice(e.target.value); setCur(narratorVoiceName()); say('Que pancada! Ponto para a dupla azul!', 3) }}
         className="max-w-[22rem] rounded-md bg-white/10 px-2 py-1 text-white">
-        {voices.map((v, i) => <option key={v.name} value={v.name} className="text-slate-900">{v.name}{i === 0 ? ' (mais natural)' : ''}</option>)}
+        <option value={GAME_VOICE} className="text-slate-900">Faber · voz do jogo (recomendada)</option>
+        {voices.map((v) => <option key={v.name} value={v.name} className="text-slate-900">{v.name} · navegador</option>)}
       </select>
-      <span className="text-xs text-white/50">No Edge e no Chrome com internet aparecem vozes naturais (Microsoft/Google).</span>
+      <span className="text-xs text-white/50">A voz do jogo é gravada e funciona sem internet; as do navegador variam com o sistema.</span>
     </div>
   )
 }

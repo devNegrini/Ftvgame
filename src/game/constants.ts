@@ -84,7 +84,8 @@ export const HEADER = { win: [0.13, 0.5] as [number, number], speed: 14, netDist
  *  - netDist: distância máxima da rede para bloquear · reach: quanto o pé passa da rede
  *  - speed/power: velocidade e "força" do rebote · chance: CPU que tenta bloquear
  */
-export const BLOCK = { netDist: 1.7, reach: 0.6, speed: 9, power: 0.6, chance: { easy: 0.1, normal: 0.2, hard: 0.3 }, mate: 0.3 }
+/** soft: chance de o bloqueio espirrar para cima no próprio campo (amortecido) */
+export const BLOCK = { soft: 0.25, netDist: 1.7, reach: 0.6, speed: 9, power: 0.6, chance: { easy: 0.1, normal: 0.2, hard: 0.3 }, mate: 0.3 }
 export const DEFENSE = { window: 0.55, dur: 0.6, scale: 1.5, diveMax: 12, assistSpeed: 1.15, humanFast: 0.85 }
 /** jogadores por time no futevôlei */
 export const TEAM_SIZE = 2

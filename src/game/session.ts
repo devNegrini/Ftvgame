@@ -91,6 +91,8 @@ let booting = false
 /** sequência de pontos seguidos (narrador) */
 let streak = { team: -1, n: 0 }
 let ended = false
+/** o último bloqueio espirrou para o próprio campo (amortecido) */
+let softBlock = false
 /** lado das duplas no último saque anunciado (avisa quando a quadra virou) */
 let lastFlip = false
 
@@ -162,8 +164,14 @@ export function handleEvent(e: GameEvent) {
       else if (Math.random() < 0.6) say(N.sand(nomeDupla(e.winner)), 2)
       break
     }
+    case 'blockSoft':
+      softBlock = true
+      break
     case 'block':
-      banner('BLOQUEIO!', TEAMS[g.players[e.player]?.team ?? 0].color, nomeJogador(e.player))
+      // amortecido: a bola fica no próprio campo e a dupla recomeça os 3 toques
+      banner('BLOQUEIO!', TEAMS[g.players[e.player]?.team ?? 0].color,
+        softBlock ? `${nomeJogador(e.player)} amorteceu · o bloqueio não conta como toque` : nomeJogador(e.player))
+      softBlock = false
       break
     case 'defense':
       if (e.perfect && !g.players[e.player]?.cpu) {
