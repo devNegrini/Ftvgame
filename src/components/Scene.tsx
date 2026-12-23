@@ -14,6 +14,7 @@ import { clearEdges, consumeEdge, readHuman } from '../game/input'
 import { maybeStartReplay, recordFrame, replay, skipReplay, stepReplay } from '../game/replay'
 import { useHud } from '../game/store'
 import { Gym } from './Gym'
+import { GymDressing } from './GymDressing'
 import { LandingMarker } from './Marker'
 import { ServeMound } from './Serve'
 import { Lineup } from './Lineup'
@@ -353,7 +354,7 @@ function SceneCanvas({ dpr }: { dpr: number }) {
       gl={{ antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false }}
       onCreated={onCreated}
     >
-      {arena === 'ginasio' ? <Gym /> : <Beach />}
+      {arena === 'ginasio' ? <><Gym /><GymDressing /></> : <Beach />}
       <Net />
       <Match />
       <SandMarks />
