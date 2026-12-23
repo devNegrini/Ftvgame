@@ -2,11 +2,10 @@
  * Vida no cenário: torcida que reage aos lances, quiosques, cadeiras de praia,
  * bandeiras tremulando, gaivotas e veleiros. Tudo barato (instancing / poucas malhas).
  */
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { session } from '../game/session'
-import type { GameEvent } from '../game/types'
+import { BeachCrowd } from './BeachCrowd'
 
 const rnd = (() => {
   let s = 1234567
@@ -17,8 +16,6 @@ const rnd = (() => {
 interface Fan { x: number; z: number; rot: number; sit: boolean; scale: number; phase: number; delay: number; team: number }
 
 const SHIRTS = ['#e63946', '#2a7fd4', '#ffd23f', '#2ec4b6', '#ff8a1f', '#f4f4f0', '#7b5cd6', '#3fbf55', '#ff6b9d', '#1f2d4f']
-const SKINS = ['#e3b08a', '#c98f67', '#a86d48', '#8a5636', '#6b4029', '#f0c8a6']
-const SHORTS = ['#1f2d4f', '#1b1b1e', '#c2b48e', '#2a5aa0', '#7a2e2e', '#3c5a3c']
 
 function makeFans(): Fan[] {
   const fans: Fan[] = []
@@ -61,104 +58,10 @@ function Towels({ fans }: { fans: Fan[] }) {
 
 function Crowd() {
   const fans = useMemo(makeFans, [])
-  const n = fans.length
-  const refs = {
-    legs: useRef<THREE.InstancedMesh>(null),
-    body: useRef<THREE.InstancedMesh>(null),
-    head: useRef<THREE.InstancedMesh>(null),
-    hair: useRef<THREE.InstancedMesh>(null),
-    armL: useRef<THREE.InstancedMesh>(null),
-    armR: useRef<THREE.InstancedMesh>(null),
-  }
-  const cheer = useRef({ t: -9, strength: 0, team: -1 })
-  const dummy = useMemo(() => new THREE.Object3D(), [])
-  const m4 = useMemo(() => new THREE.Matrix4(), [])
-  const base = useMemo(() => new THREE.Matrix4(), [])
-  const tmp = useMemo(() => new THREE.Object3D(), [])
-
-  useEffect(() => {
-    const c = new THREE.Color()
-    fans.forEach((f, i) => {
-      const skin = SKINS[Math.floor(rnd() * SKINS.length)]
-      const shirt = SHIRTS[Math.floor(rnd() * SHIRTS.length)]
-      c.set(SHORTS[Math.floor(rnd() * SHORTS.length)]); refs.legs.current!.setColorAt(i, c)
-      c.set(shirt); refs.body.current!.setColorAt(i, c)
-      c.set(skin); refs.head.current!.setColorAt(i, c); refs.armL.current!.setColorAt(i, c); refs.armR.current!.setColorAt(i, c)
-      c.set(rnd() < 0.15 ? '#e8d9b0' : rnd() < 0.5 ? '#1d1410' : '#3a2416'); refs.hair.current!.setColorAt(i, c)
-    })
-    for (const r of Object.values(refs)) if (r.current?.instanceColor) r.current.instanceColor.needsUpdate = true
-    const on = (e: GameEvent) => {
-      if (e.type === 'point') cheer.current = { t: performance.now() / 1000, strength: 1, team: e.winner }
-      else if (e.type === 'hit' && e.power) cheer.current = { t: performance.now() / 1000, strength: 0.5, team: -1 }
-      else if (e.type === 'altinhaEnd' && e.record) cheer.current = { t: performance.now() / 1000, strength: 1, team: -1 }
-    }
-    session.listeners.add(on)
-    return () => { session.listeners.delete(on) }
-  }, [fans]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  useFrame((s) => {
-    const t = s.clock.elapsedTime
-    const now = performance.now() / 1000
-    const ch = cheer.current
-    fans.forEach((f, i) => {
-      const age = now - ch.t - f.delay
-      // torcida do lado vencedor vibra mais
-      const k = age > 0 && age < 2.2 ? ch.strength * (ch.team < 0 || ch.team === f.team ? 1 : 0.35) * (1 - age / 2.2) : 0
-      const hop = k * Math.abs(Math.sin(age * 9 + f.phase)) * (f.sit ? 0.12 : 0.3)
-      const sway = Math.sin(t * 1.3 + f.phase) * 0.05
-      const sc = f.scale * 0.88
-      base.makeRotationY(f.rot).setPosition(f.x, hop, f.z)
-      const y0 = f.sit ? 0.0 : 0.42
-      // pernas (escondidas quando sentado: viram um "assento")
-      tmp.position.set(0, f.sit ? 0.1 : 0.22, f.sit ? 0.12 : 0); tmp.rotation.set(f.sit ? Math.PI / 2 : 0, 0, 0)
-      tmp.scale.set(sc, sc * (f.sit ? 0.8 : 1), sc); tmp.updateMatrix()
-      refs.legs.current!.setMatrixAt(i, m4.multiplyMatrices(base, tmp.matrix))
-      tmp.position.set(0, (y0 + 0.35) * sc + 0.08, 0); tmp.rotation.set(0, 0, sway); tmp.scale.set(sc, sc, sc); tmp.updateMatrix()
-      refs.body.current!.setMatrixAt(i, m4.multiplyMatrices(base, tmp.matrix))
-      const headY = (y0 + 0.82) * sc + 0.08
-      tmp.position.set(-sway * 0.5, headY, 0); tmp.rotation.set(0, 0, 0); tmp.updateMatrix()
-      refs.head.current!.setMatrixAt(i, m4.multiplyMatrices(base, tmp.matrix))
-      tmp.position.set(-sway * 0.5, headY + 0.05 * sc, -0.01); tmp.updateMatrix()
-      refs.hair.current!.setMatrixAt(i, m4.multiplyMatrices(base, tmp.matrix))
-      // braços: para baixo / levantados na comemoração
-      for (const [arm, side] of [[refs.armL, 1], [refs.armR, -1]] as const) {
-        const up = Math.min(1, k * 2.5)
-        const ang = side * (0.12 + up * (2.5 + Math.sin(age * 10 + f.phase) * 0.25))
-        dummy.position.set(side * 0.21 * sc, (y0 + 0.6) * sc + 0.08, 0)
-        dummy.rotation.set(0, 0, ang)
-        dummy.scale.set(sc, sc, sc)
-        dummy.updateMatrix()
-        // capsula pendurada pelo ombro
-        tmp.position.set(0, -0.22, 0); tmp.rotation.set(0, 0, 0); tmp.scale.set(1, 1, 1); tmp.updateMatrix()
-        m4.multiplyMatrices(dummy.matrix, tmp.matrix)
-        arm.current!.setMatrixAt(i, m4.premultiply(base))
-      }
-    })
-    for (const r of Object.values(refs)) if (r.current) r.current.instanceMatrix.needsUpdate = true
-  })
-
-  const mat = <meshStandardMaterial roughness={0.8} />
   return (
     <group>
       <Towels fans={fans} />
-      <instancedMesh ref={refs.legs} args={[undefined, undefined, n]} castShadow>
-        <capsuleGeometry args={[0.11, 0.32, 3, 8]} />{mat}
-      </instancedMesh>
-      <instancedMesh ref={refs.body} args={[undefined, undefined, n]} castShadow>
-        <capsuleGeometry args={[0.17, 0.36, 3, 10]} />{mat}
-      </instancedMesh>
-      <instancedMesh ref={refs.head} args={[undefined, undefined, n]} castShadow>
-        <sphereGeometry args={[0.12, 12, 10]} />{mat}
-      </instancedMesh>
-      <instancedMesh ref={refs.hair} args={[undefined, undefined, n]}>
-        <sphereGeometry args={[0.125, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55]} />{mat}
-      </instancedMesh>
-      <instancedMesh ref={refs.armL} args={[undefined, undefined, n]} castShadow>
-        <capsuleGeometry args={[0.045, 0.34, 3, 6]} />{mat}
-      </instancedMesh>
-      <instancedMesh ref={refs.armR} args={[undefined, undefined, n]} castShadow>
-        <capsuleGeometry args={[0.045, 0.34, 3, 6]} />{mat}
-      </instancedMesh>
+      <BeachCrowd fans={fans} />
     </group>
   )
 }

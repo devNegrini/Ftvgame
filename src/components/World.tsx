@@ -174,7 +174,7 @@ function Tape({ pos, size }: { pos: [number, number, number]; size: [number, num
 }
 
 /** altura das dunas fora da área de jogo (0 na quadra) */
-function duneHeight(x: number, z: number) {
+export function duneHeight(x: number, z: number) {
   const dx = Math.max(0, Math.abs(x) - 11.5)
   const dz = Math.max(0, z - 7.5, -z - 9)
   const mask = Math.min(1, Math.hypot(dx, dz) / 6)
