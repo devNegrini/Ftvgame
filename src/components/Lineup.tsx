@@ -37,8 +37,10 @@ export function Lineup() {
     const t = state.clock.elapsedTime
     // câmera fixa olhando a escalação
     // enquadra os 4 entre os painéis dos times, acima do elenco
-    camera.position.set(0, 1.45, LINEUP_Z + 8.2)
-    camera.lookAt(0, 0.55, LINEUP_Z)
+    // ferramenta de captura (closes de rosto/roupa): window.__lineupCam = [px,py,pz, lx,ly,lz]
+    const o = (window as unknown as { __lineupCam?: number[] }).__lineupCam
+    if (o) { camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]) }
+    else { camera.position.set(0, 1.45, LINEUP_Z + 8.2); camera.lookAt(0, 0.55, LINEUP_Z) }
 
     for (let i = 0; i < 4; i++) {
       const r = rigs[i]
