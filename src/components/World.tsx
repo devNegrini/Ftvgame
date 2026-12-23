@@ -5,6 +5,7 @@ import { COURT } from '../game/constants'
 import { useHud } from '../game/store'
 import { session } from '../game/session'
 import type { GameEvent } from '../game/types'
+import { addSandDetail } from '../game/sandDetail'
 import { makeBark, makeCloud, makeFrond, makeNetBand, makeNetGrid, makeSand, makeSoftRect, makeStripes } from '../game/proctex'
 
 /** direção da luz do sol (mesma do directionalLight da cena) */
@@ -236,7 +237,8 @@ export function Sand() {
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} receiveShadow>
         <planeGeometry args={[halfW * 2 + 5, halfD * 2 + 5]} />
         <meshStandardMaterial map={sets.court.map} normalMap={sets.court.normalMap} normalScale={new THREE.Vector2(1.6, 1.6)}
-          alphaMap={sets.edge} transparent depthWrite={false} roughness={0.97} polygonOffset polygonOffsetFactor={-1} />
+          alphaMap={sets.edge} transparent depthWrite={false} roughness={0.97} polygonOffset polygonOffsetFactor={-1}
+          onUpdate={(m: THREE.MeshStandardMaterial) => { if (!m.userData.areia) { m.userData.areia = true; addSandDetail(m, { x: halfW, z: halfD }); m.needsUpdate = true } }} />
       </mesh>
       {/* fitas da quadra */}
       <Tape pos={[0, 0.014, halfD]} size={[halfW * 2 + 0.05, 0.012, 0.05]} />

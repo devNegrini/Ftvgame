@@ -15,6 +15,7 @@ import { session } from '../game/session'
 import { useHud } from '../game/store'
 import { charById } from '../game/characters'
 import type { GameEvent } from '../game/types'
+import { addSandDetail } from '../game/sandDetail'
 import { makeAcoustic, makeConcrete, makeLedBoard, makePadding, makeParquet, makeSand } from '../game/proctex'
 
 /** medidas do salão (m): x = comprimento, z = largura (câmera de TV fica do lado +z) */
@@ -413,7 +414,8 @@ export function Gym() {
       {/* caixa de areia com borda acolchoada */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
         <planeGeometry args={[SAND.w, SAND.d]} />
-        <meshStandardMaterial map={t.sand.map} normalMap={t.sand.normalMap} normalScale={new THREE.Vector2(1.5, 1.5)} roughness={0.97} envMapIntensity={0.3} />
+        <meshStandardMaterial map={t.sand.map} normalMap={t.sand.normalMap} normalScale={new THREE.Vector2(1.5, 1.5)} roughness={0.97} envMapIntensity={0.3}
+          onUpdate={(m: THREE.MeshStandardMaterial) => { if (!m.userData.areia) { m.userData.areia = true; addSandDetail(m, { x: COURT.halfW, z: COURT.halfD }); m.needsUpdate = true } }} />
       </mesh>
       {[[0, SAND.d / 2, SAND.w + 0.5, 0.3, 0], [0, -SAND.d / 2, SAND.w + 0.5, 0.3, Math.PI], [SAND.w / 2, 0, SAND.d, 0.3, -Math.PI / 2], [-SAND.w / 2, 0, SAND.d, 0.3, Math.PI / 2]].map(([x, z, w, d, r], i) => (
         <group key={i} position={[x, 0.14, z]} rotation={[0, r, 0]}>

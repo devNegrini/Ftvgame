@@ -19,6 +19,7 @@ import { ServeMound } from './Serve'
 import { Lineup } from './Lineup'
 import type { GameEvent } from '../game/types'
 import { Ambience } from './Ambience'
+import { setSandBump } from '../game/sandDetail'
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const damp = (cur: number, target: number, lambda: number, dt: number) => cur + (target - cur) * (1 - Math.exp(-lambda * dt))
@@ -239,6 +240,7 @@ function Graphics() {
   useEffect(() => {
     gl.toneMapping = graphics === 'alto' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping
     gl.toneMappingExposure = 1.05
+    setSandBump(graphics === 'alto')
   }, [gl, graphics])
   if (graphics !== 'alto') return null
   return (
