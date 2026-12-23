@@ -354,6 +354,137 @@ def shell_dom(src, keep, thick, name, material):
     return obj_from_bm(name, bm, material)
 
 
+def shell_torso(src, keep, thick, name, material, hem_z, torso_groups, top_z=None):
+    """casca de camisa com barra reta (corte num plano) e o atributo 'tronco' (1 = vértice do
+    tronco/quadril, 0 = manga), usado pelo caimento para não mexer nos braços"""
+    dom = dominant_groups(src)
+    bm = bmesh.new()
+    bm.from_mesh(src.data)
+    lay = bm.verts.layers.float.new('tronco')
+    for v in bm.verts:
+        v[lay] = 1.0 if dom[v.index] in torso_groups else 0.0
+    bm.normal_update()
+    dead = [f for f in bm.faces if not all(keep(v.co, dom[v.index]) for v in f.verts)]
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    bm.normal_update()
+    for v in bm.verts:
+        v.co += v.normal * thick
+    # barra reta: corta no plano z = hem_z e descarta o que sobrou embaixo
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, hem_z), plane_no=(0, 0, 1))
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z < hem_z], context='FACES')
+    if top_z is not None:  # cós reto
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, top_z), plane_no=(0, 0, 1))
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z > top_z], context='FACES')
+    loose = [v for v in bm.verts if not v.link_faces]
+    bmesh.ops.delete(bm, geom=loose, context='VERTS')
+    for _ in range(8):  # cavas e gola sem serrilhado (barra e cós retos ficam como estão)
+        border = [v for v in bm.verts if v.is_boundary and v.co.z > hem_z + 0.03 and (top_z is None or v.co.z < top_z - 0.03)]
+        bmesh.ops.smooth_vert(bm, verts=border, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.normal_update()
+    return obj_from_bm(name, bm, material)
+
+
+def _fold(a, z, n, amp, seed):
+    """dobras verticais: soma de senos no ângulo em volta do corpo, com fase que deriva com a altura"""
+    return amp * (0.65 * math.sin(a * n + seed + z * 3.0) + 0.35 * math.sin(a * (n * 2 + 1) - seed * 1.7 + z * 5.0))
+
+
+def drape_shirt(obj, z_top, z_hem, amount=0.85, folds=0.009, n=7, seed=0.0):
+    """caimento: abaixo do peito o tecido deixa de abraçar a cintura e cai reto a partir do
+    contorno do peito/costas; dobras verticais crescem em direção à barra, que abre um pouco"""
+    me = obj.data
+    tron = me.attributes.get('tronco')
+    vs = me.vertices
+    w = [tron.data[i].value if tron else 1.0 for i in range(len(vs))]
+    ref = [v.co for i, v in enumerate(vs) if w[i] > 0.5 and abs(v.co.z - z_top) < 0.025]
+    if not ref:
+        return
+    cy = sum(p.y for p in ref) / len(ref)
+    bins = 48
+    rmax = [0.0] * bins
+    for p in ref:
+        a = math.atan2(p.y - cy, p.x)
+        k = int((a + math.pi) / (2 * math.pi) * bins) % bins
+        rmax[k] = max(rmax[k], math.hypot(p.x, p.y - cy))
+    for _ in range(2):  # fecha buracos e suaviza a tabela
+        rmax = [max(rmax[k], 0.5 * (rmax[k - 1] + rmax[(k + 1) % bins])) for k in range(bins)]
+    for i, v in enumerate(vs):
+        if w[i] < 0.5 or v.co.z > z_top:
+            continue
+        t = sstep(z_top, z_hem, v.co.z)
+        dx, dy = v.co.x, v.co.y - cy
+        r = math.hypot(dx, dy)
+        if r < 1e-5:
+            continue
+        a = math.atan2(dy, dx)
+        f = (a + math.pi) / (2 * math.pi) * bins - 0.5
+        k0 = int(math.floor(f)) % bins
+        fr = f - math.floor(f)
+        rr = rmax[k0] * (1 - fr) + rmax[(k0 + 1) % bins] * fr
+        target = max(r, r + (rr * 0.985 - r) * amount * t)
+        target += t * t * (0.012 + _fold(a, v.co.z, n, folds, seed))
+        v.co.x = dx / r * target
+        v.co.y = cy + dy / r * target
+
+
+def shirt_over(shirt, shorts, gap=0.009, z_max=None):
+    """a camisa cai por fora da bermuda: vértices da camisa que ficaram dentro dela são empurrados
+    para fora da superfície (sem interpenetração no cós)"""
+    from mathutils.bvhtree import BVHTree
+    dg = bpy.context.evaluated_depsgraph_get()
+    tree = BVHTree.FromObject(shorts, dg)
+    for v in shirt.data.vertices:
+        if z_max is not None and v.co.z > z_max:
+            continue
+        hit = tree.find_nearest(v.co, 0.08)
+        if hit[0] is None:
+            continue
+        loc, nrm = hit[0], hit[1]
+        d = (v.co - loc).dot(nrm)
+        if d < gap:
+            v.co = v.co + nrm * (gap - d)
+
+
+def restrict_weights(obj, allowed, only_attr=None):
+    """remove pesos de ossos fora de `allowed` (ex.: a bermuda larga encosta nas mãos e herdava o
+    osso do antebraço → ponta saindo da barra em movimento) e renormaliza. only_attr: só nos
+    vértices com esse atributo = 1 (o tronco da camisa; as mangas continuam nos braços)"""
+    me = obj.data
+    att = me.attributes.get(only_attr) if only_attr else None
+    names = {vg.index: vg.name for vg in obj.vertex_groups}
+    fallback = obj.vertex_groups.get('hips') or obj.vertex_groups.new(name='hips')
+    for v in me.vertices:
+        if att is not None and att.data[v.index].value < 0.5:
+            continue
+        bad = [g.group for g in v.groups if names.get(g.group) not in allowed]
+        for gi in bad:
+            obj.vertex_groups[gi].remove([v.index])
+        tot = sum(g.weight for g in v.groups)
+        if tot < 1e-4:
+            fallback.add([v.index], 1.0, 'REPLACE')
+        else:
+            for g in v.groups:
+                g.weight /= tot
+
+
+def drape_tube(bm, z_top, z_hem, folds=0.007, n=5, seed=0.0, flare=0.012):
+    """dobras verticais e barra levemente aberta numa perna de bermuda (bmesh de tubo)"""
+    for v in bm.verts:
+        t = sstep(z_top, z_hem, v.co.z)
+        if t <= 0:
+            continue
+        side = 1 if v.co.x > 0 else -1
+        cx = side * (LEG_X + 0.006)
+        dx, dy = v.co.x - cx, v.co.y
+        r = math.hypot(dx, dy)
+        if r < 1e-5:
+            continue
+        a = math.atan2(dy, dx)
+        dr = t * (flare * t + _fold(a, v.co.z, n, folds, seed + side))
+        v.co.x = cx + dx / r * (r + dr)
+        v.co.y = dy / r * (r + dr)
+
+
 def transfer_weights(dst, src):
     mod = dst.modifiers.new('dt', 'DATA_TRANSFER')
     mod.object = src
@@ -384,10 +515,11 @@ def build_real_clothes(c, body):
         arm_x = ARM_X * (0.66 if kind == 'crop' else 0.8)
 
         def keep(p, d):
-            if d not in TORSO:
+            # regata: quadril dominado pela coxa também entra (senão a barra fica serrilhada nas laterais)
+            if d not in TORSO and not (kind == 'tank' and d in LEGS and p.z > bottom - 0.06):
                 return False
             ax = abs(p.x)
-            if p.z < bottom:
+            if p.z < bottom - 0.05:
                 return False
             if p.y < 0:
                 neck = NECK_Z - (0.13 if kind == 'crop' else 0.075) + 2.2 * ax * ax + 0.3 * p.y
@@ -398,25 +530,30 @@ def build_real_clothes(c, body):
             if p.z > CHEST_Z + 0.08 and ax > arm_x + max(0.0, CHEST_Z + 0.13 - p.z) * 2.5:
                 return False
             return True
-        shirt = shell_dom(body, keep, 0.006 if kind == 'crop' else 0.012, c['id'] + '_camisa', m_shirt)
+        if kind == 'tank':
+            shirt = shell_torso(body, keep, 0.012, c['id'] + '_camisa', m_shirt, bottom, TORSO | LEGS)
+            drape_shirt(shirt, CHEST_Z + 0.12, bottom, amount=0.85, folds=0.011, n=7, seed=len(c['id']))
+        else:  # top cropped justo: sem caimento, só a barra reta
+            shirt = shell_torso(body, keep, 0.006, c['id'] + '_camisa', m_shirt, bottom, TORSO)
         trim_colors(shirt, c['shirt_color'], c['trim'], lambda p: p.z > bottom + 0.05, 0.02 if kind == 'tank' else 0.014)
         out.append(shirt)
     else:
         def keep(p, d):
-            if d in TORSO:
-                return HIPS_Z - 0.03 < p.z < NECK_Z - 0.03 + 1.2 * p.x * p.x
+            if d in TORSO or d in LEGS:
+                return HIPS_Z - 0.09 < p.z < NECK_Z - 0.03 + 1.2 * p.x * p.x
             if d in ARMS:
                 return p.z > WRIST_Z + 0.04
             return False
-        shirt = shell_dom(body, keep, 0.011, c['id'] + '_camisa', m_shirt)
+        shirt = shell_torso(body, keep, 0.011, c['id'] + '_camisa', m_shirt, HIPS_Z - 0.03, TORSO | LEGS)
+        drape_shirt(shirt, CHEST_Z + 0.12, HIPS_Z - 0.03, amount=0.8, folds=0.011, n=7, seed=len(c['id']))
         trim_colors(shirt, c['shirt_color'], c['trim'], lambda p: p.z > CHEST_Z or p.z < ELBOW_Z, 0.018)
         out.append(shirt)
 
     hem = SHORTS_HEM[c['id']]
     top = HIPS_Z + 0.13
     if c['shorts_fit'] < 0.8:
-        shorts = shell_dom(body, lambda p, d: (d in LEGS or d in ('hips', 'spine')) and hem < p.z < top, 0.008,
-                           c['id'] + '_bermuda', m_shorts)
+        shorts = shell_torso(body, lambda p, d: (d in LEGS or d in ('hips', 'spine')) and hem - 0.05 < p.z < top + 0.05, 0.008,
+                             c['id'] + '_bermuda', m_shorts, hem, set(), top_z=top)
     else:
         # bermuda larga: tubo medido no corpo (cintura, quadril, coxas)
         verts = body.data.vertices
@@ -431,15 +568,17 @@ def build_real_clothes(c, body):
             return max(abs(p.x - cx) for p in pts), max(abs(p.y - cy) for p in pts), cy
         wx, wy, wcy = extent(HIPS_Z + 0.08, groups=TORSO)
         hx, hy, hcy = extent(HIPS_Z - 0.06, groups=TORSO | LEGS)
-        V = [(0, wcy, top + 0.01), (0, hcy, HIPS_Z - 0.06)]
+        V = [(0, wcy, top + 0.12), (0, hcy, HIPS_Z - 0.06)]
         R_ = [(wx * 1.06 + 0.015, wy * 1.08 + 0.018), (hx * 1.04 + 0.018, hy * 1.08 + 0.022)]
         E = [(0, 1)]
         for s_, side in ((1, 0), (-1, 1)):
             lg = {f'leg{side}', f'knee{side}'}
             tx, ty, tcy = extent(HIPS_Z - 0.2, s_, s_ * LEG_X, lg)
             kx, ky, kcy = extent(hem + 0.02, s_, s_ * LEG_X, lg)
-            V += [(s_ * LEG_X * 0.95, tcy, HIPS_Z - 0.2), (s_ * (LEG_X + 0.012), kcy, hem - 0.04)]
-            R_ += [(tx * 1.1 + 0.01, ty * 1.12 + 0.012), (kx * 1.22 + 0.016, ky * 1.25 + 0.018)]
+            # a perna continua abaixo da barra: o corte cai na parte reta do tubo (sem o "balão"
+            # da ponta arredondada do skin)
+            V += [(s_ * LEG_X * 0.95, tcy, HIPS_Z - 0.2), (s_ * (LEG_X + 0.014), kcy, hem - 0.18)]
+            R_ += [(tx * 1.1 + 0.012, ty * 1.12 + 0.014), (kx * 1.2 + 0.02, ky * 1.2 + 0.02)]
             n = len(V)
             E += [(1, n - 2), (n - 2, n - 1)]
         me = bpy.data.meshes.new('bermuda_skin')
@@ -453,7 +592,7 @@ def build_real_clothes(c, body):
             me.skin_vertices[0].data[k].radius = r
             me.skin_vertices[0].data[k].use_root = (k == 0)
         sub = sk.modifiers.new('sub', 'SUBSURF')
-        sub.levels = 2
+        sub.levels = 3
         dg = bpy.context.evaluated_depsgraph_get()
         me2 = bpy.data.meshes.new_from_object(sk.evaluated_get(dg))
         bpy.data.objects.remove(sk)
@@ -463,6 +602,8 @@ def build_real_clothes(c, body):
         for z0, keep_up in ((top, False), (hem, True)):
             bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z0), plane_no=(0, 0, 1))
             bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f.calc_center_median().z < z0) == keep_up], context='FACES')
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        drape_tube(bm, HIPS_Z - 0.1, hem, folds=0.01, n=5, seed=len(c['id']) * 0.7)
         bm.normal_update()
         shorts = obj_from_bm(c['id'] + '_bermuda', bm, m_shorts)
     base = hexcol(c['shorts'])
@@ -491,6 +632,8 @@ def build_real_clothes(c, body):
         return col
     set_vcol(shorts, fn)
     out.append(shorts)
+    if kind in ('tank', 'long'):
+        shirt_over(out[0], shorts, z_max=top + 0.02)
     if c.get('drawstring'):
         m_d = mat('cordao', '#f3f1ea', 0.8)
         for s_ in (1, -1):
@@ -610,6 +753,36 @@ def real_accessories(c, body):
     return out
 
 
+_add_detail_estilizado = add_detail
+
+
+def add_detail(m):
+    """tecidos realistas: trama fina + vincos verticais longos (o tecido pende) e desbotado suave,
+    no lugar dos vincos de ruído isotrópico (que davam aspecto encaroçado). Pele/cabelo: como antes."""
+    nt = m.node_tree
+    bsdf = nt.nodes.get('Principled BSDF')
+    name = m.name
+    if bsdf is None or not (name.endswith('_camisa') or name.endswith('_lycra') or name.endswith('_bermuda')):
+        return _add_detail_estilizado(m)
+    rough = bsdf.inputs['Roughness']
+    v = _coords(nt)
+    folds = _ridge(nt, _coords(nt, (3.2, 3.2, 0.55)), 2.6, 2)  # vincos verticais
+    if name.endswith('_bermuda'):
+        weave = _wave(nt, v, 110, 'DIAGONAL')  # sarja
+        _tint_base(nt, bsdf, _remap(nt, weave, 0.92, 1.03))
+        _tint_base(nt, bsdf, _remap(nt, folds, 0.9, 1.03))
+        _tint_base(nt, bsdf, _remap(nt, _noise(nt, v, 9, 3), 0.95, 1.03))
+        rough.default_value = 0.9
+        _bumps(nt, bsdf, [(weave, 0.45, 0.0015), (folds, 0.4, 0.014)])
+    else:
+        lycra = name.endswith('_lycra')
+        weave = _wave(nt, v, 130, 'Z') if lycra else _mul(nt, _wave(nt, v, 95, 'X'), _wave(nt, v, 95, 'Z'))
+        _tint_base(nt, bsdf, _remap(nt, folds, 0.92, 1.03))
+        _tint_base(nt, bsdf, _remap(nt, _noise(nt, v, 14, 3), 0.96, 1.03))
+        rough.default_value = 0.6 if lycra else 0.82
+        _bumps(nt, bsdf, [(weave, 0.4, 0.0012), (folds, 0.35, 0.012)])
+
+
 def alpha_clip(m):
     """materiais com transparência (cabelo, sobrancelha, cílios, córnea) viram recorte alfa (MASK) no glTF:
     o exportador reconhece um nó 'Greater Than' entre a textura e o Alpha"""
@@ -691,6 +864,10 @@ def build_real_character(c):
         if 'Col' not in o.data.color_attributes:
             set_vcol(o)
         transfer_weights(o, body)
+        if o.name.endswith('_bermuda'):
+            restrict_weights(o, {'hips', 'spine', 'leg0', 'leg1', 'knee0', 'knee1'})
+        elif o.name.endswith('_camisa'):
+            restrict_weights(o, {'hips', 'spine', 'chest', 'neck'}, only_attr='tronco')
     acc = real_accessories(c, body)
     for o in extra + eyes:
         for vg in list(o.vertex_groups):
