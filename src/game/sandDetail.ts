@@ -49,9 +49,10 @@ export function addSandDetail(m: THREE.MeshStandardMaterial, half: { x: number; 
           return a * 0.6 + b * 0.4;
         }
         float sPits(vec2 p) {
-          // buracos de pisada (≈12 cm), bordas suaves; espalhados de forma irregular
-          float n = sNoise(p * 8.7 + 21.3) * 0.7 + sNoise(p * 17.0 - 4.1) * 0.3;
-          return smoothstep(0.58, 0.78, n);
+          // buracos de pisada (≈12 cm): só uma oitava e transição larga, para sair manchas redondas
+          // (com duas oitavas e limiar estreito saíam contornos finos que pareciam rachaduras)
+          float n = sNoise(p * 8.7 + 21.3);
+          return smoothstep(0.6, 0.92, n);
         }
         float sGrainFade(vec2 p, float f) {
           // grão fino só onde há pixels suficientes para ele (evita cintilar ao longe)
@@ -84,7 +85,7 @@ export function addSandDetail(m: THREE.MeshStandardMaterial, half: { x: number; 
         {
           vec2 sp = vSandW.xz;
           float court = sCourt(sp) * uSandK;
-          float h = court * (sTrod(sp) * 0.05 - sPits(sp) * 0.022)
+          float h = court * (sTrod(sp) * 0.05 - sPits(sp) * 0.012)
             + sGrainFade(sp, 38.0) * sNoise(sp * 38.0) * 0.0035;
           vec3 dpdx = dFdx(-vViewPosition), dpdy = dFdy(-vViewPosition);
           float hx = dFdx(h), hy = dFdy(h);
@@ -95,7 +96,7 @@ export function addSandDetail(m: THREE.MeshStandardMaterial, half: { x: number; 
         }
         #endif`)
   }
-  m.customProgramCacheKey = () => 'areia-detalhe-v3'
+  m.customProgramCacheKey = () => 'areia-detalhe-v4'
   mats.add(m)
   applyBump(m)
   m.addEventListener('dispose', () => mats.delete(m))
