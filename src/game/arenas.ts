@@ -43,8 +43,8 @@ const DAY_LIGHT = {
 export const ARENAS: ArenaDef[] = [
   {
     id: 'farol', nome: 'Praia do Farol', cidade: 'Florianópolis · SC', base: 'praia', hora: 'Fim de tarde', cor: '#ffb347',
-    sky: DAY_SKY, sea: DAY_SEA, hills: ['#3f7d4a', '#4c8a52'], fog: ['#f1dcc4', 70, 360], light: DAY_LIGHT,
-    flood: false, sand: '#ffffff', vibe: 'bossa', vento: 2.2,
+    sky: DAY_SKY, sea: DAY_SEA, hills: ['#3f7d4a', '#4c8a52'], fog: ['#efd6bb', 95, 380], light: DAY_LIGHT,
+    flood: false, sand: '#eedcc4', vibe: 'bossa', vento: 2.2,
   },
   {
     id: 'copacabana', nome: 'Arena Copacabana', cidade: 'Rio de Janeiro · RJ', base: 'praia', hora: 'Meio-dia', cor: '#2fb6ff',
