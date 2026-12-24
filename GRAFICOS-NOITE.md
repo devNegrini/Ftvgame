@@ -9,3 +9,4 @@ Script de captura: `/tmp/claude-1000/s/349351271447/scratchpad/shot.mjs`.
 |---|---------|-------|--------|
 | 1 | Areia da quadra pisoteada: buracos de pisada, torrões mais altos e grão fino que some ao longe (só modo alto, `sandDetail.ts`) | `it00-antes/farol-fundo.png` | `it01-areia/farol-fundo.png` (comparação: `cmp-it01-fundo.png`) |
 | 2 | Praia do Farol menos lavada: areia com tom dourado de fim de tarde (antes multiplicava por branco puro e estourava) e névoa começando mais longe (`arenas.ts`) | `it01-areia/farol-diagonal.png` | `it02-farol/farol-diagonal.png` (comparação: `cmp-it02-diagonal.png`) |
+| 3 | Pôr do Sol em Ipanema: a areia parecia saibro laranja porque toda a luz era laranja. Agora o sol é quente e o preenchimento do céu é lilás (sombras arroxeadas), areia rosada (`arenas.ts`) | `it03-antes/ipanema-fundo.png` | `it03-ipanema2/ipanema-fundo.png` (comparação: `cmp-it03b.png`) |
