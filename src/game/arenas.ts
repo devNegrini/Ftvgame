@@ -85,13 +85,13 @@ export const ARENAS: ArenaDef[] = [
     id: 'planalto', nome: 'Arena do Planalto', cidade: 'Brasília · DF', base: 'ginasio', hora: 'Luz fria · final', cor: '#5fd3ff',
     sky: DAY_SKY, sea: DAY_SEA, hills: ['#3f7d4a', '#4c8a52'], fog: ['#141c2a', 45, 120], light: DAY_LIGHT,
     flood: false, sand: '#f0f4ff', vibe: 'arena', vento: 0,
-    gym: { bg: '#0c121e', fog: '#141c2a', light: '#e6f0ff', lightI: 2.9, spot: '#cfe2ff', spotI: 220 },
+    gym: { bg: '#0a1220', fog: '#13203a', light: '#d4e4ff', lightI: 2.9, spot: '#bcd4ff', spotI: 220 },
   },
   {
     id: 'mineirinho', nome: 'Ginásio das Gerais', cidade: 'Belo Horizonte · MG', base: 'ginasio', hora: 'Luz quente', cor: '#ff8a1f',
     sky: DAY_SKY, sea: DAY_SEA, hills: ['#3f7d4a', '#4c8a52'], fog: ['#2a1f18', 45, 120], light: DAY_LIGHT,
     flood: false, sand: '#ffe8cc', vibe: 'arena', vento: 0,
-    gym: { bg: '#1a120c', fog: '#2a1f18', light: '#ffdcb0', lightI: 2.4, spot: '#ffc890', spotI: 200 },
+    gym: { bg: '#1c120a', fog: '#2e1f14', light: '#ffd09c', lightI: 2.4, spot: '#ffbc7e', spotI: 200 },
   },
 ]
 

@@ -196,6 +196,12 @@ function Crowd({ list }: { list: ReturnType<typeof seats> }) {
       }`,
   }), [])
   useEffect(() => { mat.uniforms.map.value = atlas }, [mat, atlas])
+  // a torcida pega a cor da luz do ginásio (fria no Planalto, quente nas Gerais)
+  const arenaId = useHud((s) => s.arena)
+  useEffect(() => {
+    const gl = (arenaById(arenaId).gym ?? ARENAS.find((a) => a.gym)!.gym!).light
+    ;(mat.uniforms.uTint.value as THREE.Color).set('#fff4e6').lerp(new THREE.Color(gl), 1)
+  }, [mat, arenaId])
   useEffect(() => {
     const on = (e: GameEvent) => {
       const now = mat.uniforms.uTime.value as number
@@ -383,8 +389,8 @@ export function Gym() {
       <color attach="background" args={[gt.bg]} />
       <fog attach="fog" args={[gt.fog, 50, 130]} />
       {/* iluminação de ginásio: refletores de cima + reflexos do ambiente */}
-      <ambientLight intensity={0.18} color="#fff6ea" />
-      <hemisphereLight args={['#fff8ee', '#6b5236', 0.45]} />
+      <ambientLight intensity={0.18} color={gt.light} />
+      <hemisphereLight args={[gt.light, '#6b5236', 0.45]} />
       <directionalLight
         position={[4, 22, 9]}
         intensity={gt.lightI}
