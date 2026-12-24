@@ -224,10 +224,6 @@ const MARK_N = 120
 /** Marcas na areia: cratera onde a bola cai e pegadas dos jogadores (somem aos poucos). */
 export function SandMarks() {
   const ref = useRef<THREE.InstancedMesh>(null)
-  /** faíscas e clarão do impacto: brilho aditivo (a poeira usa mistura normal) */
-  const glowRef = useRef<THREE.InstancedMesh>(null)
-  const dot = useMemo(makeSoftDot, [])
-  const glowAlpha = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(N), 1), [])
   const atlas = useMemo(makeMarks, [])
   const fade = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(MARK_N), 1), [])
   const tile = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(MARK_N), 1), [])
