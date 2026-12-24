@@ -5,13 +5,18 @@ import { session } from '../game/session'
 import { teamDir } from '../game/geom'
 import { currentWind } from '../game/engine'
 import type { GameEvent } from '../game/types'
-import { makeDustPuff, makeMarks, makeRing } from '../game/proctex'
+import { makeDustPuff, makeMarks, makeRing, makeSoftDot } from '../game/proctex'
 
 const N = 220
+const zero = new THREE.Matrix4().makeScale(0, 0, 0)
 
 /** Poeira de areia, faíscas de impacto e explosão do Shark Attack (partículas suaves). */
 export function Puffs() {
   const ref = useRef<THREE.InstancedMesh>(null)
+  /** faíscas e clarão do impacto: brilho aditivo (a poeira usa mistura normal) */
+  const glowRef = useRef<THREE.InstancedMesh>(null)
+  const dot = useMemo(makeSoftDot, [])
+  const glowAlpha = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(N), 1), [])
   const dust = useMemo(makeDustPuff, [])
   /** opacidade por partícula: nuvens grandes translúcidas que se desfazem; grãos e faíscas sólidos */
   const alphaAttr = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(N), 1), [])
@@ -19,10 +24,10 @@ export function Puffs() {
   const col = useMemo(() => new THREE.Color(), [])
   const { camera } = useThree()
   const parts = useRef(
-    Array.from({ length: N }, () => ({ x: 0, y: -50, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0, gravity: 0, drag: 1.5, grow: 0, alpha: 1, cloud: false })),
+    Array.from({ length: N }, () => ({ x: 0, y: -50, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0, gravity: 0, drag: 1.5, grow: 0, alpha: 1, cloud: false, glow: false })),
   )
   const cursor = useRef(0)
-  type SpawnOpt = { color: string; speed: number; up: number; size: number; life: number; gravity: number; spreadZ?: number; drag?: number; grow?: number; dirX?: number; dirZ?: number; alpha?: number }
+  type SpawnOpt = { color: string; speed: number; up: number; size: number; life: number; gravity: number; spreadZ?: number; drag?: number; grow?: number; dirX?: number; dirZ?: number; alpha?: number; glow?: boolean }
   const spawnRef = useRef<((n: number, x: number, y: number, o: SpawnOpt, z?: number) => void) | null>(null)
   /** passadas: fase da corrida e velocidade anterior de cada jogador (poeira dos pés e da freada) */
   const feet = useRef(Array.from({ length: 4 }, () => ({ last: 0, sp: 0, skid: 0 })))
@@ -30,7 +35,7 @@ export function Puffs() {
   useEffect(() => {
     type Opt = SpawnOpt
     const spawn = (n: number, x: number, y: number, o: Opt, z = 0) => {
-      const mesh = ref.current
+      const mesh = o.glow ? glowRef.current : ref.current
       if (!mesh) return
       for (let i = 0; i < n; i++) {
         const idx = cursor.current
@@ -45,7 +50,8 @@ export function Puffs() {
         p.gravity = o.gravity
         p.drag = o.drag ?? 1.5
         p.grow = o.grow ?? 0
-        p.cloud = o.size >= 0.2
+        p.glow = !!o.glow
+        p.cloud = !p.glow && o.size >= 0.2
         p.alpha = o.alpha ?? (p.cloud ? 0.42 : 1)
         col.set(o.color).offsetHSL(0, 0, (Math.random() - 0.5) * 0.12)
         mesh.setColorAt(idx, col)
@@ -65,10 +71,10 @@ export function Puffs() {
         }
       } else if (e.type === 'hit') {
         if (e.power) {
-          spawn(34, e.x, e.y, { color: '#ffc061', speed: 8, up: 4, size: 0.09, life: 0.45, gravity: 6, drag: 2 }, e.z)
-          spawn(8, e.x, e.y, { color: '#ffe7b0', speed: 1.5, up: 0.5, size: 0.4, life: 0.35, gravity: 0, drag: 3, grow: 2.5, alpha: 0.8 }, e.z)
+          spawn(34, e.x, e.y, { color: '#ffc061', speed: 8, up: 4, size: 0.09, life: 0.45, gravity: 6, drag: 2, glow: true }, e.z)
+          spawn(8, e.x, e.y, { color: '#ffe7b0', speed: 1.5, up: 0.5, size: 0.4, life: 0.35, gravity: 0, drag: 3, grow: 2.5, alpha: 0.45, glow: true }, e.z)
         } else {
-          spawn(9, e.x, e.y, { color: '#ffffff', speed: 2.6, up: 1.6, size: 0.06, life: 0.3, gravity: 3, drag: 2.5 }, e.z)
+          spawn(9, e.x, e.y, { color: '#ffffff', speed: 2.6, up: 1.6, size: 0.06, life: 0.3, gravity: 3, drag: 2.5, glow: true }, e.z)
         }
       } else if (e.type === 'serve') {
         // chute no montinho: a areia do monte voa para frente
@@ -113,6 +119,7 @@ export function Puffs() {
         f.sp = sp
       })
     }
+    const glow = glowRef.current
     dummy.quaternion.copy(camera.quaternion)
     parts.current.forEach((p, i) => {
       if (p.life > 0) {
@@ -126,25 +133,36 @@ export function Puffs() {
       dummy.position.set(p.x, p.y, p.z)
       // nuvem: cresce e some aos poucos (entra rápido, apaga devagar); grão: encolhe e apaga no fim
       dummy.scale.setScalar(Math.max(0.0001, p.cloud ? p.size : p.size * Math.sqrt(k)))
-      alphaAttr.setX(i, p.alpha * (p.cloud ? Math.min(1, (1 - k) * 6) * k : Math.min(1, k * 4)))
+      const a = p.alpha * (p.cloud ? Math.min(1, (1 - k) * 6) * k : Math.min(1, k * 4))
       dummy.updateMatrix()
-      mesh.setMatrixAt(i, dummy.matrix)
+      // cada partícula vive em uma das duas malhas; na outra fica com escala zero
+      const own = p.glow ? glow : mesh, other = p.glow ? mesh : glow
+      if (other) other.setMatrixAt(i, zero)
+      if (own) own.setMatrixAt(i, dummy.matrix)
+      ;(p.glow ? glowAlpha : alphaAttr).setX(i, a)
     })
     mesh.instanceMatrix.needsUpdate = true
     alphaAttr.needsUpdate = true
+    if (glow) { glow.instanceMatrix.needsUpdate = true; glowAlpha.needsUpdate = true }
   })
 
+  const alphaPatch = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAlpha; varying float vAlpha;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlpha = aAlpha;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAlpha;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vAlpha;')
+  }
   return (
+    <>
+    <instancedMesh ref={glowRef} args={[undefined, undefined, N]} frustumCulled={false} renderOrder={13}>
+      <planeGeometry args={[2, 2]} onUpdate={(g: THREE.PlaneGeometry) => g.setAttribute('aAlpha', glowAlpha)} />
+      <meshBasicMaterial map={dot} transparent depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} onBeforeCompile={alphaPatch} />
+    </instancedMesh>
     <instancedMesh ref={ref} args={[undefined, undefined, N]} frustumCulled={false} renderOrder={12}>
       <planeGeometry args={[2, 2]} onUpdate={(g: THREE.PlaneGeometry) => g.setAttribute('aAlpha', alphaAttr)} />
-      <meshBasicMaterial map={dust} transparent depthWrite={false}
-        onBeforeCompile={(sh) => {
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAlpha; varying float vAlpha;')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlpha = aAlpha;')
-          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAlpha;')
-            .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vAlpha;')
-        }} />
+      <meshBasicMaterial map={dust} transparent depthWrite={false} onBeforeCompile={alphaPatch} />
     </instancedMesh>
+    </>
   )
 }
 
@@ -206,6 +224,10 @@ const MARK_N = 120
 /** Marcas na areia: cratera onde a bola cai e pegadas dos jogadores (somem aos poucos). */
 export function SandMarks() {
   const ref = useRef<THREE.InstancedMesh>(null)
+  /** faíscas e clarão do impacto: brilho aditivo (a poeira usa mistura normal) */
+  const glowRef = useRef<THREE.InstancedMesh>(null)
+  const dot = useMemo(makeSoftDot, [])
+  const glowAlpha = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(N), 1), [])
   const atlas = useMemo(makeMarks, [])
   const fade = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(MARK_N), 1), [])
   const tile = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(MARK_N), 1), [])
