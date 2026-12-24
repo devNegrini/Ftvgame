@@ -37,8 +37,10 @@ export function Sky() {
         fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir; uniform float sunK; uniform float stars; varying vec3 vP;
           float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
           void main(){ float h = clamp(vP.y, 0.0, 1.0);
-            vec3 c = mix(horizon, mid, smoothstep(0.0, 0.2, h));
-            c = mix(c, top, smoothstep(0.2, 0.9, h));
+            // a câmera do jogo é baixa e só vê até ~25° de altura: o gradiente fica concentrado
+            // nessa faixa (antes quase só aparecia o tom do horizonte e o céu parecia desbotado)
+            vec3 c = mix(horizon, mid, smoothstep(0.0, 0.1, h));
+            c = mix(c, top, smoothstep(0.08, 0.55, h));
             float s = max(dot(normalize(vP), sunDir), 0.0);
             c += vec3(1.0, 0.78, 0.5) * (pow(s, 8.0) * 0.5 + pow(s, 500.0) * 5.0) * sunK;
             if (stars > 0.0) { vec3 q = floor(normalize(vP) * 260.0); float st = step(0.996, hash(q)); c += vec3(st) * smoothstep(0.05, 0.4, h) * stars * (0.6 + 0.4 * hash(q + 3.0)); }
