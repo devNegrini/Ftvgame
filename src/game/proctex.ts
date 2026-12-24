@@ -312,6 +312,27 @@ export function makeSoftDot() {
   return tex(c, true)
 }
 
+/** tufo de poeira: vários blobs suaves sobrepostos (borda irregular, sem cara de disco/algodão) */
+export function makeDustPuff() {
+  const S = 128
+  const c = canvas(S)
+  const x = c.getContext('2d')!
+  let seed = 7
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+  for (let i = 0; i < 14; i++) {
+    const a = rnd() * Math.PI * 2, d = rnd() * S * 0.2
+    const cx = S / 2 + Math.cos(a) * d, cy = S / 2 + Math.sin(a) * d
+    const r = S * (0.14 + rnd() * 0.16)
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r)
+    g.addColorStop(0, 'rgba(255,255,255,0.32)')
+    g.addColorStop(0.6, 'rgba(255,255,255,0.14)')
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+    x.fillStyle = g
+    x.fillRect(0, 0, S, S)
+  }
+  return tex(c, true)
+}
+
 export function makeRing() {
   const S = 128
   const c = canvas(S)
