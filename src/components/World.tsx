@@ -244,7 +244,8 @@ export function Sand() {
   }, [])
   useEffect(() => {
     for (const s of [sets.dunes, sets.court]) {
-      for (const t of [s.map, s.normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping }
+      // anisotropia: a areia é vista quase rasante; sem ela o detalhe vira listras/moiré ao longe
+      for (const t of [s.map, s.normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true }
     }
     sets.court.map.repeat.set((halfW * 2 + 5) / 3, (halfD * 2 + 5) / 3)
     sets.court.normalMap.repeat.copy(sets.court.map.repeat)

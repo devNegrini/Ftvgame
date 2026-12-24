@@ -110,11 +110,14 @@ export function makeSand(opts: { size: number; ripples: boolean; base: string; t
       let height = 0
       if (opts.ripples) {
         const warp = fbm(n2, u * 3, v * 3, 3, 3) * 2.2
-        const ph = (u + warp * 0.08 + v * 0.18) * waves
+        const ph = (u + warp * 0.2 + v * 0.18 + fbm(n2, u * 8, v * 8, 8, 2) * 0.05) * waves
         const f = ph - Math.floor(ph)
         // perfil assimétrico (encosta suave a barlavento, abrupta a sotavento)
         const prof = f < 0.72 ? f / 0.72 : (1 - f) / 0.28
-        height = prof * (0.45 + 0.55 * big)
+        // ondulação do vento só em manchas; entre elas, areia remexida (quebra as listras paralelas ao longe)
+        const patch = THREE.MathUtils.smoothstep(big, 0.4, 0.62)
+        const loose = fbm(n, u * 10, v * 10, 10, 4) * 0.8 + fbm(n2, u * 26, v * 26, 26, 2) * 0.3
+        height = prof * (0.35 + 0.65 * big) * patch + loose * (1 - patch) * 0.9
       } else {
         // pisoteada: covinhas de pés e montinhos irregulares
         height = fbm(n, u * 10, v * 10, 10, 4) * 0.9 + fbm(n2, u * 28, v * 28, 28, 2) * 0.35
