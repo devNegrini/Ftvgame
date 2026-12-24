@@ -120,6 +120,9 @@ export function Sea() {
             uShallow: { value: new THREE.Color('#27d3c3') },
             uSky: { value: new THREE.Color('#bfd8ef') },
             uSunDir: { value: SUN_POS.clone().normalize() },
+            /** cor × força do reflexo do sol/lua e brilho da espuma: seguem a luz da arena (à noite não estoura) */
+            uSpec: { value: new THREE.Color(1.0, 0.82, 0.55).multiplyScalar(4.5) },
+            uFoam: { value: 1 },
           },
         ]),
         vertexShader: `
@@ -137,7 +140,7 @@ export function Sea() {
             #include <fog_vertex>
           }`,
         fragmentShader: `
-          uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky; uniform vec3 uSunDir;
+          uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky; uniform vec3 uSunDir; uniform vec3 uSpec; uniform float uFoam;
           varying vec3 vW; varying float vShore;
           #include <fog_pars_fragment>
           vec2 wave(vec2 p, vec2 d, float f, float a, float s){ float ph = dot(d, p) * f + uTime * s; return d * (a * f * cos(ph)); }
@@ -156,12 +159,12 @@ export function Sea() {
             vec3 water = mix(uDeep, uShallow, pow(vShore, 2.2));
             vec3 col = mix(water, uSky, clamp(F * 0.9, 0.0, 1.0));
             float spec = pow(max(dot(reflect(-uSunDir, N), V), 0.0), 220.0);
-            col += vec3(1.0, 0.82, 0.55) * spec * 4.5;
+            col += uSpec * spec;
             // espuma da arrebentação e linhas de onda chegando
             float edge = vShore + 0.012 * sin(vW.x * 0.6 + uTime * 1.3) + 0.008 * sin(vW.x * 1.7 - uTime * 0.9);
             float foam = smoothstep(0.955, 0.99, edge);
             float lines = smoothstep(0.93, 1.0, sin(vShore * 60.0 - uTime * 1.6 + sin(vW.x * 0.3) * 1.5) * 0.5 + 0.5) * smoothstep(0.8, 0.95, vShore);
-            col = mix(col, vec3(0.94, 0.97, 1.0), clamp(foam * 0.9 + lines * 0.28, 0.0, 1.0));
+            col = mix(col, vec3(0.94, 0.97, 1.0) * uFoam, clamp(foam * 0.9 + lines * 0.28, 0.0, 1.0));
             gl_FragColor = vec4(col, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -178,6 +181,10 @@ export function Sea() {
   const th = useArena()
   useEffect(() => {
     mat.uniforms.uDeep.value.set(th.sea.deep); mat.uniforms.uShallow.value.set(th.sea.shallow); mat.uniforms.uSky.value.set(th.sea.sky)
+    // de dia (sol ≈ 3) fica como antes; com pouca luz (noite) o reflexo e a espuma escurecem junto
+    const k = THREE.MathUtils.clamp(th.light.sun / 3, 0, 1.15)
+    mat.uniforms.uSpec.value.set(th.light.sunColor).lerp(new THREE.Color(1.0, 0.82, 0.55), 0.5).multiplyScalar(4.5 * k)
+    mat.uniforms.uFoam.value = THREE.MathUtils.clamp(0.12 + k * 0.88, 0.12, 1)
   }, [mat, th])
   useFrame((s) => { mat.uniforms.uTime.value = s.clock.elapsedTime })
   return <mesh geometry={geo} material={mat} position={[0, -0.12, -93]} />
