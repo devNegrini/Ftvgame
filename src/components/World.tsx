@@ -297,6 +297,19 @@ export function Net() {
     grid.repeat.set((hd * 2) / 0.1, NET_H / 0.1)
     return { grid, band: makeNetBand('FUTEVÔLEI'), stripes: makeStripes() }
   }, [hd])
+  // sombra da malha com os furos. O three copia map/alphaTest do material da própria malha para o
+  // material de sombra (um customDepthMaterial seria ignorado), e a malha visível é transparente sem
+  // alphaTest — por isso projetava uma placa escura sólida na areia. Solução: a malha visível não
+  // projeta sombra; uma cópia invisível (não escreve cor nem profundidade) projeta, com a textura sem
+  // mipmap (vista do sol a malha é minúscula e o mipmap viraria uma média semitransparente) e alphaTest.
+  const netShadowMat = useMemo(() => {
+    const g = tex.grid.clone()
+    g.generateMipmaps = false
+    g.minFilter = THREE.LinearFilter
+    g.needsUpdate = true
+    return new THREE.MeshBasicMaterial({ map: g, alphaTest: 0.5, colorWrite: false, depthWrite: false, side: THREE.DoubleSide })
+  }, [tex])
+  useEffect(() => () => { netShadowMat.map?.dispose(); netShadowMat.dispose() }, [netShadowMat])
   const geo = useMemo(() => {
     const g = new THREE.PlaneGeometry(hd * 2, NET_H, 72, 10)
     g.rotateY(Math.PI / 2)
@@ -374,9 +387,10 @@ export function Net() {
         </group>
       ))}
       {/* malha */}
-      <mesh geometry={geo} position={[0, NET_TOP - NET_H / 2, 0]} castShadow>
+      <mesh geometry={geo} position={[0, NET_TOP - NET_H / 2, 0]}>
         <meshStandardMaterial map={tex.grid} color="#2a2a2e" transparent side={THREE.DoubleSide} depthWrite={false} roughness={0.9} />
       </mesh>
+      <mesh geometry={geo} position={[0, NET_TOP - NET_H / 2, 0]} material={netShadowMat} castShadow />
       {/* faixa superior (colisor no motor) e inferior */}
       <mesh ref={band} position={[0, netH + 0.0, 0]} castShadow>
         <boxGeometry args={[0.025, 0.075, hd * 2]} />
