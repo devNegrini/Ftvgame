@@ -499,8 +499,9 @@ function Floodlights() {
             <boxGeometry args={[1.8, 1.0, 0.25]} />
             <meshStandardMaterial color="#222" emissive="#fff6d8" emissiveIntensity={3} />
           </mesh>
-          <spotLight position={[0, 12, 0]} angle={0.75} penumbra={0.5}
-            intensity={420} distance={60} decay={1.6} color="#fff4dc" />
+          {/* poça de luz na quadra que cai nas bordas (antes os 4 refletores somados deixavam tudo como dia) */}
+          <spotLight position={[0, 12, 0]} angle={0.62} penumbra={0.85}
+            intensity={300} distance={60} decay={1.6} color="#fff4dc" />
         </group>
       ))}
     </group>
