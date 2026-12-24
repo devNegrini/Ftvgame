@@ -1,5 +1,21 @@
 # Melhorias gráficas da noite (24/12)
 
+## Resumo
+
+16 melhorias, uma por commit, no branch `grafico/noite-24-12` (sem push). Build passando em todas.
+
+- **Areia**: pisadas e torrões na quadra (alto e leve), ondulações de vento sinuosas fora da quadra, beira-mar com borda suave.
+- **Luz por arena**: Farol sem estourar, Ipanema com pôr do sol de verdade (sombras lilás), refletores de Jericoacoara com poça de luz, ginásios com clima próprio (Planalto frio, Gerais quente), torcida da praia iluminada pela arena.
+- **Céu e mar**: céu azul na faixa que a câmera vê; mar à noite sem faixa branca.
+- **Efeitos**: poeira translúcida, faíscas/clarão com brilho, sombra quadriculada da rede.
+- **Ginásio**: placa de LED com o nome da arena.
+- **Correções de erros meus durante a noite**: #10 (faíscas que viraram fumaça na #5), #12 (pisadas da #1 que pareciam rachaduras no ginásio) e a limpeza de código copiado por engano.
+
+**Para conferir de manhã** (as capturas foram em SwiftShader, sem GPU):
+1. Rodar no seu PC e ver o FPS no modo alto e no leve (nenhuma mudança adiciona luz, passe de pós-processamento ou textura grande; a mais "cara" é a #7, ~5 ruídos/pixel na areia do leve, sem diferença medida).
+2. Olhar especialmente Ipanema (#3), os ginásios (#11) e a sombra da rede balançando (#14) — são as mudanças de gosto mais pessoal.
+3. Se alguma não agradar: `git revert <hash>` só dela.
+
 Branch: `grafico/noite-24-12`. Uma melhoria por commit; screenshots em `/tmp/claude-1000/graficos/`
 (tiradas com Chrome headless + SwiftShader, modo gráfico **alto**; o FPS medido lá não vale para GPU real).
 
