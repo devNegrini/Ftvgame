@@ -221,6 +221,8 @@ export function Sand() {
     dunes: makeSand({ size: 1024, ripples: true, base: '#e8cf98', tile: 4, seed: 3 }),
     court: makeSand({ size: 512, ripples: false, base: '#dcc08c', tile: 3, seed: 8 }),
     edge: makeSoftRect(0.1),
+    // faixa de areia molhada: bordas largas e onduladas (antes era um retângulo de borda dura)
+    wet: makeSoftRect(0.42),
   }), [])
   const terrain = useMemo(() => {
     const W = 400, D = 60
@@ -260,8 +262,8 @@ export function Sand() {
       </mesh>
       {/* areia molhada brilhante na beira d'água */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, -16.6]}>
-        <planeGeometry args={[400, 1.6]} />
-        <meshStandardMaterial color="#8f7448" roughness={0.25} metalness={0.05} transparent opacity={0.55} depthWrite={false} />
+        <planeGeometry args={[400, 2.6]} />
+        <meshStandardMaterial color="#8f7448" roughness={0.25} metalness={0.05} transparent opacity={0.6} alphaMap={sets.wet} depthWrite={false} />
       </mesh>
       {/* quadra: areia pisoteada (fofa) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} receiveShadow>
