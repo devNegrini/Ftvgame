@@ -228,7 +228,9 @@ const ADS = [
 ]
 
 function LedBoards() {
-  const tex = useMemo(() => makeLedBoard(ADS), [])
+  // a placa da casa mostra o nome do ginásio atual (antes dizia "ARENA COPACABANA" em todos)
+  const nome = arenaById(useHud((s) => s.arena)).nome.toUpperCase()
+  const tex = useMemo(() => makeLedBoard(ADS.map((a) => (a.text === 'ARENA COPACABANA' ? { ...a, text: nome } : a))), [nome])
   const boards = useMemo(() => {
     const zb = -SAND.d / 2 - 1.6, xs = SAND.w / 2 + 1.6
     return [
