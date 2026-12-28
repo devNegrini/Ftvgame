@@ -3,8 +3,9 @@ import { useHud } from '../game/store'
 import { SERVE, TEAMS } from '../game/constants'
 import { portraitUrl } from '../game/characters'
 import { nomeJogador, nomeTime, restartMatch, session, startSession } from '../game/session'
+import type { Player } from '../game/types'
 import { activeDevice, gamepadsConnected, hintFor, type Device } from '../game/input'
-import { hostBackToLobby, leave, netPause, setNetMenuHook, startOnline, useNet } from '../game/net'
+import { hostBackToLobby, leave, netPause, padOnline, setNetMenuHook, startOnline, useNet } from '../game/net'
 import { setModesMenuHook } from '../game/modes'
 import { isTouch } from '../game/touch'
 import { TouchControls } from './TouchControls'
@@ -29,6 +30,9 @@ function PadKey({ k }: { k: string }) {
   if (!c) return <Key>{k}</Key>
   return <span className="inline-flex h-[1.35rem] w-[1.35rem] items-center justify-center rounded-full text-[11px] font-black text-white shadow" style={{ background: c }}>{k}</span>
 }
+
+/** o jogador é controlado neste aparelho (no online, os outros humanos estão longe) */
+const isLocal = (p?: Player) => !!p && p.pad >= 0 && (session.remote ? p.pad === padOnline(0) || p.pad === padOnline(1) : !!session.devices[p.pad]?.length)
 
 /** aviso rápido ao conectar / desconectar um controle */
 function GamepadToast() {
@@ -124,7 +128,7 @@ function ServeMeter() {
       if (!g) return
       const s = g.serve
       const p = g.players[g.serverId]
-      const on = g.mode.startsWith('fute') && !g.demo && g.phase === 'ready' && !!p && !p.cpu && p.pad >= 0 &&
+      const on = g.mode.startsWith('fute') && !g.demo && g.phase === 'ready' && !!p && !p.cpu && isLocal(p) &&
         (s.stage === 'aim' || s.stage === 'charge' || s.stage === 'runup')
       const key = on ? `${p.pad}:${s.stage}` : ''
       if (key !== last.current) {
@@ -275,7 +279,7 @@ function Scoreboard() {
             </div>
           ))}
         </div>
-        {phase === 'ready' && (session.g?.players[serverId]?.pad ?? -1) < 0 && <div className="mt-0.5 text-center text-[9px] font-bold text-white/85 drop-shadow">{session.match.title ? `${session.match.title} · ` : ''}{ws > 0 ? `até ${ws} · ` : ''}saque {nomeJogador(serverId)}</div>}
+        {phase === 'ready' && !isLocal(session.g?.players[serverId]) && <div className="mt-0.5 text-center text-[9px] font-bold text-white/85 drop-shadow">{session.match.title ? `${session.match.title} · ` : ''}{ws > 0 ? `até ${ws} · ` : ''}saque {nomeJogador(serverId)}</div>}
       </div>
     )
   }

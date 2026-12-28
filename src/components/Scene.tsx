@@ -303,6 +303,34 @@ function Players() {
   )
 }
 
+/**
+ * Modo alto com a imagem toda preta (o pós-processamento falha em algumas GPUs, sem erro nenhum): cai para o
+ * leve sozinho. Só montado no alto: um useFrame com prioridade desliga o desenho automático da cena.
+ */
+function BlackGuard() {
+  const st = useRef({ next: 0, black: 0, px: new Uint8Array(4) })
+  useFrame(({ gl, clock }) => {
+    const s = st.current
+    if (clock.elapsedTime < s.next || document.hidden) return
+    s.next = clock.elapsedTime + 1
+    const c = gl.getContext(), w = c.drawingBufferWidth, h = c.drawingBufferHeight
+    if (gl.getRenderTarget()) return
+    let max = 0
+    for (let i = 0; i < 12; i++) {
+      c.readPixels(Math.floor(w * (0.12 + 0.25 * (i % 4))), Math.floor(h * (0.2 + 0.3 * Math.floor(i / 4))), 1, 1, c.RGBA, c.UNSIGNED_BYTE, s.px)
+      max = Math.max(max, s.px[0], s.px[1], s.px[2])
+    }
+    s.black = max < 3 ? s.black + 1 : 0
+    if (s.black >= 3) {
+      console.warn('[gráficos] imagem preta no modo alto: mudando para o leve')
+      useHud.getState().set({ graphics: 'leve' })
+      try { localStorage.setItem('futevolei-3d-graficos', 'leve') } catch { /* ignore */ }
+    }
+    if (max >= 3) s.next = clock.elapsedTime + 5 // está desenhando: confere só de vez em quando
+  }, 2)
+  return null
+}
+
 /** Qualidade gráfica: no modo alto o tone mapping ACES fica no pós-processamento. */
 function Graphics() {
   const graphics = useHud((h) => h.graphics)
@@ -314,6 +342,8 @@ function Graphics() {
   }, [gl, graphics])
   if (graphics !== 'alto') return null
   return (
+    <>
+    <BlackGuard />
     <EffectComposer multisampling={0} enableNormalPass={false}>
       <N8AO halfRes quality="performance" aoRadius={1.1} distanceFalloff={0.5} intensity={2.2} color={new THREE.Color('#3a2a18')} />
       <Bloom mipmapBlur intensity={0.3} luminanceThreshold={0.9} luminanceSmoothing={0.2} />
@@ -323,18 +353,24 @@ function Graphics() {
       <BrightnessContrast contrast={0.07} />
       <SMAA />
     </EffectComposer>
+    </>
   )
 }
 
-/** GPU integrada / software: fica no modo leve (sem preferência salva). Dedicada: sobe para alto. */
+/**
+ * Sobe para o modo alto só com uma GPU dedicada reconhecida e fora do celular (sem preferência salva). O Brave
+ * e outros navegadores embaralham o nome da GPU: um nome desconhecido fica no leve, que roda em qualquer aparelho.
+ */
 function detectTier(gl: THREE.WebGLRenderer) {
   try {
     if (localStorage.getItem('futevolei-3d-graficos')) return
     const ctx = gl.getContext()
     const ext = ctx.getExtension('WEBGL_debug_renderer_info')
     const name = ext ? String(ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
-    const weak = !name || /intel|mesa|llvmpipe|swiftshader|basic render|mali|adreno|powervr|apple gpu/i.test(name)
-    useHud.getState().set({ graphics: weak ? 'leve' : 'alto' })
+    const strong = /nvidia|geforce|quadro|radeon|\bamd\b|intel.*\barc\b|apple m\d/i.test(name) && !/llvmpipe|swiftshader|basic render/i.test(name)
+    // o alto desenha em ponto flutuante: sem a extensão a imagem sai preta
+    const hdr = !!(ctx.getExtension('EXT_color_buffer_float') || ctx.getExtension('EXT_color_buffer_half_float'))
+    useHud.getState().set({ graphics: strong && hdr && !isTouch ? 'alto' : 'leve' })
   } catch { /* ignore */ }
 }
 
