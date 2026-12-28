@@ -207,7 +207,7 @@ function homeItems(): HomeItem[] {
     { id: 'exibicao', label: 'Exibição', sub: 'Partida rápida contra a CPU', go: () => launch('fute-cpu') },
     { id: 'local', label: '2 a 4 jogadores', sub: 'No mesmo PC: teclado e controles', go: page('local') },
     { id: 'mini', label: 'Minigames', sub: 'Saque no alvo, altinha e ataque no alvo', go: page('mini') },
-    { id: 'online', label: 'Online', sub: 'Até 4 computadores na mesma partida', go: page('online') },
+    { id: 'online', label: 'Online', sub: 'Até 4 aparelhos na mesma partida', go: page('online') },
     { id: 'treino', label: 'Treino', sub: 'Jogo livre contra a CPU fácil, sem placar final', go: () => { ensureAudio(); startTraining() } },
     { id: 'comojogar', label: 'Como jogar', sub: 'Os 3 botões, força, bloqueio, bicicleta e pedir a bola', go: page('controles') },
     { id: 'ficha', label: 'Minha ficha', sub: 'Vitórias, Sharks, títulos e recordes', go: page('ficha') },
@@ -647,16 +647,18 @@ function OnlinePage() {
           <div className="mb-3 flex gap-2">
             {[1, 2].map((n) => <button key={n} onClick={() => setLocals(n)} className={`${softBtn} ${locals === n ? '!bg-yellow-300 !text-slate-900' : ''}`}>{n} {n === 1 ? (isTouch ? '(toque ou controle)' : '(teclado ou controle)') : '(WASD + setas / 2 controles)'}</button>)}
           </div>
-          <label className="mb-1 block text-[10px] font-black tracking-[0.3em] text-white/60">SERVIDOR</label>
+          <details className="mb-1" open={!!net.error && url !== defaultServer()}>
+          <summary className="mb-1 cursor-pointer text-[10px] font-black tracking-[0.3em] text-white/60">SERVIDOR (AVANÇADO)</summary>
           <input value={url} onChange={(e) => setUrl(e.target.value)} className="mb-1 w-full rounded-md bg-white/10 px-3 py-2 font-mono text-sm text-white outline-none focus:ring-2 focus:ring-yellow-300" />
           <div className="text-[11px] text-white/50">Padrão: o mesmo endereço onde o jogo está aberto.</div>
+          </details>
           {net.error && <div className="mt-3 rounded bg-red-500/20 px-3 py-2 text-sm font-bold text-red-200">{net.error}</div>}
           {net.status === 'connecting' && <div className="mt-3 text-sm font-bold text-yellow-200">Conectando…</div>}
         </div>
         <div className="flex flex-col gap-4">
           <div className={panel}>
             <div className="fv-title text-xl italic">CRIAR SALA</div>
-            <p className="mb-3 text-sm text-white/70">Este PC vira o host: a partida roda aqui e os outros entram com o código.</p>
+            <p className="mb-3 text-sm text-white/70">A partida roda neste aparelho e os outros entram com o código.</p>
             <button className={bigBtn} onClick={() => hostRoom(name, locals, url)}>CRIAR SALA</button>
           </div>
           <div className={panel}>
@@ -668,9 +670,8 @@ function OnlinePage() {
             </div>
           </div>
           <div className="text-xs leading-relaxed text-white/60">
-            <b>Como jogar em vários PCs:</b> no PC do host rode <code className="rounded bg-black/40 px-1">npm run dev:rede</code> (ou <code className="rounded bg-black/40 px-1">npm run build && npm run servidor</code>).
-            Os outros abrem no navegador o endereço que aparece no terminal (ex.: <code className="rounded bg-black/40 px-1">http://192.168.0.10:5173</code>) e entram com o código.
-            Dá para misturar: 2 pessoas num PC + 1 em outro, 2 e 2, ou 4 PCs com 1 cada.
+            <b>Como jogar junto:</b> todos abrem o jogo no mesmo endereço, cada um no seu aparelho (computador ou celular). Um cria a sala e passa o código; os outros digitam o código e entram.
+            Dá para misturar: 2 pessoas num PC + 1 em outro, 2 e 2, ou 4 aparelhos com 1 cada. Quem cria a sala deve ter a melhor internet e deixar o jogo aberto na tela.
           </div>
         </div>
       </div>
@@ -687,8 +688,8 @@ function OnlinePage() {
           <div className="font-mono text-5xl font-black tracking-[0.25em] text-yellow-300">{net.code}</div>
         </div>
         <div className="text-sm text-white/75">
-          <div>{host ? 'Você é o host. Passe o código para os outros PCs.' : 'Conectado! Aguardando o host começar.'}</div>
-          <div className="mt-1 text-xs text-white/55">Computadores na sala: {1 + net.peers.length}/4 · {[{ id: 0, name: host ? `${name} (host)` : 'host', locals: 0 }, ...net.peers].map((p) => p.name).join(', ')}</div>
+          <div>{host ? 'Você é o host. Passe o código para os outros.' : 'Conectado! Aguardando o host começar.'}</div>
+          <div className="mt-1 text-xs text-white/55">Aparelhos na sala: {1 + net.peers.length}/4 · {[{ id: 0, name: host ? `${name} (host)` : 'host', locals: 0 }, ...net.peers].map((p) => p.name).join(', ')}</div>
         </div>
         {locals > 1 && (
           <div className="flex items-center gap-2 text-xs font-bold">
