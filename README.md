@@ -91,10 +91,13 @@ Cada `.glb` tem o mesmo esqueleto do rig do jogo; `src/components/PlayerModel.ts
 (compensando a orientação de repouso do Blender), então o modelo coincide com a hitbox.
 
 ### Personagens realistas e torcida
-- `assets/blender/gerar_personagens_realistas.py` — personagens a partir de humanos do **MPFB2 / MakeHuman** (assets CC0):
-  pele real escolhida pelo tom da arte, cabelos e olhos reais, sorriso (pacote `faceunits01`), roupas recortadas do corpo
-  e pesos de animação do MPFB mapeados para o esqueleto do jogo (proporções reais em `src/game/rig.ts`).
+- `assets/blender/gerar_personagens_realistas.py` — **gerador em uso**: personagens no estilo das artes de
+  `assets/referencias/` sobre humanos do **MPFB2 / MakeHuman** (assets CC0). Cabeça maior e corpo engrossado por
+  personagem (`STYLE`), rosto da própria arte projetado na cabeça (alinhado por olhos, boca e queixo em `ART_SPEC`),
+  cabelo, bigode, faixa, debrum e acessórios esculpidos, estampa da bermuda do Cauã tirada da arte. Pesos de animação
+  do MPFB mapeados para o esqueleto do jogo (`src/game/rig.ts`).
   Requer o add-on MPFB2 no Blender e os pacotes em `assets/blender/vendor/` extraídos na pasta de dados do MPFB.
+  `--render` gera modelos, renders e retratos (~4,5 min); `--rapido --render --so=<id>` só renderiza, sem bake (~15 s).
 - `assets/blender/gerar_torcida.py` — 12 torcedores MPFB renderizados em 3 poses (sentado, de pé, comemorando);
   o atlas `public/torcida/atlas.webp` vira a torcida da arena (impostores virados para a câmera).
 
