@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useHud } from '../game/store'
+import { isTouch } from '../game/touch'
 
 const KEY = 'futevolei-3d-spotify'
 /** playlist padrão: Top 50 Brasil */
@@ -48,6 +49,8 @@ function loadApi(): Promise<IFrameAPI> {
 
 export default function SpotifyPlayer() {
   const open = useHud((h) => h.spotify)
+  // na partida no celular o canto é do botão de pausa (o Spotify abre pela pausa)
+  const hideBtn = useHud((h) => h.screen === 'game') && isTouch
   const playing = useHud((h) => h.spotifyPlaying)
   const [mounted, setMounted] = useState(false)
   const [uri, setUri] = useState(() => { try { return localStorage.getItem(KEY) || DEFAULT_URI } catch { return DEFAULT_URI } })
@@ -87,15 +90,15 @@ export default function SpotifyPlayer() {
   return (
     <>
       {/* botão flutuante */}
-      <button
+      {!hideBtn && <button
         onClick={() => useHud.getState().set({ spotify: !open })}
         title="Spotify"
         className={`pointer-events-auto absolute right-3 top-3 z-50 flex h-11 items-center gap-2 rounded-full px-3 text-sm font-black text-white shadow-lg transition hover:scale-105 ${playing ? 'bg-[#1db954]' : 'bg-black/50 backdrop-blur'}`}
       >
-        <SpotifyIcon /> {playing ? <span className="flex gap-0.5"><i className="eq" /><i className="eq" style={{ animationDelay: '.2s' }} /><i className="eq" style={{ animationDelay: '.4s' }} /></span> : <span className="hidden md:inline">Spotify</span>}
-      </button>
+        <SpotifyIcon /> {playing ? <span className="flex gap-0.5"><i className="eq" /><i className="eq" style={{ animationDelay: '.2s' }} /><i className="eq" style={{ animationDelay: '.4s' }} /></span> : <span className="hidden md:inline toque:hidden">Spotify</span>}
+      </button>}
       {mounted && (
-        <div className={`pointer-events-auto absolute right-3 top-16 z-50 w-[min(380px,92vw)] rounded-2xl border border-white/10 bg-[#0b0f14]/95 p-3 text-white shadow-2xl backdrop-blur transition-all duration-200 ${open ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-[110%] opacity-0'}`}>
+        <div className={`pointer-events-auto absolute right-3 top-16 z-50 max-h-[calc(100%-4.5rem)] w-[min(380px,92vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#0b0f14]/95 p-3 text-white shadow-2xl backdrop-blur transition-all duration-200 ${open ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-[110%] opacity-0'}`}>
           <div className="mb-2 flex items-center gap-2">
             <SpotifyIcon />
             <div className="text-sm font-black">Ouvir enquanto joga</div>

@@ -105,6 +105,8 @@ Cada `.glb` tem o mesmo esqueleto do rig do jogo; `src/components/PlayerModel.ts
 - **J1 (WASD):** mover · `Espaço` cabeçada · `F` Shark · `Q` levantar · `E` mandar (sozinho, as setas e o controle também movem o J1)
 - **J2 (setas):** mover · `Shift dir.`/`Ctrl dir.`/`Numpad0` cabeçada · `Enter`/`Numpad3` Shark · `.`/`Numpad1` levantar · `;`/`Numpad2` mandar
 - **J3 (IJKL):** mover · `U` cabeçada · `O` Shark · `7` levantar · `8` mandar
+- **Celular (toque):** com a tela deitada, polegar esquerdo em qualquer ponto da metade esquerda = analógico; à direita `ATACAR`, `DEFENDER` e um botão que muda com a jogada (`src/game/touchPad.ts`);
+  em cima, câmera e pausa. Abra no celular o endereço da rede local (`npm run dev:rede`). Android entra em tela cheia deitada sozinho; no iPhone, vire o aparelho.
 - **Controle (Xbox/PS):** analógico/direcional move · `A` cabeçada · `B`/`RB` Shark · `X`/`LB` levantar · `Y`/`LT` mandar · `Start` pausa
 - O direcional é relativo à câmera de controle (lateral ou fundo), nunca aos cortes do modo TV; no saque, só o sacador mira no plano de TV.
 - `C` câmera · `P`/`Esc` pausa · `R` reiniciar · `Q` menu (pausado) · `M` som · `G` gráficos alto/leve · `H` mostra a hitbox dinâmica (debug)

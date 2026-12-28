@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { session } from '../game/session'
 import { humanArmed, isFute } from '../game/engine'
 import { predict, teamDir } from '../game/geom'
+import { isTouch } from '../game/touch'
 import { BONE, HIPS_Y, RIG_SCALE, S, boneList } from '../game/rig'
 import { useHud } from '../game/store'
 import { CHARGE, TEAMS } from '../game/constants'
@@ -98,7 +99,7 @@ export function Character({ index }: { index: number }) {
       cabeca: badge('CABEÇA', '#ff9a3c', 42), manda: badge('MANDA', '#ff9a3c', 50), curta: badge('LARGADA', '#ffd23f', 40),
     },
     // a bola é sua e você ainda não escolheu: sem botão ela passa
-    prompt: { pass: badge('TOCAR!', '#ffd23f', 44), atk: badge('▼ ATACAR', '#3bff7a', 40) },
+    prompt: { pass: badge(isTouch ? 'RECEBER!' : 'TOCAR!', '#ffd23f', isTouch ? 36 : 44), atk: badge('▼ ATACAR', '#3bff7a', 40) },
   }), [])
 
   // seta de mira/força no chão (amarela → vermelha conforme a força)
@@ -210,7 +211,7 @@ export function Character({ index }: { index: number }) {
       tag.current.visible = !!showTex
       mat.opacity = alpha
       s.pop = Math.max(0, s.pop - dt * 5)
-      const sc = 1 + s.pop * 0.35
+      const sc = (1 + s.pop * 0.35) * (isTouch ? 0.72 : 1)
       tag.current.scale.set(1.5 * sc, 0.75 * sc, 1)
       tag.current.position.set(p.x, p.y + 2.75 + Math.sin(g.time * 4) * 0.04, z)
     }

@@ -13,6 +13,8 @@ import { ensureAudio, setSfxVolume } from '../game/audio'
 import type { Difficulty, Mode } from '../game/types'
 import { CHARACTERS, charById, cycleChar, pickChar, portraitUrl, saveChars, type Chars4 } from '../game/characters'
 import { TEAMS } from '../game/constants'
+import { SLOT_ORDER, selectLayout } from '../game/selectLayout'
+import { enterLandscape, isTouch } from '../game/touch'
 import { ARENAS, arenaById } from '../game/arenas'
 import { DEVICE_LABEL, KEY_HINT, gamepadsConnected, type Device } from '../game/input'
 import {
@@ -27,8 +29,6 @@ import {
 } from '../game/net'
 
 const DIFFS: [Difficulty, string][] = [['easy', 'Fácil'], ['normal', 'Normal'], ['hard', 'Difícil']]
-/** ordem dos slots na navegação: azul (capitão, parceiro), laranja (capitão, parceiro) */
-const SLOT_ORDER = [0, 2, 1, 3]
 
 /* ------------------------------------------------------------------ partida pendente (seleção de duplas) */
 
@@ -46,6 +46,7 @@ export function launch(mode: Mode, opts: Partial<typeof pending> = {}) {
 
 function startSelected() {
   ensureAudio()
+  void enterLandscape()
   const h = useHud.getState()
   const cfg: MatchConfig = {
     kind: pending.kind, mode: pending.mode, diff: h.diff, control: pending.control, devices: pending.devices,
@@ -135,14 +136,14 @@ function Logo({ small = false, big = false }: { small?: boolean; big?: boolean }
   if (small) {
     return (
       <h1 className="flex items-center gap-2 text-2xl font-black italic leading-none tracking-tight text-white">
-        <BallMark size={22} />FTV<span className="font-light not-italic tracking-[0.3em] text-white/70">GAME</span>
+        <BallMark size={22} />FTV<span className="font-light not-italic tracking-[0.3em] text-white/70 empe:hidden">GAME</span>
       </h1>
     )
   }
   return (
     <div className={`menu-in flex flex-col ${big ? 'items-center' : 'items-start'}`}>
       <BallMark size={big ? 54 : 36} />
-      <h1 className={`mt-2 font-black italic leading-[0.85] tracking-tight text-white drop-shadow-[0_6px_24px_rgba(0,0,0,.45)] ${big ? 'pr-3 text-[9rem]' : 'text-7xl'}`}>FTV</h1>
+      <h1 className={`mt-2 font-black italic leading-[0.85] tracking-tight text-white drop-shadow-[0_6px_24px_rgba(0,0,0,.45)] ${big ? 'pr-3 text-[9rem] baixa:text-[6rem] empe:text-[7rem]' : 'text-7xl baixa:text-5xl empe:text-5xl'}`}>FTV</h1>
       <div className={`mt-2 font-light tracking-[0.7em] text-white/85 ${big ? 'pl-[0.7em] text-3xl' : 'pl-1 text-lg'}`}>GAME</div>
     </div>
   )
@@ -165,7 +166,7 @@ function PressStart() {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(4,10,22,.55))]" />
       <div className="relative flex flex-col items-center">
         <Logo big />
-        <div className="mt-10 animate-pulse text-sm font-semibold uppercase tracking-[0.5em] text-white/90">Aperte qualquer botão</div>
+        <div className="mt-10 animate-pulse text-center text-sm font-semibold uppercase tracking-[0.5em] text-white/90 baixa:mt-5">{isTouch ? 'Toque para jogar' : 'Aperte qualquer botão'}</div>
       </div>
     </div>
   )
@@ -241,14 +242,15 @@ function Home() {
     return () => window.removeEventListener('keydown', on)
   }, [sel, items, n])
   return (
-    <div className="relative flex h-full flex-col justify-center pl-[6vw] pr-6">
-      <div className="mb-6"><Logo /></div>
-      <nav className="flex w-[min(460px,90vw)] flex-col gap-1.5">
+    <div className="no-bar relative flex h-full flex-col overflow-y-auto py-4 pl-[max(6vw,env(safe-area-inset-left))] pr-6">
+      <div className="mb-6 mt-auto baixa:hidden empe:mb-4"><Logo /></div>
+      <div className="mb-3 mt-auto hidden baixa:block"><Logo small /></div>
+      <nav className="flex w-[min(460px,90vw)] flex-col gap-1.5 baixa:grid baixa:w-full baixa:max-w-[640px] baixa:grid-cols-2 baixa:gap-x-5 empe:w-full">
         {items.map((it, i) => (
           <MenuButton key={it.id} label={it.label} sub={it.sub} on={i === sel} onHover={() => setSel(i)} onClick={() => { ensureAudio(); it.go() }} />
         ))}
       </nav>
-      <div className="mt-6 flex flex-wrap items-center gap-4 text-[11px] font-bold tracking-wider text-white/50">
+      <div className="mb-auto mt-6 flex flex-wrap items-center gap-4 text-[11px] font-bold tracking-wider text-white/50 toque:invisible toque:mt-0 toque:h-0">
         <span><Kbd>↑</Kbd><Kbd>↓</Kbd> navegar</span>
         <span><Kbd>ENTER</Kbd> / <Kbd>A</Kbd> selecionar</span>
         <span><Kbd>ESC</Kbd> / <Kbd>B</Kbd> voltar</span>
@@ -284,13 +286,13 @@ function SubPage({ page }: { page: Page }) {
   }, [page])
   usePageKeys(back)
   return (
-    <div className="relative flex h-full flex-col px-[5vw] py-6">
-      <div className="mb-4 flex items-center gap-4 pr-24">
+    <div className="safe-x relative flex h-full flex-col py-6 baixa:py-3 empe:py-3" style={{ ['--px' as string]: '5vw' }}>
+      <div className="mb-4 flex items-center gap-4 pr-24 toque:pr-12 baixa:mb-2 empe:gap-2">
         <Logo small />
         <span className="h-6 w-[3px] bg-yellow-300" />
-        <div className="text-sm font-black tracking-[0.45em] text-yellow-300">{PAGE_TITLE[page].toUpperCase()}</div>
-        <button onClick={back} className="ml-auto flex items-center gap-2 text-xs font-black tracking-widest text-white/70 hover:text-white">
-          <Kbd>ESC</Kbd> VOLTAR
+        <div className="text-sm font-black tracking-[0.45em] text-yellow-300 empe:text-xs empe:tracking-widest">{PAGE_TITLE[page].toUpperCase()}</div>
+        <button onClick={back} className="ml-auto flex items-center gap-2 text-xs font-black tracking-widest text-white/70 hover:text-white toque:py-3">
+          <span className="toque:hidden"><Kbd>ESC</Kbd></span> VOLTAR
         </button>
       </div>
       <div key={page} className="menu-in min-h-0 flex-1 overflow-y-auto pr-2">
@@ -371,7 +373,7 @@ function Dialogue({ lines, onDone, doneLabel }: { lines: Line[]; onDone: () => v
   })
   if (!l) return null
   return <DialogueBox line={l} footer={<>
-    <span className="text-xs font-bold text-white/50">{i + 1}/{lines.length} · Espaço/Enter/A</span>
+    <span className="text-xs font-bold text-white/50">{i + 1}/{lines.length} <span className="toque:hidden"> · Espaço/Enter/A</span></span>
     <button onClick={next} className={i < lines.length - 1 ? softBtn : bigBtn}>{i < lines.length - 1 ? 'Continuar ▸' : doneLabel}</button>
   </>} />
 }
@@ -381,7 +383,7 @@ export function DialogueBox({ line, footer }: { line: Line; footer?: React.React
   const c = sp ? null : charById(line.who)
   return (
     <div className="flex items-end gap-4">
-      <div className="h-36 w-28 shrink-0 overflow-hidden rounded-xl ring-2 ring-white/30" style={{ background: `linear-gradient(180deg, ${sp?.cor ?? c!.cor}77, #08122a)` }}>
+      <div className="h-36 w-28 shrink-0 baixa:h-24 baixa:w-20 empe:h-24 empe:w-16 overflow-hidden rounded-xl ring-2 ring-white/30" style={{ background: `linear-gradient(180deg, ${sp?.cor ?? c!.cor}77, #08122a)` }}>
         {c ? <img src={portraitUrl(c.id)} alt="" className="h-full w-full object-cover object-top" /> : <div className="flex h-full items-center justify-center text-6xl">{sp!.emoji}</div>}
       </div>
       <div className={`${panel} min-h-[9rem] flex-1`}>
@@ -525,7 +527,7 @@ const POS = [
   { slot: 0, label: 'Azul · jogador 1', team: 0 }, { slot: 2, label: 'Azul · jogador 2', team: 0 },
   { slot: 1, label: 'Laranja · jogador 1', team: 1 }, { slot: 3, label: 'Laranja · jogador 2', team: 1 },
 ]
-const LOCAL_CHOICES: (Device | 'cpu')[] = ['cpu', 'kb1', 'kb2', 'kb3', 'gp0', 'gp1', 'gp2', 'gp3']
+const LOCAL_CHOICES: (Device | 'cpu')[] = ['cpu', ...(isTouch ? ['toque' as const] : []), 'kb1', 'kb2', 'kb3', 'gp0', 'gp1', 'gp2', 'gp3']
 const PRESETS: { nome: string; v: (Device | 'cpu')[] }[] = [
   { nome: '1 × 1 (J1 contra J2)', v: ['kb1', 'kb2', 'cpu', 'cpu'] },
   { nome: '2 × CPU (J1 e J2 juntos)', v: ['kb1', 'cpu', 'kb2', 'cpu'] },
@@ -534,7 +536,7 @@ const PRESETS: { nome: string; v: (Device | 'cpu')[] }[] = [
 ]
 
 function LocalPage() {
-  const [dev, setDev] = useState<(Device | 'cpu')[]>(['kb1', 'kb2', 'cpu', 'cpu'])
+  const [dev, setDev] = useState<(Device | 'cpu')[]>(isTouch ? ['toque', 'gp0', 'cpu', 'cpu'] : ['kb1', 'kb2', 'cpu', 'cpu'])
   const [pads, setPads] = useState<boolean[]>([false, false, false, false])
   useEffect(() => { const t = setInterval(() => setPads(gamepadsConnected()), 500); return () => clearInterval(t) }, [])
   const cycle = (slot: number, dir: number) => {
@@ -572,7 +574,7 @@ function LocalPage() {
                 <div className="min-w-0 flex-1">
                   <div className="text-[10px] font-black tracking-widest" style={{ color: TEAMS[p.team].color }}>{p.label.toUpperCase()}</div>
                   <div className="font-black">{d === 'cpu' ? '🤖 CPU' : `${pad >= 0 ? `J${pad + 1} · ` : ''}${DEVICE_LABEL[d]}`}</div>
-                  {d !== 'cpu' && <div className="text-[11px] text-white/60">{hintLine(d)}</div>}
+                  {d !== 'cpu' && d !== 'toque' && <div className="text-[11px] text-white/60">{hintLine(d)}</div>}
                   {gpMissing && <div className="text-[11px] font-bold text-amber-300">controle não detectado: conecte e aperte um botão</div>}
                 </div>
                 <button className={softBtn} onClick={() => cycle(p.slot, -1)}>◀</button>
@@ -638,12 +640,12 @@ function OnlinePage() {
     return (
       <div className="grid max-w-5xl gap-4 md:grid-cols-2">
         <div className={panel}>
-          <div className="fv-title mb-3 text-xl italic">SEU PC</div>
+          <div className="fv-title mb-3 text-xl italic">{isTouch ? 'SEU APARELHO' : 'SEU PC'}</div>
           <label className="mb-1 block text-[10px] font-black tracking-[0.3em] text-white/60">SEU NOME</label>
           <input value={name} maxLength={16} onChange={(e) => saveName(e.target.value)} className="mb-3 w-full rounded-md bg-white/10 px-3 py-2 font-bold text-white outline-none focus:ring-2 focus:ring-yellow-300" />
-          <div className="mb-1 text-[10px] font-black tracking-[0.3em] text-white/60">JOGADORES NESTE PC</div>
+          <div className="mb-1 text-[10px] font-black tracking-[0.3em] text-white/60">JOGADORES NESTE {isTouch ? 'APARELHO' : 'PC'}</div>
           <div className="mb-3 flex gap-2">
-            {[1, 2].map((n) => <button key={n} onClick={() => setLocals(n)} className={`${softBtn} ${locals === n ? '!bg-yellow-300 !text-slate-900' : ''}`}>{n} {n === 1 ? '(teclado ou controle)' : '(WASD + setas / 2 controles)'}</button>)}
+            {[1, 2].map((n) => <button key={n} onClick={() => setLocals(n)} className={`${softBtn} ${locals === n ? '!bg-yellow-300 !text-slate-900' : ''}`}>{n} {n === 1 ? (isTouch ? '(toque ou controle)' : '(teclado ou controle)') : '(WASD + setas / 2 controles)'}</button>)}
           </div>
           <label className="mb-1 block text-[10px] font-black tracking-[0.3em] text-white/60">SERVIDOR</label>
           <input value={url} onChange={(e) => setUrl(e.target.value)} className="mb-1 w-full rounded-md bg-white/10 px-3 py-2 font-mono text-sm text-white outline-none focus:ring-2 focus:ring-yellow-300" />
@@ -853,6 +855,12 @@ export function ControlsPage() {
   const others: [string, Device][] = [['Teclado J2', 'kb2'], ['Teclado J3', 'kb3']]
   return (
     <div className="grid max-w-5xl gap-4">
+      {isTouch && (
+        <div className={panel}>
+          <div className="fv-title mb-2 text-lg italic text-emerald-300">No celular</div>
+          <p className="text-sm text-white/85">Jogue com a tela deitada. O polegar esquerdo, em qualquer ponto da metade esquerda, corre e mira. À direita, <b>ATACAR</b> e <b>DEFENDER</b> mudam de nome com a jogada: <b>DEFENDER</b> recebe, defende o ataque (fica verde na hora certa) e bloqueia na rede; <b>ATACAR</b> saca e corta. Pode apertar antes: segurando, o atleta espera a bola e executa. No ataque e no saque, segure para ganhar força e solte. O botão pequeno levanta para o parceiro ou ataca de cabeça.</p>
+        </div>
+      )}
       <div className={panel}>
         <p className="mb-2 text-sm text-white/85">
           Você controla <b>um jogador</b>; o parceiro joga sozinho e cobre a parte da quadra que você deixa vazia.
@@ -935,14 +943,33 @@ function VoicePicker() {
 
 /* ------------------------------------------------------------------ seleção de duplas */
 
-function SelectScreen() {
-  const { chars, selSlot, diff, set } = useHud()
+const pickSave = (id: string) => {
+  const h = useHud.getState()
+  const chars = pickChar(h.chars, h.selSlot, id)
+  h.set({ chars }); saveChars(chars)
+}
+/** anda pelo elenco inteiro; quem já está escalado troca de lugar com o atual */
+const pickCycle = (dir: number) => {
+  const h = useHud.getState()
+  pickSave(cycleChar(h.chars[h.selSlot], dir))
+}
+const leaveSelect = () => useHud.getState().set({ screen: 'menu', page: pending.kind === 'local' ? 'local' : 'home' })
 
-  const pick = (id: string) => {
-    const c = pickChar(chars, selSlot, id)
-    set({ chars: c })
-    saveChars(c)
-  }
+/** tamanho da janela (o mesmo do Canvas) */
+function useWindowSize() {
+  const [s, setS] = useState(() => ({ w: innerWidth, h: innerHeight }))
+  useEffect(() => {
+    const on = () => setS({ w: innerWidth, h: innerHeight })
+    addEventListener('resize', on)
+    return () => removeEventListener('resize', on)
+  }, [])
+  return s
+}
+
+function SelectScreen() {
+  const chars = useHud((h) => h.chars), selSlot = useHud((h) => h.selSlot), diff = useHud((h) => h.diff)
+  const { w, h } = useWindowSize()
+  const L = selectLayout(w, h, selSlot)
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -953,105 +980,143 @@ function SelectScreen() {
       else if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'Tab') { e.preventDefault(); h.set({ selSlot: SLOT_ORDER[(i + 1) % 4] }) }
       else if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); h.set({ selSlot: SLOT_ORDER[(i + 3) % 4] }) }
       else if (e.code === 'Enter') { e.preventDefault(); startSelected() }
-      else if (e.code === 'Escape' || e.code === 'Backspace') h.set({ screen: 'menu', page: pending.kind === 'local' ? 'local' : 'home' })
+      else if (e.code === 'Escape' || e.code === 'Backspace') leaveSelect()
       else if (/^Digit[1-5]$/.test(e.code)) {
         const c = CHARACTERS[+e.code.slice(5) - 1]
-        if (c) { const nc = pickChar(h.chars, h.selSlot, c.id); h.set({ chars: nc }); saveChars(nc) }
+        if (c) pickSave(c.id)
       }
-    }
-    const pickCycle = (dir: number) => {
-      const h = useHud.getState()
-      let id = h.chars[h.selSlot]
-      for (let n = 0; n < CHARACTERS.length; n++) {
-        id = cycleChar(id, dir)
-        if (!h.chars.includes(id) || id === h.chars[h.selSlot]) break
-      }
-      const nc = pickChar(h.chars, h.selSlot, id)
-      h.set({ chars: nc }); saveChars(nc)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [])
 
-  const active = charById(chars[selSlot])
-  const team = selSlot % 2
   const cpuTeam = [0, 1].some((t) => !pending.control.some((c, i) => c >= 0 && i % 2 === t))
   const humans = pending.control.filter((c) => c >= 0).length
+  const cardW = Math.round(Math.min(L.card * (L.compact ? 0.95 : 0.86), (w - 24 - 4 * 8) / 5))
+
+  const diffs = cpuTeam && (
+    <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/70">
+      <span className="mr-1 tracking-widest">CPU</span>
+      {DIFFS.map(([d, l]) => (
+        <button key={d} onClick={() => useHud.getState().set({ diff: d })} className={`-skew-x-12 px-3 py-1.5 font-black toque:py-2.5 baixa:px-2 ${diff === d ? 'bg-yellow-300 text-slate-900' : 'bg-white/10 text-white hover:bg-white/20'}`}>
+          <span className="inline-block skew-x-12">{l}</span>
+        </button>
+      ))}
+    </div>
+  )
+  const start = (
+    <button onClick={startSelected} className={`${bigBtn} whitespace-nowrap baixa:px-5 baixa:text-lg empe:flex-1 empe:px-4`}>
+      COMEÇAR <span className="text-xs toque:hidden">(ENTER)</span>
+    </button>
+  )
+  const roster = (
+    <div className="flex justify-center gap-2">
+      {CHARACTERS.map((c, i) => {
+        const at = chars.indexOf(c.id)
+        const mine = at === selSlot
+        const team = at >= 0 ? TEAMS[at % 2] : null
+        return (
+          <button key={c.id} onClick={() => pickSave(c.id)} aria-label={c.nome} aria-pressed={mine}
+            className={`relative shrink-0 overflow-hidden rounded-lg transition-transform duration-150 ${mine ? '-translate-y-1.5' : 'hover:-translate-y-1'}`}
+            style={{
+              width: cardW, height: L.card, background: `linear-gradient(180deg, ${c.cor}66, #08122a 90%)`,
+              boxShadow: mine ? `0 0 0 3px ${team!.color}, 0 8px 24px ${team!.color}66` : '0 0 0 1px rgba(255,255,255,.18)',
+            }}>
+            <img src={portraitUrl(c.id)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover object-top" />
+            {!L.compact && (
+              <div className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/90 to-transparent px-1.5 pb-1 pt-4 text-center text-xs font-black text-white empe:text-[10px]">{c.nome}</div>
+            )}
+            <div className="absolute left-1.5 top-0.5 text-[10px] font-black text-white/70 toque:hidden">{i + 1}</div>
+            {team && <div className="absolute right-1 top-1 rounded px-1 text-[9px] font-black text-white" style={{ background: team.color }}>{at % 2 === 0 ? 'AZ' : 'LJ'}{at < 2 ? 1 : 2}</div>}
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  // faixa de cada time: cobre as duas colunas dele
+  const span = (t: 0 | 1) => { const a = L.x[t]!, b = L.x[t + 2]!; return { left: Math.min(a, b) - L.col / 2 + 6, width: L.col * 2 - 12 } }
 
   return (
-    <div className="absolute inset-0 select-none">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-[#050b18]/90 to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-[#050b18]/95 via-[#050b18]/70 to-transparent" />
+    <div className="absolute inset-0 select-none overflow-hidden text-white">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#050b18] to-transparent baixa:h-20" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#050b18] via-[#050b18]/90 to-transparent" style={{ height: h - L.feet + 40 }} />
 
-      <div className="menu-in absolute inset-x-0 top-0 flex items-center justify-between pl-8 pr-28 pt-6">
-        <button onClick={() => useHud.getState().set({ screen: 'menu', page: pending.kind === 'local' ? 'local' : 'home' })} className="flex items-center gap-2 text-xs font-black tracking-widest text-white/60 hover:text-white">
-          <Kbd>ESC</Kbd> VOLTAR
+      {/* cabeçalho: três colunas, o título nunca encosta nos lados */}
+      <div className="safe-x absolute inset-x-0 top-0 grid grid-cols-[1fr_auto_1fr] items-center gap-3 pt-5 baixa:pt-1.5 empe:pt-3" style={{ ['--px' as string]: L.portrait || L.compact ? '12px' : '32px' }}>
+        <button onClick={leaveSelect} className="flex items-center gap-2 justify-self-start py-2 text-xs font-black tracking-widest text-white/70 hover:text-white">
+          <span className="toque:hidden"><Kbd>ESC</Kbd></span><span className="hidden text-lg leading-none toque:inline">‹</span> VOLTAR
         </button>
         <div className="text-center">
-          <div className="fv-title -skew-x-6 text-3xl italic text-white md:text-4xl">SELEÇÃO DE DUPLAS</div>
-          <div className="text-[11px] font-black tracking-[0.4em] text-yellow-300">
-            {humans > 1 ? `${humans} JOGADORES` : `EXIBIÇÃO · CPU ${DIFFS.find((d) => d[0] === diff)![1].toUpperCase()}`} · {arenaById(useHud.getState().arena).nome.toUpperCase()}
-          </div>
+          <div className="fv-title -skew-x-6 whitespace-nowrap text-3xl italic lg:text-4xl baixa:text-lg empe:text-lg">{L.portrait ? 'DUPLAS' : 'SELEÇÃO DE DUPLAS'}</div>
+          {!L.compact && !L.portrait && <div className="text-[11px] font-black tracking-[0.35em] text-yellow-300">{humans > 1 ? `${humans} JOGADORES` : 'EXIBIÇÃO'}</div>}
         </div>
-        <ArenaCycler />
+        {!L.portrait && <div className="justify-self-end pr-28 toque:pr-14"><ArenaCycler /></div>}
       </div>
+      {L.portrait && <div className="absolute inset-x-0 top-14 flex justify-center"><ArenaCycler /></div>}
 
-      <TeamPanel team={0} side="left" />
-      <TeamPanel team={1} side="right" />
-
-      <div className="pointer-events-none absolute inset-x-0 bottom-[226px] text-center">
-        <div className="text-[11px] font-black tracking-[0.4em]" style={{ color: TEAMS[team].color }}>
-          {TEAMS[team].name} · {slotLabel(selSlot)}
+      {!L.portrait && ([0, 1] as const).map((t) => (
+        <div key={t} className="fv-title pointer-events-none absolute border-b-4 pb-0.5 text-center text-base tracking-[0.2em] baixa:hidden" style={{ ...span(t), top: L.top - 38, borderColor: TEAMS[t].color }}>
+          TIME {TEAMS[t].name}
         </div>
-        <div key={active.id} className="menu-in fv-title -skew-x-6 text-5xl italic text-white drop-shadow-[0_4px_12px_rgba(0,0,0,.7)]">{active.nome.toUpperCase()}</div>
-        <div className="text-sm font-semibold text-white/70">{active.estilo}</div>
-      </div>
+      ))}
 
-      <div className="absolute inset-x-0 bottom-[64px] flex justify-center gap-3 px-4">
-        {CHARACTERS.map((c, i) => {
-          const at = chars.indexOf(c.id)
-          const mine = at === selSlot
+      {/* cada posição é uma coluna clicável: o personagem e a placa dele */}
+      {SLOT_ORDER.map((s, i) => {
+        const c = charById(chars[s]), on = s === selSlot, color = TEAMS[s % 2].color, x = L.x[s]
+        const plate = (
+          <>
+            <div className="truncate text-[10px] font-black tracking-[0.15em] baixa:text-[9px] baixa:tracking-wider" style={{ color: s % 2 ? '#ffb066' : '#8fb8ff' }}>{slotLabel(s)}</div>
+            <div className={`truncate font-black leading-tight ${L.compact || L.portrait ? 'text-sm' : on ? 'fv-title text-xl italic' : 'text-lg'}`}>{c.nome}</div>
+            {!L.compact && !L.portrait && <div className="truncate text-[11px] font-semibold text-white/65">{c.estilo}</div>}
+          </>
+        )
+        const plateCls = `rounded-lg border-b-4 px-2 py-1 text-center transition-colors baixa:py-0.5 ${on ? 'bg-[#12264f]' : 'bg-[#0a1428]/85 hover:bg-[#101f40]'}`
+        if (L.portrait) {
+          // em pé: a dupla ativa fica no palco e as 4 posições numa grade 2×2
+          const cw = (w - 24 - 8) / 2
           return (
-            <button
-              key={c.id}
-              onClick={() => pick(c.id)}
-              className={`group relative w-[116px] -skew-x-6 overflow-hidden transition-all duration-150 ${mine ? '-translate-y-3 scale-105' : 'hover:-translate-y-1'}`}
-              style={{ boxShadow: mine ? `0 0 0 3px ${TEAMS[team].color}, 0 10px 30px ${TEAMS[team].color}66` : '0 0 0 1px rgba(255,255,255,.15)' }}
-            >
-              <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, ${c.cor}55, #08122a 85%)` }} />
-              <img src={portraitUrl(c.id)} alt={c.nome} draggable={false} className={`relative aspect-[3/4] w-full skew-x-6 scale-110 object-cover object-top transition ${at >= 0 && !mine ? 'opacity-60' : ''}`} />
-              <div className="absolute inset-x-0 bottom-0 skew-x-6 bg-gradient-to-t from-black/90 to-transparent px-2 pb-1.5 pt-4 text-left">
-                <div className="text-[13px] font-black leading-tight text-white">{c.nome}</div>
-              </div>
-              <div className="absolute left-1.5 top-1 skew-x-6 text-[10px] font-black text-white/60">{i + 1}</div>
-              {at >= 0 && (
-                <div className="absolute right-1 top-1 skew-x-6 rounded px-1 text-[9px] font-black text-white" style={{ background: TEAMS[at % 2].color }}>
-                  {at % 2 === 0 ? 'AZ' : 'LJ'}{at < 2 ? 1 : 2}
-                </div>
-              )}
-            </button>
+            <button key={s} onClick={() => useHud.getState().set({ selSlot: s })} aria-pressed={on} className={`${plateCls} absolute`}
+              style={{ left: 12 + (i >> 1) * (cw + 8), width: cw, top: L.feet + 16 + (i % 2) * 56, height: 50, borderColor: on ? color : `${color}55` }}>{plate}</button>
           )
-        })}
-      </div>
-
-      <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-4 px-8 pb-4 text-[11px] font-bold text-white/55">
-        <div className="flex flex-wrap items-center gap-3">
-          <span><Kbd>←</Kbd><Kbd>→</Kbd> personagem</span>
-          <span><Kbd>↑</Kbd><Kbd>↓</Kbd> jogador</span>
-          <span><Kbd>1</Kbd>–<Kbd>5</Kbd> escolher</span>
-        </div>
-        {cpuTeam && (
-          <div className="flex items-center gap-1.5">
-            <span className="mr-1 tracking-widest">CPU</span>
-            {DIFFS.map(([d, l]) => (
-              <button key={d} onClick={() => set({ diff: d })} className={`-skew-x-12 px-3 py-1 font-black ${diff === d ? 'bg-yellow-300 text-slate-900' : 'bg-white/10 text-white hover:bg-white/20'}`}>
-                <span className="inline-block skew-x-12">{l}</span>
-              </button>
+        }
+        return (
+          <div key={s} className="absolute" style={{ left: x! - L.col / 2, width: L.col, top: L.top, height: L.feet - L.top + 14 + L.plate }}>
+            <button onClick={() => useHud.getState().set({ selSlot: s })} aria-label={`${slotLabel(s)}: ${c.nome}`} aria-pressed={on} className="absolute inset-0 flex items-end !outline-none">
+              <div className={`${plateCls} mx-1.5 min-w-0 flex-1`} style={{ height: L.plate, borderColor: on ? color : `${color}55` }}>{plate}</div>
+            </button>
+            {on && [-1, 1].map((d) => (
+              <button key={d} onClick={() => pickCycle(d)} aria-label={d < 0 ? 'Personagem anterior' : 'Próximo personagem'}
+                className={`absolute top-[45%] flex h-11 w-9 items-center justify-center rounded-md bg-black/55 text-sm hover:bg-black/80 ${d < 0 ? 'left-0' : 'right-0'}`}>{d < 0 ? '◀' : '▶'}</button>
             ))}
           </div>
-        )}
-        <button onClick={startSelected} className={bigBtn}>COMEÇAR <span className="text-xs">(ENTER)</span></button>
-      </div>
+        )
+      })}
+
+      {L.compact ? (
+        <div className="safe-x absolute inset-x-0 bottom-2 flex items-center justify-between gap-3" style={{ ['--px' as string]: '12px' }}>
+          <div className="min-w-0">{diffs}</div>{roster}{start}
+        </div>
+      ) : (
+        <>
+          <div className="absolute inset-x-0" style={{ bottom: L.foot + 12 }}>{roster}</div>
+          {L.portrait ? (
+            <div className="absolute inset-x-3 flex flex-col items-center gap-2" style={{ bottom: 'max(10px, env(safe-area-inset-bottom))' }}>
+              {diffs}<div className="flex w-full px-3">{start}</div>
+            </div>
+          ) : (
+            <div className="safe-x absolute inset-x-0 bottom-0 grid grid-cols-[1fr_auto_1fr] items-center gap-4 pb-3 text-[11px] font-bold text-white/60" style={{ ['--px' as string]: '32px' }}>
+              <div className="flex items-center gap-3 toque:invisible">
+                <span><Kbd>←</Kbd><Kbd>→</Kbd> personagem</span>
+                <span><Kbd>↑</Kbd><Kbd>↓</Kbd> jogador</span>
+                <span className="hidden xl:inline"><Kbd>1</Kbd>–<Kbd>5</Kbd> escolher</span>
+              </div>
+              <div>{diffs}</div>
+              <div className="justify-self-end">{start}</div>
+            </div>
+          )}
+        </>
+      )}
     </div>
   )
 }
@@ -1063,45 +1128,11 @@ function ArenaCycler() {
   return (
     <div className="flex items-center gap-1 text-xs font-black text-white">
       <button className={softBtn} onClick={() => go(-1)}>◀</button>
-      <div className="w-40 text-center leading-tight">
+      <div className="w-40 text-center leading-tight baixa:w-28 baixa:text-[11px]">
         <div className="text-[9px] tracking-[0.3em] text-white/50">ARENA</div>
         {arenaById(arena).nome}
       </div>
       <button className={softBtn} onClick={() => go(1)}>▶</button>
-    </div>
-  )
-}
-
-function TeamPanel({ team, side }: { team: 0 | 1; side: 'left' | 'right' }) {
-  const { chars, selSlot, set } = useHud()
-  const color = TEAMS[team].color
-  const slots = team === 0 ? [0, 2] : [1, 3]
-  return (
-    <div className={`menu-in absolute top-28 w-[min(300px,28vw)] ${side === 'left' ? 'left-8' : 'right-8'}`}>
-      <div className="-skew-x-12 px-4 py-1.5" style={{ background: `linear-gradient(90deg, ${color}, ${color}99)` }}>
-        <div className={`fv-title skew-x-12 text-lg tracking-widest text-white ${side === 'right' ? 'text-right' : ''}`}>TIME {TEAMS[team].name}</div>
-      </div>
-      <div className="mt-2 flex flex-col gap-2">
-        {slots.map((s) => {
-          const c = charById(chars[s])
-          const on = s === selSlot
-          return (
-            <button
-              key={s}
-              onClick={() => set({ selSlot: s })}
-              className={`flex items-center gap-3 border-l-4 bg-[#0a1428]/80 p-2 text-left backdrop-blur transition ${on ? 'translate-x-1 bg-[#0f1d3a]/95' : 'opacity-80 hover:opacity-100'} ${side === 'right' ? 'flex-row-reverse border-l-0 border-r-4 text-right' : ''}`}
-              style={{ borderColor: on ? color : 'transparent', boxShadow: on ? `0 0 24px ${color}55` : undefined }}
-            >
-              <img src={portraitUrl(c.id)} alt="" draggable={false} className="h-14 w-14 rounded object-cover object-top" style={{ background: `${c.cor}44` }} />
-              <div className="min-w-0 flex-1">
-                <div className="text-[10px] font-black tracking-[0.2em]" style={{ color }}>{slotLabel(s)}</div>
-                <div className="truncate text-base font-black text-white">{c.nome}</div>
-                <div className="truncate text-[11px] text-white/55">{c.estilo}</div>
-              </div>
-            </button>
-          )
-        })}
-      </div>
     </div>
   )
 }

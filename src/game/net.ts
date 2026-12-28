@@ -205,8 +205,8 @@ export function startOnline() {
 
 /** dispositivos do jogador local `l` desta máquina */
 export function localDevices(l: number, locals: number): Device[] {
-  if (locals <= 1) return ['kb1', 'kb2', 'gp0', 'gp1']
-  return l === 0 ? ['kb1', 'gp0'] : ['kb2', 'gp1']
+  if (locals <= 1) return ['kb1', 'kb2', 'gp0', 'gp1', 'toque']
+  return l === 0 ? ['kb1', 'gp0', 'toque'] : ['kb2', 'gp1']
 }
 
 /* ------------------------------------------------------------------ mensagens */
@@ -371,6 +371,9 @@ function onBinary(buf: ArrayBuffer) {
 /** atraso de desenho (ms): ~1,5 intervalo de envio, para sempre ter 2 estados para interpolar */
 const DELAY = 55
 const tmpQ = { x: 0, y: 0, z: 0, w: 0 }
+
+/** pad da partida online que o jogador local l controla (undefined = nenhum) */
+export const padOnline = (l: number): number | undefined => myPads[l]
 
 /** convidado: escreve no jogo local o estado interpolado do host e manda a entrada local */
 export function clientTick() {

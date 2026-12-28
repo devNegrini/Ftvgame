@@ -10,6 +10,7 @@ import { playVibe, setMusic } from './game/music'
 import { setNarrator } from './game/narrator'
 import { arenaById } from './game/arenas'
 import { startSession, session } from './game/session'
+import { preloadCast } from './components/Lineup'
 import { CAM_KEY, CAM_MODES, savePref, useHud } from './game/store'
 
 /** trilha: bossa no menu (alta); na partida, o clima da arena (baixa, por baixo da torcida) */
@@ -29,6 +30,8 @@ export default function App() {
     const h0 = useHud.getState()
     setSfxVolume(h0.sfxVol)
     setNarrator(h0.narrator)
+    // o elenco baixa com o menu parado: a seleção de duplas abre com todos prontos
+    const preload = setTimeout(preloadCast, 1200)
     const off = installInput()
     const offPad = installGamepadMenu()
     // o navegador só libera áudio depois de um gesto: começa a trilha no primeiro clique/tecla
@@ -76,7 +79,7 @@ export default function App() {
     }
     window.addEventListener('blur', onBlur)
     return () => {
-      off(); offPad(); unsub()
+      off(); offPad(); unsub(); clearTimeout(preload)
       window.removeEventListener('keydown', onKey); window.removeEventListener('blur', onBlur)
       window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock)
     }

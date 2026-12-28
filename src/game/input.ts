@@ -1,4 +1,5 @@
 import type { Input } from './types'
+import { isTouch } from './touch'
 
 const held = new Set<string>()
 const edge = new Set<string>()
@@ -12,11 +13,13 @@ const edge = new Set<string>()
  *  - kb1: WASD + K/Espaço (tocar) + J (colocar) + I (devolver)
  *  - kb2: setas + Shift dir./Ctrl dir./Enter (tocar) + . (colocar) + ; (devolver)
  *  - kb3: Numpad 8 4 5 6 + Numpad 2 (tocar) + Numpad 1 (colocar) + Numpad 3 (devolver)
+ *  - toque: analógico virtual e três botões na tela do celular (TouchControls)
  *  - gp0..gp3: analógico/direcional move · A/✕ (ou RB/RT) tocar · X/□ (ou LB) colocar · Y/△ (ou B/○, LT) devolver
  */
-export type Device = 'kb1' | 'kb2' | 'kb3' | 'gp0' | 'gp1' | 'gp2' | 'gp3'
+export type Device = 'toque' | 'kb1' | 'kb2' | 'kb3' | 'gp0' | 'gp1' | 'gp2' | 'gp3'
 export const DEVICES: Device[] = ['kb1', 'kb2', 'kb3', 'gp0', 'gp1', 'gp2', 'gp3']
 export const DEVICE_LABEL: Record<Device, string> = {
+  toque: 'Toque na tela',
   kb1: 'Teclado · WASD', kb2: 'Teclado · Setas', kb3: 'Teclado · Numérico',
   gp0: 'Controle 1', gp1: 'Controle 2', gp2: 'Controle 3', gp3: 'Controle 4',
 }
@@ -37,6 +40,7 @@ export const KEYMAPS: Record<'kb1' | 'kb2' | 'kb3', Keys> = {
 }
 /** nome curto das teclas de cada ação (HUD e tela de controles) */
 export const KEY_HINT: Record<Device, { move: string; touch: string; place: string; ret: string }> = {
+  toque: { move: 'ANALÓG.', touch: 'ATACAR', place: 'LEVANTAR', ret: 'MANDAR' },
   kb1: { move: 'WASD', touch: 'K', place: 'J', ret: 'I' },
   kb2: { move: 'SETAS', touch: 'SHIFT DIR.', place: '.', ret: ';' },
   kb3: { move: 'NUM 8456', touch: 'NUM 2', place: 'NUM 1', ret: 'NUM 3' },
@@ -61,7 +65,7 @@ export function installInput() {
     held.add(e.code)
   }
   const up = (e: KeyboardEvent) => held.delete(e.code)
-  const blur = () => held.clear()
+  const blur = () => { held.clear(); releaseTouch() }
   window.addEventListener('keydown', guard, true)
   window.addEventListener('keyup', guard, true)
   window.addEventListener('keydown', down)
@@ -135,7 +139,7 @@ export function activeDevice(devs: Device[]): Device {
   if (bestT < 0) {
     // ninguém usou nada ainda: controle conectado tem preferência
     const gp = devs.find((d) => d.startsWith('gp') && pads[+d.slice(2)]?.connected)
-    return gp ?? devs[0] ?? 'kb1'
+    return gp ?? (isTouch && devs.includes('toque') ? 'toque' : devs[0]) ?? 'kb1'
   }
   return best ?? devs[0] ?? 'kb1'
 }
@@ -152,12 +156,39 @@ export const gpEdge = (i: number, b: number) => !!pads[i]?.edges.has(b)
 export const gpFresh = (i: number, b: number) => !!pads[i]?.buttons[b] && !pads[i]?.prev[b]
 export const gpAxes = (i: number) => pads[i]?.axes ?? [0, 0]
 
+/* ------------------------------------------------------------------ toque na tela (celular) */
+
+export type TouchBtn = 'touch' | 'place' | 'ret'
+const tela = { x: 0, y: 0, held: new Set<TouchBtn>(), edges: new Set<TouchBtn>() }
+/** analógico virtual: x para a direita, y para cima (-1..1) */
+export function touchStick(x: number, y: number) {
+  tela.x = x; tela.y = y
+  if (x || y) lastAct.toque = performance.now()
+}
+export function touchButton(b: TouchBtn, on: boolean) {
+  if (!on) { tela.held.delete(b); return }
+  tela.held.add(b); tela.edges.add(b)
+  lastAct.toque = performance.now()
+}
+export function releaseTouch() { tela.x = tela.y = 0; tela.held.clear() }
+export const consumeTouchEdge = () => { const had = tela.edges.size > 0; tela.edges.clear(); return had }
+
 /* ------------------------------------------------------------------ leitura por dispositivo */
 
 /** estado cru de um dispositivo: direcional na tela (sx direita, sy para cima) e botões */
 interface Raw { sx: number; sy: number; jump: boolean; attack: boolean; pass: boolean; send: boolean; hold: boolean }
 
 function readDevice(d: Device, r: Raw) {
+  if (d === 'toque') {
+    r.sx += tela.x
+    r.sy += tela.y
+    r.jump ||= tela.held.has('touch')
+    r.attack ||= tela.edges.has('touch')
+    r.pass ||= tela.edges.has('place')
+    r.send ||= tela.edges.has('ret')
+    r.hold ||= tela.held.has('place') || tela.held.has('ret')
+    return
+  }
   if (d.startsWith('kb')) {
     const k = KEYMAPS[d as 'kb1']
     r.sx += (any(k.right) ? 1 : 0) - (any(k.left) ? 1 : 0)
@@ -226,10 +257,13 @@ export const consumeAnyGpEdge = (b: number) => {
 export function resetInput() {
   edge.clear()
   held.clear()
+  releaseTouch()
+  tela.edges.clear()
   for (const s of pads) s.edges.clear()
 }
 
 export const clearEdges = () => {
   edge.clear()
+  tela.edges.clear()
   for (const s of pads) s.edges.clear()
 }
