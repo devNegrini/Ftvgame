@@ -336,6 +336,26 @@ export function makeDustPuff() {
   return tex(c, true)
 }
 
+/** anel no chão com bordas suaves e brilho para dentro (indicador do jogador) */
+export function makeSoftRing(inner = 0.74, glow = 0.3) {
+  const N = 256, c = document.createElement('canvas')
+  c.width = c.height = N
+  const x = c.getContext('2d')!, img = x.createImageData(N, N)
+  const sm = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const r = Math.hypot(i - N / 2 + 0.5, j - N / 2 + 0.5) / (N / 2)
+    const line = sm(inner, inner + 0.05, r) * (1 - sm(0.9, 0.97, r))
+    const fill = r < inner + 0.05 ? Math.pow(r / inner, 5) * glow : 0
+    const o = (j * N + i) * 4
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = 255
+    img.data[o + 3] = Math.round(255 * Math.min(1, Math.max(line, fill)))
+  }
+  x.putImageData(img, 0, 0)
+  const t = new THREE.CanvasTexture(c)
+  t.anisotropy = 8
+  return t
+}
+
 export function makeRing() {
   const S = 128
   const c = canvas(S)

@@ -24,7 +24,7 @@ export const SHARK_T = { tuck: 0.1, scissor: 0.21, hold: 0.27, whip: 0.37, end: 
 export function createAnim(id: number): Anim {
   return {
     rig: createRig(), pose: newPose(), target: newPose(),
-    ang: id % 2 === 0 ? Math.PI / 2 : -Math.PI / 2, phase: id * 2.1, tilt: 0, air: 0, landT: 0,
+    ang: id % 2 === 0 ? Math.PI / 2 : -Math.PI / 2, phase: id * 2.1, tilt: 0, lean: 0, ready: 0, over: { w: 0, yaw: null, pose: newPose() }, air: 0, landT: 0,
     action: 'none', actW: 0, reach: 0, kick: 0, z: 0,
     c: {
       toe: [v3(), v3()], instep: [v3(), v3()], knee: [v3(), v3()], hip: [v3(), v3()],
@@ -36,7 +36,7 @@ export function createAnim(id: number): Anim {
 /* ------------------------------------------------------------------ */
 /* Queda depois da bicicleta: deitado de costas na areia → sentado → de pé */
 
-const lieKey = (() => {
+export const lieKey = (() => {
   const q = newPose()
   q.hipsY = 0.193 - HIPS_Y; q.hipsX = -1.45; q.spineX = 0.08; q.neckX = 0.5; q.headX = 0.1
   for (let i = 0; i < 2; i++) {
@@ -45,7 +45,7 @@ const lieKey = (() => {
   }
   return q
 })()
-const sitKey = (() => {
+export const sitKey = (() => {
   const q = newPose()
   q.hipsY = 0.243 - HIPS_Y; q.hipsX = -0.25; q.spineX = 0.35; q.neckX = -0.1
   for (let i = 0; i < 2; i++) {
@@ -103,7 +103,7 @@ function sharkKeys(k: number) {
   setArm(land, 0, -0.7, 0.6, 0, -0.4); setArm(land, 1, -0.7, 0.6, 0, -0.4)
   return { tuck, scissor, whip, land }
 }
-const SHARK = [sharkKeys(0), sharkKeys(1)]
+export const SHARK = [sharkKeys(0), sharkKeys(1)]
 
 /* ------------------------------------------------------------------ */
 /* Saque: chute com o peito do pé na bola do montinho                  */
@@ -175,6 +175,7 @@ function sharkPose(out: Pose, k: number, t: number, base: Pose) {
 
 function anticipate(g: Game, p: Player): { act: Action; w: number; hy: number } {
   const none = { act: 'none' as Action, w: 0, hy: 0 }
+  if (g.mode === 'altinha') return none // a altinha tem os seus próprios movimentos (manobras.ts)
   if (g.phase !== 'play' || p.attackT >= 0) return none
   const b = g.ball
   const G = g.gravity
@@ -241,6 +242,41 @@ function anticipate(g: Game, p: Player): { act: Action; w: number; hy: number } 
 
 /* ------------------------------------------------------------------ */
 
+const mood = newPose()
+/**
+ * Reação ao ponto: quem ganhou comemora (soco no ar, braços abertos ou saltinhos), quem perdeu
+ * baixa a cabeça ou põe as mãos na cintura. O gesto muda a cada ponto e entra depois que a bola morre.
+ */
+function moodPose(q: Pose, g: Game, p: Player) {
+  if (p.downT > 0 || p.attackT >= 0 || !p.onGround || (g.pointWinner === null && g.matchWinner === null && g.mode !== 'altinha')) return
+  const over = g.phase === 'over'
+  const won = g.mode === 'altinha' ? g.matchWinner !== null : (g.phase === 'over' || g.pointWinner === null ? g.matchWinner : g.pointWinner) === p.team
+  const w = (over ? 1 : ramp(g.phaseT, 0.12 + 0.08 * p.slot, 0.42)) * (1 - 0.8 * Math.min(1, Math.hypot(p.vx, p.vz) / 3))
+  if (w <= 0) return
+  const t = g.time * 8.5 + p.id * 1.3
+  const kind = (g.score[0] + g.score[1] + p.id) % 3
+  copyPose(mood, q)
+  if (won) {
+    const hop = Math.max(0, Math.sin(t)), pump = Math.sin(t)
+    mood.hipsY = -0.05 + 0.09 * hop; mood.spineX = -0.1; mood.neckX = -0.12; mood.hipsX = 0
+    for (let i = 0; i < 2; i++) setLeg(mood, i, -0.24 + 0.2 * hop, 0.14, 0.12, 0.5 - 0.42 * hop, -0.1 + 0.4 * hop)
+    if (kind === 0) { // soco no ar
+      setArm(mood, 0, -2.55 + 0.25 * pump, 0.3, 0, -0.75 - 0.35 * pump); setArm(mood, 1, -0.5, 0.35, 0, -1.7)
+      mood.spineZ = -0.1
+    } else if (kind === 1) { // braços abertos para a torcida
+      for (let i = 0; i < 2; i++) setArm(mood, i, -0.35, 1.75 + 0.15 * pump, 0.4, -0.35)
+      mood.spineX = -0.18
+    } else for (let i = 0; i < 2; i++) setArm(mood, i, -2.75 + 0.12 * pump, 0.35, 0, -0.25) // dois braços para cima
+  } else if (kind === 1) { // mãos na cintura, olhando a areia
+    mood.spineX = 0.1; mood.neckX = 0.35; mood.headX = 0.12
+    for (let i = 0; i < 2; i++) setArm(mood, i, 0.42, 0.75, -0.9, -1.45)
+  } else { // ombros caídos
+    mood.spineX = 0.26; mood.chestX = 0.1; mood.neckX = 0.42; mood.headX = 0.15; mood.hipsY = -0.03
+    for (let i = 0; i < 2; i++) { setArm(mood, i, -0.12, 0.12, 0, -0.15); setLeg(mood, i, -0.1, 0.06, 0, 0.22, -0.1) }
+  }
+  lerpPose(q, q, mood, w)
+}
+
 const base = newPose()
 const tmp = newPose()
 const wp = new THREE.Vector3()
@@ -261,7 +297,7 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   a.z = p.z
 
   // direção do corpo (suavizada): bola, corrida ou rede
-  const tgt = desiredYaw(g, p, a.ang)
+  const tgt = a.over.yaw ?? desiredYaw(g, p, a.ang)
   a.ang += angDiff(tgt, a.ang) * Math.min(1, 14 * dt)
   const fx = Math.sin(a.ang), fz = Math.cos(a.ang)
 
@@ -276,28 +312,47 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   // ------------------------------------------------ base: parado / corrida na areia
   const sp = Math.hypot(p.vx, p.vz)
   const run = p.onGround ? Math.min(1, sp / RUN_V) : 0
-  if (sp > 0.3 && p.onGround) a.phase += dt * (9.5 + sp * 1.15) // passo curto e cadência alta
+  // velocidade no referencial do corpo: para a frente e para o lado (de costas as pernas andam ao contrário)
+  const vf = (p.vx * fx + p.vz * fz) / RUN_V, vl = (p.vx * fz - p.vz * fx) / RUN_V
+  if (sp > 0.3 && p.onGround) a.phase += dt * (9.5 + sp * 1.15) * (vf < -0.15 && -vf > Math.abs(vl) ? -1 : 1) // passo curto e cadência alta
   a.air += ((p.onGround ? 0 : 1) - a.air) * Math.min(1, 12 * dt)
-  const tiltT = clamp((p.vx * fx + p.vz * fz) / RUN_V, -1, 1) * 0.3
+  const tiltT = clamp(vf, -1, 1) * 0.3
   a.tilt += (tiltT - a.tilt) * Math.min(1, 9 * dt)
+  a.lean += (clamp(vl, -1, 1) - a.lean) * Math.min(1, 9 * dt)
 
-  const breath = Math.sin(g.time * 3 + p.id)
-  base.hipsY = -0.03 * (1 - run) * (0.5 + 0.5 * breath)
-  base.hipsX = a.tilt * 0.55 + run * 0.08
-  base.hipsZ = 0; base.hipsYaw = 0
-  base.spineX = a.tilt * 0.35 + run * 0.14 // tronco levemente à frente
-  base.spineZ = 0; base.spineY = 0
-  base.chestX = 0; base.neckX = -a.tilt * 0.4 - run * 0.12; base.headX = 0
+  // postura de espera: com a bola em jogo, joelhos dobrados e braços à frente, pronto para sair;
+  // fora do lance, solto, trocando o peso de perna
+  a.ready += ((g.phase === 'play' && p.downT <= 0 ? 1 : 0) - a.ready) * Math.min(1, 5 * dt)
+  const still = 1 - run
+  const rd = a.ready * still, lz = (1 - a.ready) * still
+  const breath = Math.sin(g.time * 2.6 + p.id * 1.7)
+  const bob = Math.sin(g.time * 7.5 + p.id * 2.3) // balanço curto na ponta dos pés
+  const sway = Math.sin(g.time * 0.9 + p.id * 2.1) // troca de peso, lenta
+  base.hipsY = -still * (0.012 + 0.008 * breath) - rd * (0.055 + 0.014 * bob) - lz * 0.012 * Math.abs(sway)
+  base.hipsX = a.tilt * 0.55 + run * 0.08 + rd * 0.1
+  base.hipsZ = lz * 0.05 * sway + rd * 0.03 * sway - a.lean * 0.16
+  base.spineX = a.tilt * 0.35 + run * 0.14 + rd * (0.12 + 0.015 * breath) - lz * 0.02 * breath
+  base.spineZ = -lz * 0.07 * sway - rd * 0.03 * sway - a.lean * 0.1
+  // corrida: o quadril gira com a perna que avança e os ombros giram ao contrário
+  const twist = Math.sin(a.phase) * run
+  base.hipsYaw = -0.16 * twist
+  base.spineY = 0.36 * twist + lz * 0.06 * sway
+  base.chestX = still * 0.02 * breath
+  base.neckX = -a.tilt * 0.4 - run * 0.12 - rd * 0.2; base.headX = 0
+  const fwd = clamp(Math.abs(vf) * 1.6, 0, 1) // correndo de lado a passada abre em vez de avançar
   for (let i = 0; i < 2; i++) {
     const ph = a.phase + i * Math.PI
     const sw = Math.sin(ph), cw = Math.cos(ph)
     // joelhos altos: avanço grande, recuo curto
-    const flex = run * (sw > 0 ? -1.05 * sw : -0.32 * sw)
-    const knee = 0.16 + run * (Math.max(0, cw) * 1.55 + 0.2)
-    setLeg(base, i, flex, 0.04, 0, knee, run * 0.35 * Math.max(0, cw))
-    // braço oposto à perna, cotovelo a ~90° na corrida
-    // parado: braços soltos ~15° afastados do corpo e cotovelos levemente dobrados (mãos fora dos bolsos)
-    setArm(base, i, run * 0.95 * sw + 0.08 * (1 - run), 0.26 - run * 0.09, 0, -0.42 - run * 0.68)
+    const flex = run * (sw > 0 ? -1.05 * sw : -0.32 * sw) * (0.45 + 0.55 * fwd)
+    const knee = 0.16 + run * (Math.max(0, cw) * 1.55 * (0.6 + 0.4 * fwd) + 0.2)
+    const side = i === 0 ? 1 : -1
+    const load = lz * (0.5 + 0.5 * sway * side) // perna sem peso dobra um pouco
+    setLeg(base, i, flex - rd * (0.3 + 0.03 * bob) - load * 0.1,
+      0.04 + rd * 0.13 + Math.abs(a.lean) * run * (0.1 + 0.22 * sw * Math.sign(a.lean) * side) - side * base.hipsZ * still, rd * 0.18,
+      knee + rd * (0.42 + 0.06 * bob) + load * 0.18, run * 0.35 * Math.max(0, cw) - rd * 0.14 - load * 0.08)
+    // braço oposto à perna, cotovelo a ~90° na corrida; na espera, à frente do corpo e um pouco abertos
+    setArm(base, i, run * 0.95 * sw + 0.08 * lz - rd * (0.42 + 0.05 * bob * side) + lz * 0.04 * breath, 0.26 - run * 0.09 + rd * 0.16, 0, -0.42 - run * 0.68 - rd * 0.5 + lz * 0.05 * sway)
   }
   base.hipsY -= run * (0.05 + 0.035 * Math.cos(2 * a.phase))
 
@@ -361,12 +416,18 @@ export function updateAnim(g: Game, p: Player, dt: number) {
     }
   }
 
+  // ------------------------------------------------ ponto encerrado: comemora ou lamenta
+  if (g.phase === 'point' || g.phase === 'over') moodPose(q, g, p)
+
   // ------------------------------------------------ bicicleta: cai de costas, senta e levanta
   if (p.downT > 0) downPose(q, CHARGE.downT - p.downT)
 
+  // ------------------------------------------------ altinha: a manobra manda na pose
+  if (a.over.w > 0) lerpPose(q, q, a.over.pose, a.over.w)
+
   // ------------------------------------------------ suavização e aplicação no rig
   const kicking = p.serveT > SERVE.runup - 0.25 && p.serveT < SERVE.runup + 0.35
-  const lambda = p.attackT >= 0 || kicking ? 34 : hitAct !== 'none' ? 30 : a.actW > 0.05 ? 18 : 13
+  const lambda = a.over.w > 0.5 ? 60 : p.attackT >= 0 || kicking ? 34 : hitAct !== 'none' ? 30 : a.actW > 0.05 ? 18 : 13
   dampPose(a.pose, q, lambda, dt)
 
   const r = a.rig
@@ -391,7 +452,7 @@ export function updateAnim(g: Game, p: Player, dt: number) {
 }
 
 /** Peito: extensão lombar ~35°, peito para cima/frente, braços abertos, joelhos amortecendo */
-function poseChest(q: Pose, hit: number) {
+export function poseChest(q: Pose, hit: number) {
   q.hipsX = 0.12 - 0.05 * hit
   q.hipsY = -0.1 + 0.08 * hit
   q.spineX = -0.6 + 0.2 * hit // ~34° de extensão; no contato o peito empurra para cima
@@ -406,7 +467,7 @@ function poseChest(q: Pose, hit: number) {
 }
 
 /** Chapa: perna de apoio plantada, quadril girando, perna de ataque abduzida ~60° e tornozelo a 90° */
-function poseChapa(q: Pose, k: number, reach: number, hit: number, grounded: boolean) {
+export function poseChapa(q: Pose, k: number, reach: number, hit: number, grounded: boolean) {
   const o = 1 - k
   const sk = k === 0 ? 1 : -1
   q.hipsYaw = sk * (0.32 + 0.1 * hit)
@@ -427,7 +488,7 @@ function poseChapa(q: Pose, k: number, reach: number, hit: number, grounded: boo
 }
 
 /** Cabeçada: pescoço e tronco armam para trás e estendem rápido para frente no contato */
-function poseHeader(q: Pose, hit: number, air: number) {
+export function poseHeader(q: Pose, hit: number, air: number) {
   q.spineX = -0.28 + 0.75 * hit
   q.hipsX = q.hipsX * 0.5 - 0.05 + 0.15 * hit
   q.chestX = -0.08 + 0.2 * hit

@@ -18,10 +18,25 @@ Menu em grade (mouse, setas + Enter / Esc, ou controle: direcional + A / B):
 | **Rei da Praia** | Você + 3 jogadores, 3 jogos até 7 trocando de dupla; cada um soma os pontos da sua dupla. |
 | **Exibição** | Partida rápida contra a CPU (seleção de duplas em 3D + escolha da arena). |
 | **2 a 4 jogadores** | No mesmo PC: cada posição pode ser CPU, teclado (WASD, setas, IJKL) ou controle 1–4. |
-| **Minigames** | Saque no Alvo, Altinha (sequência com o parceiro, 3 vidas) e Ataque no Alvo, com recordes. |
+| **Minigames** | Saque no Alvo, Altinha (roda de 4, por manobras) e Ataque no Alvo, com recordes. |
 | **Online** | Até 4 computadores (cada um com 1 ou 2 jogadores): 4 PCs, 2+1+1, 2 e 2… |
 | **Treino** | Contra a CPU fácil, sem placar final. |
 | **Minha ficha** | Jogos, vitórias, Sharks, bloqueios, aces, títulos e recordes. |
+
+### Altinha
+Roda de 4 na areia, sem rede (`src/game/altinha.ts`), no formato dos torneios: 2 minutos de apresentação, nota por manobra
+e −5 por queda. Num ginásio, a altinha vai para Ipanema e a arena escolhida volta depois.
+
+| Botão | Bola normal | Bola alta (levantada) |
+|---|---|---|
+| **Tocar** (`K`) | chapa, coxa, peito ou cabeça, conforme a bola (1) | corte de cabeça (10) |
+| **Levantar** (`J`) | bola alta para um companheiro atacar | idem |
+| **Manobra** (`I`) | letra (5) · lados: voleio (15) · baixo: escorpião (15) | bicicleta (15) · cima: Shark (12) · lados: voleio · baixo: escorpião |
+
+O direcional escolhe para quem a bola vai (nas manobras, qual delas). Segure e **solte no anel verde**: no tempo certo vale
+×1,5; segurando até o contato a manobra pode espirrar. A manobra vale cheio na primeira vez e cada vez menos ao repetir;
+defender um ataque soma 2 e cada 10 toques sem cair somam 5. Os movimentos (`src/game/manobras.ts`) são poses-chave, e o
+ponto de contato com a bola é medido no esqueleto.
 
 ### Online
 Quem cria a sala roda o jogo (host autoritativo); os outros mandam os comandos e recebem o estado ~30×/s
@@ -98,7 +113,8 @@ Cada `.glb` tem o mesmo esqueleto do rig do jogo; `src/components/PlayerModel.ts
 
 ### Personagens realistas e torcida
 - `assets/blender/gerar_personagens_realistas.py` — **gerador em uso**: personagens no estilo das artes de
-  `assets/referencias/` sobre humanos do **MPFB2 / MakeHuman** (assets CC0). Cabeça maior e corpo engrossado por
+  `assets/referencias/` sobre humanos do **MPFB2 / MakeHuman** (assets CC0). Cabeça moldada nas medidas de cada arte
+  (`HEAD_ART`: olhos, boca, queixo, mandíbula, pescoço); cabeça maior e corpo engrossado por
   personagem (`STYLE`), rosto da própria arte projetado na cabeça (alinhado por olhos, boca e queixo em `ART_SPEC`),
   cabelo, bigode, faixa, debrum e acessórios esculpidos, estampa da bermuda do Cauã tirada da arte. Pesos de animação
   do MPFB mapeados para o esqueleto do jogo (`src/game/rig.ts`).

@@ -273,6 +273,8 @@ export function Sand() {
           onUpdate={(m: THREE.MeshStandardMaterial) => { if (!m.userData.areia) { m.userData.areia = true; addSandDetail(m, { x: halfW, z: halfD }); m.needsUpdate = true } }} />
       </mesh>
       {/* fitas da quadra */}
+      {/* (a altinha é na areia livre, sem marcação) */}
+      {fute && <>
       <Tape pos={[0, 0.014, halfD]} size={[halfW * 2 + 0.05, 0.012, 0.05]} />
       <Tape pos={[0, 0.014, -halfD]} size={[halfW * 2 + 0.05, 0.012, 0.05]} />
       <Tape pos={[-halfW, 0.014, 0]} size={[0.05, 0.012, halfD * 2]} />
@@ -283,6 +285,7 @@ export function Sand() {
           <meshStandardMaterial color="#d9d9d9" metalness={0.6} roughness={0.4} />
         </mesh>
       ))}
+      </>}
       {fute && <Tape pos={[0, 0.014, 0]} size={[0.035, 0.01, halfD * 2]} />}
     </group>
   )
