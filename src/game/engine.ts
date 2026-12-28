@@ -11,7 +11,7 @@
  *    para a rede perto dela o jogador manda direto. O 3º toque sempre vai para o outro lado.
  */
 import {
-  VIAGEM, ATTACK_CD, ATTACK_DUR, ATTACK_WIN, SHARK_R, BALL_DRAG, BALL_HIT_R, BALL_R, BLOCK, BUFFER, COURT, DEFENSE, GRAVITY, HEADER, HIT_CD,
+  VIAGEM, ATTACK_CD, ATTACK_DUR, ATTACK_WIN, SHARK_JUMP_V, SHARK_R, BALL_DRAG, BALL_HIT_R, BALL_R, BLOCK, BUFFER, COURT, DEFENSE, GRAVITY, HEADER, HIT_CD,
   CHARGE, WINDOW, JUMP_V, MATE_GAP, POINT_DUR, PLAYER_G, RELEASE, RUN_ACC, RUN_OUT, RUN_V, SERVE, SHARK_STRIKE_T, WIN_SCORE,
 } from './constants'
 import { assistHuman, runAI } from './ai'
@@ -706,7 +706,7 @@ function updatePlayer(g: Game, p: Player, dt: number) {
     p.attackT = 0
     p.attackCd = ATTACK_CD
     p.attackBuf = 0
-    if (p.onGround) { p.vy = 10.4; p.onGround = false }
+    if (p.onGround) { p.vy = SHARK_JUMP_V; p.onGround = false }
     p.jumpT = -1
     g.emit({ type: 'attack', player: p.id })
   }

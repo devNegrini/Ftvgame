@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three'
 import { ATTACK_DUR, CHARGE, RUN_V, SERVE } from './constants'
-import { applyPose, copyPose, createRig, dampPose, lerpPose, newPose, setArm, setLeg, type Pose } from './rig'
+import { HIPS_Y, applyPose, copyPose, createRig, dampPose, lerpPose, newPose, setArm, setLeg, type Pose } from './rig'
 import { angDiff, ballAt, desiredYaw, teamDir } from './geom'
 import type { Action, Anim, Game, Player, Vec3 } from './types'
 
@@ -38,7 +38,7 @@ export function createAnim(id: number): Anim {
 
 const lieKey = (() => {
   const q = newPose()
-  q.hipsY = -0.95; q.hipsX = -1.45; q.spineX = 0.08; q.neckX = 0.5; q.headX = 0.1
+  q.hipsY = 0.193 - HIPS_Y; q.hipsX = -1.45; q.spineX = 0.08; q.neckX = 0.5; q.headX = 0.1
   for (let i = 0; i < 2; i++) {
     setLeg(q, i, -0.25 - 0.15 * i, 0.12, 0, 0.35 + 0.4 * i, 0.3)
     setArm(q, i, -0.4, 1.15, 0, -0.3) // braços abertos na areia
@@ -47,7 +47,7 @@ const lieKey = (() => {
 })()
 const sitKey = (() => {
   const q = newPose()
-  q.hipsY = -0.9; q.hipsX = -0.25; q.spineX = 0.35; q.neckX = -0.1
+  q.hipsY = 0.243 - HIPS_Y; q.hipsX = -0.25; q.spineX = 0.35; q.neckX = -0.1
   for (let i = 0; i < 2; i++) {
     setLeg(q, i, -1.45, 0.1, 0, 0.5 + 0.6 * i, 0.2)
     setArm(q, i, 0.7, 0.35, 0, -0.1) // mãos atrás, apoiando para levantar

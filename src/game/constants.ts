@@ -14,6 +14,8 @@ export const GRAVITY = 20
 export const BALL_DRAG = 0.1
 export const PLAYER_G = 34
 export const JUMP_V = 11.2
+/** impulsão do Shark: põe o pé do chicote (e do bloqueio) ~3 m do chão; depende da altura do quadril (rig.ts) */
+export const SHARK_JUMP_V = 10.56
 export const RUN_V = 8.2
 export const RUN_ACC = 75
 export const FIXED_DT = 1 / 120
