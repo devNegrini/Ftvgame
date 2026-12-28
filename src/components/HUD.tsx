@@ -53,6 +53,16 @@ function GamepadToast() {
     </div>
   )
 }
+/** online: a conexão caiu e está voltando sozinha */
+function NetToast() {
+  const on = useNet((n) => n.retrying)
+  if (!on) return null
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-28 flex justify-center baixa:top-12">
+      <div className="animate-pulse rounded-xl bg-black/70 px-4 py-2 text-sm font-bold text-yellow-200">Reconectando à sala…</div>
+    </div>
+  )
+}
 const PAD_COLOR = ['#ffd23f', '#3bff9a', '#ff5bd6', '#5bc8ff']
 
 function Key({ children }: { children: React.ReactNode }) {
@@ -478,6 +488,7 @@ export default function HUD() {
       <WindBadge />
       {!isTouch && <Controls />}
       <GamepadToast />
+      <NetToast />
       {!isTouch && <div className="absolute bottom-3 right-3 rounded-lg bg-black/35 px-2 py-1 text-xs font-bold text-white/80">{muted ? '🔇' : '🔊'}</div>}
       <TouchControls />
       <Overlay />

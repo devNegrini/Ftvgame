@@ -24,8 +24,13 @@ Menu em grade (mouse, setas + Enter / Esc, ou controle: direcional + A / B):
 | **Minha ficha** | Jogos, vitórias, Sharks, bloqueios, aces, títulos e recordes. |
 
 ### Online
-O PC que cria a sala roda o jogo (host autoritativo); os outros mandam os comandos e recebem o estado ~30×/s
-(`src/game/net.ts`). As salas ficam em `server/relay.mjs`, que sobe junto com o servidor do jogo, no caminho `/net`:
+Quem cria a sala roda o jogo (host autoritativo); os outros mandam os comandos e recebem o estado ~30×/s
+(`src/game/net.ts`). As salas ficam em `server/relay.mjs`, no caminho `/api/net` do mesmo endereço do jogo:
+
+- **No Vercel** é a função `api/net.mjs` (WebSocket nativo, região São Paulo em `vercel.json`): basta publicar. Cada conexão
+  dura no máximo 5 min, então o cliente (`src/game/netLink.ts`) abre a próxima antes e a partida não para. Quem cai volta
+  sozinho para o mesmo lugar em até 15 s; se a sala não estiver na instância que respondeu, ele tenta de novo e o host a recria.
+- **Na rede local** sobe junto com o servidor do jogo:
 
 ```bash
 npm run dev:rede                     # desenvolvimento, aberto na rede local

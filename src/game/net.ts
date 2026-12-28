@@ -6,8 +6,9 @@
  * mais o placar) em binário, desenhado com interpolação. Os eventos do motor (toques,
  * pontos, fim de jogo) também são repassados, então sons, faixas e narrador funcionam igual.
  *
- * As salas ficam no servidor (server/relay.mjs), que roda junto com `npm run dev`,
- * `npm run preview` ou `npm run servidor`, no caminho /net do mesmo endereço do jogo.
+ * As salas ficam no servidor (server/relay.mjs), no caminho /api/net do mesmo endereço do jogo: roda junto
+ * com `npm run dev`, `npm run preview` ou `npm run servidor`, e como função no Vercel (api/net.mjs).
+ * A conexão que cai volta sozinha para a sala (netLink.ts).
  */
 import { create } from 'zustand'
 import { session, startMatch, handleEvent } from './session'
@@ -19,6 +20,7 @@ import { saveChars, type Chars4 } from './characters'
 import type { Difficulty, GameEvent, Input } from './types'
 import { applyWind } from './engine'
 import { sides } from './geom'
+import { Link } from './netLink'
 
 export type Slot = { kind: 'cpu' } | { kind: 'human'; peer: number; local: number; name: string }
 export interface Peer { id: number; name: string; locals: number }
@@ -29,6 +31,8 @@ interface NetState {
   code: string
   myId: number
   error: string
+  /** a conexão caiu e está voltando */
+  retrying: boolean
   peers: Peer[]
   /** os 4 lugares (ordem de game.players: azul capitão, laranja capitão, azul parceiro, laranja parceiro) */
   slots: Slot[]
@@ -39,46 +43,51 @@ interface NetState {
 
 const CPU: Slot = { kind: 'cpu' }
 export const useNet = create<NetState>((set) => ({
-  status: 'off', role: null, code: '', myId: -1, error: '', peers: [],
+  status: 'off', role: null, code: '', myId: -1, error: '', retrying: false, peers: [],
   slots: [CPU, CPU, CPU, CPU], winScore: 12, diff: 'normal',
   set: (p) => set(p),
 }))
 
 const URL_KEY = 'futevolei-3d-servidor'
+const sameServer = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/net`
 export const defaultServer = () => {
-  try { const v = localStorage.getItem(URL_KEY); if (v) return v } catch { /* ignore */ }
   if (typeof location === 'undefined') return ''
-  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/net`
+  // (endereço guardado deste mesmo site é ignorado: versões antigas salvavam /net)
+  try { const v = localStorage.getItem(URL_KEY); if (v && new URL(v).host !== location.host) return v } catch { /* ignore */ }
+  return sameServer()
 }
 
-let ws: WebSocket | null = null
+let link: Link | null = null
 /** pad de cada (peer, local) na partida atual */
 let padOf = new Map<string, number>()
 /** convidado: quais pads são meus (local → pad) */
 let myPads: number[] = []
 const key = (peer: number, local: number) => `${peer}:${local}`
 
-function sendRaw(o: unknown) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)) }
+function sendRaw(o: unknown) { link?.send(JSON.stringify(o)) }
 /** host → convidados */
 const toAll = (msg: unknown) => sendRaw({ t: 'to', id: 'all', msg })
 
-function connect(url: string, onOpen: () => void) {
+function connect(url: string, hello: Record<string, unknown>) {
   leave()
-  useNet.getState().set({ status: 'connecting', error: '' })
-  try { localStorage.setItem(URL_KEY, url) } catch { /* ignore */ }
-  try { ws = new WebSocket(url) } catch {
-    useNet.getState().set({ status: 'error', error: 'Endereço do servidor inválido' })
-    return
-  }
-  ws.binaryType = 'arraybuffer'
-  ws.onopen = onOpen
-  ws.onmessage = (ev) => (typeof ev.data === 'string' ? onText(JSON.parse(ev.data)) : onBinary(ev.data as ArrayBuffer))
-  ws.onclose = () => {
-    const st = useNet.getState()
-    if (st.status !== 'off') st.set({ status: 'error', error: st.error || 'Conexão encerrada' })
-    stopNet()
-  }
-  ws.onerror = () => useNet.getState().set({ error: 'Não consegui conectar ao servidor' })
+  const st = useNet.getState()
+  st.set({ status: 'connecting', error: '' })
+  try { if (url === sameServer()) localStorage.removeItem(URL_KEY); else localStorage.setItem(URL_KEY, url) } catch { /* ignore */ }
+  const l: Link = new Link(url, {
+    text: onText,
+    binary: onBinary,
+    retrying: (on) => useNet.getState().set({ retrying: on }),
+    lost: (msg) => {
+      if (link !== l) return
+      link = null
+      const playing = useHud.getState().screen === 'game' && session.match.kind === 'online'
+      useNet.getState().set({ status: 'error', error: msg, retrying: false })
+      stopNet()
+      if (playing) backToMenu()
+    },
+  })
+  link = l
+  void l.start(hello)
 }
 
 let myName = 'Jogador'
@@ -88,21 +97,23 @@ let myLocals = 1
 export function hostRoom(name: string, locals: number, url = defaultServer()) {
   myName = name || 'Host'
   myLocals = locals
-  connect(url, () => sendRaw({ t: 'host', name: myName }))
+  connect(url, { t: 'host', name: myName })
 }
 
 /** entra na sala de outro PC */
 export function joinRoom(code: string, name: string, locals: number, url = defaultServer()) {
   myName = name || 'Convidado'
   myLocals = locals
-  connect(url, () => sendRaw({ t: 'join', code, name: myName, locals }))
+  connect(url, { t: 'join', code, name: myName, locals })
 }
 
 /** sai da sala (e volta ao menu se estava jogando) */
 export function leave() {
   const st = useNet.getState()
-  st.set({ status: 'off', role: null, code: '', peers: [], slots: [CPU, CPU, CPU, CPU] })
-  if (ws) { ws.onclose = null; ws.close(); ws = null }
+  st.set({ status: 'off', role: null, retrying: false, code: '', peers: [], slots: [CPU, CPU, CPU, CPU] })
+  const l = link
+  link = null
+  l?.close()
   stopNet()
 }
 
@@ -221,13 +232,6 @@ function onText(m: Record<string, any>) { // eslint-disable-line @typescript-esl
     case 'joined':
       st.set({ status: 'lobby', role: 'client', code: m.code, myId: m.id })
       break
-    case 'error':
-      st.set({ status: 'error', error: m.msg })
-      break
-    case 'closed':
-      st.set({ error: 'O host fechou a sala' })
-      if (useHud.getState().screen === 'game') backToMenu()
-      break
     // ---- host
     case 'join':
       st.set({ peers: [...st.peers.filter((p) => p.id !== m.id), { id: m.id, name: m.name, locals: m.locals }] })
@@ -327,7 +331,7 @@ const dec = new TextDecoder()
 
 /** host: chamado a cada quadro depois do motor; manda o estado ~30×/s */
 export function hostTick(dt: number) {
-  if (!ws || ws.readyState !== 1 || useNet.getState().role !== 'host' || session.match.kind !== 'online') return
+  if (!link?.ready || link.backlog > 65536 || useNet.getState().role !== 'host' || session.match.kind !== 'online') return
   sendAcc += dt
   if (sendAcc < 1 / 30) return
   sendAcc = 0
@@ -351,7 +355,7 @@ export function hostTick(dt: number) {
   new DataView(buf).setUint32(0, json.length)
   new Uint8Array(buf, 4, json.length).set(json)
   new Float32Array(buf, head + pad, frame.length).set(frame)
-  ws.send(buf)
+  link.send(buf)
 }
 
 interface Snap { at: number; frame: Float32Array; meta: any } // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -447,7 +451,7 @@ const lastSent: string[] = ['', '']
 let lastSentAt = 0
 
 function sendLocalInput() {
-  if (!ws || ws.readyState !== 1) return
+  if (!link?.ready) return
   const now = performance.now()
   for (let l = 0; l < myLocals; l++) {
     if (myPads[l] === undefined) continue
