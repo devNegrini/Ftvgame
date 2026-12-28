@@ -12,12 +12,12 @@
  */
 import {
   VIAGEM, ATTACK_CD, ATTACK_DUR, ATTACK_WIN, SHARK_JUMP_V, SHARK_R, BALL_DRAG, BALL_HIT_R, BALL_R, BLOCK, BUFFER, COURT, DEFENSE, GRAVITY, HEADER, HIT_CD,
-  CHARGE, WINDOW, JUMP_V, MATE_GAP, POINT_DUR, PLAYER_G, RELEASE, RUN_ACC, RUN_OUT, RUN_V, SERVE, SHARK_STRIKE_T, WIN_SCORE,
+  CHARGE, CLOSE_CALL, WINDOW, JUMP_V, MATE_GAP, POINT_DUR, PLAYER_G, RELEASE, RUN_ACC, RUN_OUT, RUN_V, SERVE, SHARK_STRIKE_T, WIN_SCORE,
 } from './constants'
 import { assistHuman, runAI } from './ai'
 import { createAnim, updateAnim } from './pose'
 import { startAltinha, stepAltBall, stepAltinha } from './altinha'
-import { WIND, WIND_K, ballAt, canTouch, sides, clamp, gapZ, inCourt, isFuteMode, partnerOf, predict, teamDir, teamPlayers } from './geom'
+import { WIND, WIND_K, ballAt, canTouch, sides, clamp, gapZ, inCourt, isFuteMode, lineGap, partnerOf, predict, teamDir, teamPlayers } from './geom'
 import type { Ball, Difficulty, Game, GameEvent, GameHooks, HitKind, HumanChoice, Input, Mode, Player, ReleaseGrade, ServeState } from './types'
 
 export const isFute = isFuteMode
@@ -1250,6 +1250,7 @@ function onBallLand(g: Game) {
   const side: 0 | 1 = b.x * teamDir(0) < 0 ? 0 : 1
   if (g.rallyHits === 1 && !g.crossed && side === g.server) {
     awardPoint(g, (1 - g.server) as 0 | 1, 'Saque na rede!')
+    return
   } else if (g.rallyHits === 1 && g.crossed && !inCourt(b.x, b.z)) {
     awardPoint(g, (1 - g.server) as 0 | 1, 'Saque fora!')
   } else if (inCourt(b.x, b.z)) {
@@ -1257,6 +1258,12 @@ function onBallLand(g: Game) {
   } else {
     const loser = g.lastTouch >= 0 ? g.lastTouch : g.server
     awardPoint(g, (1 - loser) as 0 | 1, 'Bola fora!')
+  }
+  // caiu rente à fita: visor de zoom, com o ponto esperando para dar tempo de ver
+  const gap = lineGap(b.x, b.z)
+  if (!g.demo && gap < CLOSE_CALL.out && gap > -CLOSE_CALL.in) {
+    g.pointDur = CLOSE_CALL.dur
+    g.emit({ type: 'close', x: b.x, z: b.z })
   }
 }
 

@@ -3,6 +3,13 @@
  * halfW/halfD são as metades da área de jogo (16 × 9 m); a rede cobre toda a largura.
  */
 export const COURT = { halfW: 8, halfD: 4.5, netH: 2.2, netHalfD: 5.0 }
+/** largura da fita da quadra (m), centrada na medida da quadra */
+export const LINE_W = 0.05
+/**
+ * Lance de linha: a bola que cai com a borda a até `out` m por fora da fita, ou entrou por até `in` m
+ * (contados da borda de fora), abre o visor de zoom; o ponto espera `dur` s para dar tempo de ver.
+ */
+export const CLOSE_CALL = { out: 0.45, in: 0.5, dur: 3 }
 /** quanto o jogador pode sair da quadra pelas laterais / fundo */
 export const RUN_OUT = { back: 1.5, side: 2.5 }
 /** raio da bola (m): ~30 cm de diâmetro — um pouco acima da real (22 cm) para ler bem na câmera de TV */

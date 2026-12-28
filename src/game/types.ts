@@ -239,6 +239,7 @@ export type GameEvent =
   | { type: 'blockSoft'; player: number }
   | { type: 'attack'; player: number }
   | { type: 'point'; winner: 0 | 1; reason: string }
+  | { type: 'close'; x: number; z: number }
   | { type: 'fault'; team: 0 | 1; player: number; reason: string }
   | { type: 'switch'; team: 0 | 1; player: number }
   | { type: 'ready' }

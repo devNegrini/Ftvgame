@@ -22,3 +22,6 @@ body { font-family: system-ui, 'Segoe UI', sans-serif; user-select: none; -webki
 .safe-x { padding-left: max(var(--px, 0px), env(safe-area-inset-left)); padding-right: max(var(--px, 0px), env(safe-area-inset-right)); }
 .no-bar { scrollbar-width: none; }
 .no-bar::-webkit-scrollbar { display: none; }
+/* visor da linha: o resultado só aparece quando o zoom chega na bola */
+@keyframes visorRes { from { opacity: 0; transform: translateY(100%) } to { opacity: 1; transform: none } }
+.visor-res { animation: visorRes .22s ease-out both; }

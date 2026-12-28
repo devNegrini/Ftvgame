@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useHud } from '../game/store'
 import { SERVE, TEAMS } from '../game/constants'
 import { portraitUrl } from '../game/characters'
@@ -10,6 +10,8 @@ import { ALT_TRICKS, setModesMenuHook } from '../game/modes'
 import { worth } from '../game/altinha'
 import { isTouch } from '../game/touch'
 import { TouchControls } from './TouchControls'
+import { Visor } from './Visor'
+import { Gear, Icon, PadPhoto, SpotifyLogo } from './Icons'
 import { ControlsPage, DialogueBox, OptionsPage } from './Menu'
 
 /** dispositivo ativo do pad (o usado por último; um controle recém-conectado vira o ativo) */
@@ -37,24 +39,24 @@ const isLocal = (p?: Player) => !!p && p.pad >= 0 && (session.remote ? p.pad ===
 
 /** aviso rápido ao conectar / desconectar um controle */
 function GamepadToast() {
-  const [msg, setMsg] = useState<string | null>(null)
+  const [msg, setMsg] = useState<boolean | null>(null)
   useEffect(() => {
     let prev = gamepadsConnected().filter(Boolean).length
     let hide: ReturnType<typeof setTimeout> | undefined
     const t = setInterval(() => {
       const n = gamepadsConnected().filter(Boolean).length
       if (n !== prev) {
-        setMsg(n > prev ? '🎮 Controle conectado — comandos do controle na tela' : '⌨️ Controle desconectado — comandos do teclado')
+        setMsg(n > prev)
         clearTimeout(hide); hide = setTimeout(() => setMsg(null), 3000)
         prev = n
       }
     }, 300)
     return () => { clearInterval(t); clearTimeout(hide) }
   }, [])
-  if (!msg) return null
+  if (msg === null) return null
   return (
     <div className="pointer-events-none absolute inset-x-0 top-28 flex justify-center">
-      <div className="rounded-xl bg-black/70 px-4 py-2 text-sm font-bold text-white">{msg}</div>
+      <div className="rounded-xl bg-black/70 px-4 py-2 text-sm font-bold text-white">{msg ? <><PadPhoto /> Controle conectado: comandos do controle na tela</> : <><Icon n="teclado" size="md" /> Controle desconectado: comandos do teclado</>}</div>
     </div>
   )
 }
@@ -96,7 +98,7 @@ function Controls() {
         const k = hintFor(dev)
         return (
           <div key={i} className="flex items-center gap-1.5 rounded-xl bg-black/35 px-3 py-1.5 text-[11px] font-semibold backdrop-blur">
-            <span className="font-black" style={{ color: PAD_COLOR[i] }}>J{i + 1}{dev.startsWith('gp') ? ' 🎮' : ''}</span>
+            <span className="font-black" style={{ color: PAD_COLOR[i] }}>J{i + 1}{dev.startsWith('gp') && <> <PadPhoto /></>}</span>
             {mode === 'altinha'
               ? <><Key>{k.move}</Key> para quem vai <PadKey k={k.touch} /> tocar <PadKey k={k.place} /> levantar <PadKey k={k.ret} /> manobra · segure e solte no <b className="text-emerald-300">verde</b></>
               : <><Key>{k.move}</Key> <PadKey k={k.touch} /> tocar <PadKey k={k.place} /> colocar <PadKey k={k.ret} /> devolver</>}
@@ -438,13 +440,25 @@ function PausePanel({ page, setPage }: { page: PanelPage; setPage: (p: PanelPage
   return (
     <div className="pointer-events-auto absolute inset-0 overflow-y-auto bg-[#050b18]/85 px-[5vw] py-6 backdrop-blur-md">
       <div className="mb-4 flex items-center gap-4">
-        <div className="arcade-text text-2xl text-white">{page === 'opcoes' ? '⚙️ OPÇÕES' : '🎮 COMO JOGAR'}</div>
-        {page === 'opcoes' && <button className="rounded-md bg-white/10 px-3 py-1.5 text-sm font-black text-white hover:bg-white/20" onClick={() => setPage('controles')}>🎮 Como jogar</button>}
-        {page === 'controles' && <button className="rounded-md bg-white/10 px-3 py-1.5 text-sm font-black text-white hover:bg-white/20" onClick={() => setPage('opcoes')}>⚙️ Opções</button>}
+        <div className="arcade-text text-2xl text-white">{page === 'opcoes' ? <><Gear /> OPÇÕES</> : <><PadPhoto /> COMO JOGAR</>}</div>
+        {page === 'opcoes' && <button className="rounded-md bg-white/10 px-3 py-1.5 text-sm font-black text-white hover:bg-white/20" onClick={() => setPage('controles')}><PadPhoto /> Como jogar</button>}
+        {page === 'controles' && <button className="rounded-md bg-white/10 px-3 py-1.5 text-sm font-black text-white hover:bg-white/20" onClick={() => setPage('opcoes')}><Gear /> Opções</button>}
         <button className="ml-auto rounded-md bg-white/15 px-4 py-1.5 text-sm font-black text-white hover:bg-white/25" onClick={() => setPage('none')}>← Voltar à pausa <span className="text-xs opacity-70 toque:hidden">(Esc)</span></button>
       </div>
       {page === 'opcoes' ? <OptionsPage inGame onControls={() => setPage('controles')} /> : <ControlsPage />}
     </div>
+  )
+}
+
+/** linha do menu de pausa: ícone, nome e a tecla de atalho */
+function PauseItem({ icon, label, k, main, onClick }: { icon: ReactNode; label: string; k?: string; main?: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick}
+      className={`pointer-events-auto flex h-14 items-center gap-3 rounded-xl pl-2 pr-4 text-left text-lg font-black transition active:scale-[.98] baixa:h-11 baixa:text-base ${main ? 'bg-gradient-to-r from-yellow-300 to-amber-400 text-slate-900 shadow-[0_8px_24px_rgba(250,204,21,.3)] hover:brightness-105' : 'bg-white/[0.08] text-white ring-1 ring-inset ring-white/10 hover:bg-white/[0.16] hover:ring-yellow-300/70'}`}>
+      <span className="flex w-14 shrink-0 items-center justify-center baixa:w-11">{icon}</span>
+      <span className="flex-1">{label}</span>
+      {k && <span className={`rounded-md px-2 py-0.5 text-xs font-black toque:hidden ${main ? 'bg-slate-900/15' : 'bg-white/10 text-white/70'}`}>{k}</span>}
+    </button>
   )
 }
 
@@ -489,16 +503,19 @@ function Overlay() {
   if (paused) {
     return (
       <div className="absolute inset-0 flex items-center justify-center bg-black/45 backdrop-blur-sm">
-        <div className="rounded-3xl bg-slate-900/85 p-8 text-center baixa:p-4 shadow-2xl ring-2 ring-white/20">
-          <div className="arcade-text text-5xl text-white">PAUSADO</div>
-          {net === 'client' && <div className="mt-1 text-sm font-bold text-white/70">(pausado pelo host)</div>}
-          <div className="mt-5 flex flex-col gap-3 baixa:mt-3 baixa:grid baixa:grid-cols-2 baixa:gap-2">
-            {net !== 'client' && <button className={`${btn} bg-emerald-500`} onClick={togglePause}>Continuar <span className="text-xs opacity-80 toque:hidden">(P)</span></button>}
-            {net !== 'client' && <button className={`${btn} bg-amber-500`} onClick={restart}>Reiniciar <span className="text-xs opacity-80 toque:hidden">(R)</span></button>}
-            <button className={`${btn} bg-indigo-500`} onClick={() => setPanelPage('opcoes')}>⚙️ Opções</button>
-            <button className={`${btn} bg-violet-500`} onClick={() => setPanelPage('controles')}>🎮 Como jogar</button>
-            <button className={`${btn} bg-sky-600`} onClick={() => useHud.getState().set({ spotify: true })}>🎵 Spotify</button>
-            <button className={`${btn} bg-slate-600`} onClick={goMenu}>{net === 'client' ? 'Sair da sala' : net === 'host' ? 'Voltar ao lobby' : 'Menu'} <span className="text-xs opacity-80 toque:hidden">(Q)</span></button>
+        <div className="menu-in max-h-full w-[min(400px,92vw)] overflow-y-auto rounded-3xl border border-white/15 bg-gradient-to-b from-[#142249]/95 to-[#070d1d]/95 p-6 shadow-[0_30px_80px_rgba(0,0,0,.6)] baixa:w-[min(600px,92vw)] baixa:p-4">
+          <div className="mb-5 flex items-center gap-3 baixa:mb-3">
+            <span className="h-9 w-1.5 -skew-x-12 bg-yellow-300 baixa:h-6" />
+            <div className="arcade-text text-4xl italic text-white baixa:text-2xl">PAUSADO</div>
+            {net === 'client' && <div className="ml-auto text-xs font-bold text-white/60">pausado pelo host</div>}
+          </div>
+          <div className="flex flex-col gap-2 baixa:grid baixa:grid-cols-2">
+            {net !== 'client' && <PauseItem main icon={<Icon n="play" size="md" />} label="Continuar" k="P" onClick={togglePause} />}
+            {net !== 'client' && <PauseItem icon={<Icon n="reiniciar" size="md" />} label="Reiniciar" k="R" onClick={restart} />}
+            <PauseItem icon={<Gear size="lg" />} label="Opções" onClick={() => setPanelPage('opcoes')} />
+            <PauseItem icon={<PadPhoto size="lg" />} label="Como jogar" onClick={() => setPanelPage('controles')} />
+            <PauseItem icon={<SpotifyLogo size="lg" />} label="Spotify" onClick={() => useHud.getState().set({ spotify: true })} />
+            <PauseItem icon={<Icon n="casa" size="md" />} label={net === 'client' ? 'Sair da sala' : net === 'host' ? 'Voltar ao lobby' : 'Menu'} k="Q" onClick={goMenu} />
           </div>
         </div>
       </div>
@@ -519,12 +536,13 @@ export default function HUD() {
       <Banner />
       {!isTouch && <RulesHint />}
       <ServeMeter />
+      <Visor />
       <ReplayBadge />
       <WindBadge />
       {!isTouch && <Controls />}
       <GamepadToast />
       <NetToast />
-      {!isTouch && <div className="absolute bottom-3 right-3 rounded-lg bg-black/35 px-2 py-1 text-xs font-bold text-white/80">{muted ? '🔇' : '🔊'}</div>}
+      {!isTouch && <div className="absolute bottom-3 right-3 rounded-lg bg-black/35 px-2 py-1 text-xs font-bold text-white/80"><Icon n={muted ? 'mudo' : 'som'} size="md" /></div>}
       <TouchControls />
       <Overlay />
     </div>

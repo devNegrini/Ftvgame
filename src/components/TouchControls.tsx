@@ -2,6 +2,7 @@
  * Controles de toque da partida (celular): analógico virtual que nasce onde o polegar encosta, na
  * metade esquerda, e à direita ATACAR, DEFENDER e um botão que muda com a jogada (game/touchPad).
  */
+import { Icon } from './Icons'
 import { useEffect, useRef, useState, type PointerEvent as RPE, type RefObject } from 'react'
 import { touchStick } from '../game/input'
 import { PAD_CTX, padDown, padUp, resetPad, tickPad, type PadAction, type PadCtx } from '../game/touchPad'
@@ -198,8 +199,8 @@ export function TouchControls() {
       <Stick />
       <Pad h={h} />
       <div className="absolute right-0 top-3 baixa:top-1.5 flex gap-2 safe-x" style={{ ['--px' as string]: '12px' }}>
-        <button aria-label="Trocar câmera" className={round} onClick={cam}>🎥</button>
-        <button aria-label="Pausar" className={round} onClick={togglePause}>❚❚</button>
+        <button aria-label="Trocar câmera" className={round} onClick={cam}><Icon n="camera" size="md" /></button>
+        <button aria-label="Pausar" className={round} onClick={togglePause}><Icon n="pausa" size="md" /></button>
       </div>
     </>
   )

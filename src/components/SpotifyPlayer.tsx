@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useHud } from '../game/store'
+import { SpotifyLogo } from './Icons'
 import { isTouch } from '../game/touch'
 
 const KEY = 'futevolei-3d-spotify'
@@ -58,6 +59,7 @@ export default function SpotifyPlayer() {
   const [err, setErr] = useState('')
   const host = useRef<HTMLDivElement>(null)
   const ctrl = useRef<Controller | null>(null)
+  const box = useRef<HTMLDivElement>(null)
 
   // só carrega o Spotify quando a pessoa abre o painel pela primeira vez
   useEffect(() => { if (open) setMounted(true) }, [open])
@@ -75,6 +77,10 @@ export default function SpotifyPlayer() {
     })
     return () => { dead = true }
   }, [mounted]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // fechado o painel fica no lugar, invisível e sem foco: guardado fora da tela, o player pegava o foco
+  // ao trocar de música e o navegador rolava a página até ele (faixa azul do lado direito)
+  useEffect(() => { box.current?.toggleAttribute('inert', !open) }, [open, mounted])
 
   const load = (u: string) => {
     setUri(u)
@@ -95,12 +101,12 @@ export default function SpotifyPlayer() {
         title="Spotify"
         className={`pointer-events-auto absolute right-3 top-3 z-50 flex h-11 items-center gap-2 rounded-full px-3 text-sm font-black text-white shadow-lg transition hover:scale-105 ${playing ? 'bg-[#1db954]' : 'bg-black/50 backdrop-blur'}`}
       >
-        <SpotifyIcon /> {playing ? <span className="flex gap-0.5"><i className="eq" /><i className="eq" style={{ animationDelay: '.2s' }} /><i className="eq" style={{ animationDelay: '.4s' }} /></span> : <span className="hidden md:inline toque:hidden">Spotify</span>}
+        <SpotifyLogo /> {playing ? <span className="flex gap-0.5"><i className="eq" /><i className="eq" style={{ animationDelay: '.2s' }} /><i className="eq" style={{ animationDelay: '.4s' }} /></span> : <span className="hidden md:inline toque:hidden">Spotify</span>}
       </button>}
       {mounted && (
-        <div className={`pointer-events-auto absolute right-3 top-16 z-50 max-h-[calc(100%-4.5rem)] w-[min(380px,92vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#0b0f14]/95 p-3 text-white shadow-2xl backdrop-blur transition-all duration-200 ${open ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-[110%] opacity-0'}`}>
+        <div ref={box} className={`${open ? 'pointer-events-auto' : ''} absolute right-3 top-16 z-50 max-h-[calc(100%-4.5rem)] w-[min(380px,92vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#0b0f14]/95 p-3 text-white shadow-2xl backdrop-blur transition-all duration-200 ${open ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0'}`}>
           <div className="mb-2 flex items-center gap-2">
-            <SpotifyIcon />
+            <SpotifyLogo />
             <div className="text-sm font-black">Ouvir enquanto joga</div>
             <button onClick={() => useHud.getState().set({ spotify: false })} className="ml-auto rounded px-2 text-white/60 hover:bg-white/10 hover:text-white">✕</button>
           </div>
@@ -123,14 +129,5 @@ export default function SpotifyPlayer() {
         </div>
       )}
     </>
-  )
-}
-
-function SpotifyIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
-      <circle cx="12" cy="12" r="12" fill="#1db954" />
-      <path d="M6.5 9.3c3.8-1.1 8.1-.8 11.3 1.1M7 12.4c3.2-.9 6.6-.6 9.3 1M7.6 15.3c2.6-.7 5.2-.5 7.4.8" stroke="#000" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-    </svg>
   )
 }
