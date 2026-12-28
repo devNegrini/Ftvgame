@@ -41,13 +41,13 @@ function makeSkin(src: THREE.MeshStandardMaterial) {
     normalMap: src.normalMap,
     normalScale: src.normalScale,
     roughnessMap: src.roughnessMap,
-    roughness: 0.74,
+    roughness: 0.9,
     metalness: 0,
     // aveludado discreto e quase neutro (o tom quente vem do espalhamento, não do brilho)
-    sheen: 0.22,
+    sheen: 0.08,
     sheenColor: new THREE.Color('#ffd2c2'),
     sheenRoughness: 0.45,
-    specularIntensity: 0.55,
+    specularIntensity: 0.3,
     specularColor: new THREE.Color('#fff1ea'),
     envMapIntensity: 0.8,
   })
@@ -59,17 +59,17 @@ function makeSkin(src: THREE.MeshStandardMaterial) {
         `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
         float ndlRaw = dot( geometryNormal, directLight.direction );
         float sssAmt = max( saturate( ( ndlRaw + 0.55 ) / 1.55 ) - saturate( ndlRaw ), 0.0 );
-        reflectedLight.directDiffuse += directLight.color * sssAmt * vec3( 1.0, 0.66, 0.52 ) * BRDF_Lambert( material.diffuseColor ) * 0.7;`,
+        reflectedLight.directDiffuse += directLight.color * sssAmt * vec3( 1.0, 0.66, 0.52 ) * BRDF_Lambert( material.diffuseColor ) * 0.45;`,
       ),
     ).replace(
       // o rosto vem da arte, já com o próprio sombreado: mais luz de preenchimento (segue a luz da
       // arena) para as duas sombras não se somarem e escurecerem a pele
       '#include <aomap_fragment>',
       `#include <aomap_fragment>
-      reflectedLight.indirectDiffuse *= 1.7;`,
+      reflectedLight.indirectDiffuse *= 1.25;`,
     )
   }
-  m.customProgramCacheKey = () => 'pele-sss-v3'
+  m.customProgramCacheKey = () => 'pele-sss-v4'
   return m
 }
 
