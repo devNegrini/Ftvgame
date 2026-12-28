@@ -84,12 +84,14 @@ const CAM_LABEL = { diagonal: 'DIAGONAL', tv: 'TV', lateral: 'LATERAL', fundo: '
 
 function Controls() {
   useActiveDevices()
+  const replay = useHud((s) => s.replay)
   const mode = useHud((s) => s.mode)
   const camMode = useHud((s) => s.camMode)
   const net = useHud((s) => s.net)
   // pads humanos desta máquina com as teclas de cada um
   const pads = session.devices.map((d, i) => ({ i, d })).filter((x) => x.d.length > 0)
   const solo = pads.length === 1 && net !== 'client'
+  if (replay) return null // a repetição fica com a tela livre
   return (
     <div className="pointer-events-none absolute bottom-3 left-0 right-0 flex flex-wrap justify-center gap-2 px-3 text-white/90">
       {net === 'client' && <div className="flex items-center gap-1.5 rounded-xl bg-black/35 px-3 py-1.5 text-[11px] font-semibold backdrop-blur">Online · <Key>WASD</Key>/<Key>SETAS</Key>/controle · <Key>K</Key>/<Key>A</Key> tocar <Key>J</Key>/<Key>X</Key> colocar <Key>I</Key>/<Key>Y</Key> devolver</div>}
@@ -227,12 +229,12 @@ function ReplayBadge() {
 /** dica da regra 2×2 (some depois dos primeiros pontos) */
 function RulesHint() {
   useActiveDevices()
-  const { scores, mode } = useHud()
+  const { scores, mode, replay } = useHud()
   // teclas do jogador 1 conforme o dispositivo ativo (teclado ou controle)
   const k = hintFor(mainDevice(session.devices.findIndex((d) => d.length > 0) >= 0 ? session.devices.findIndex((d) => d.length > 0) : 0))
   const pad = k.move === 'ANALÓG.'
   const treino = session.match.kind === 'treino'
-  if (mode === 'fute-mini' || mode === 'altinha' || (!treino && scores[0] + scores[1] > 2)) return null
+  if (replay || mode === 'fute-mini' || mode === 'altinha' || (!treino && scores[0] + scores[1] > 2)) return null
   // com 3+ jogadores a barra de teclas ocupa duas linhas
   const many = session.devices.filter((d) => d.length).length > 2
   return (

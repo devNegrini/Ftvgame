@@ -158,6 +158,11 @@ Análise da final do 24º Circuito Futevôlei Brasil (quadros em `assets/referen
 ataca — o recebedor passa alto para o meio (4–5 m da rede), o parceiro levanta de peito colado na rede e o recebedor
 vem do fundo atacar. A IA segue esse fluxo.
 
+Dos mesmos quadros saíram os movimentos de `src/game/pose.ts`: no **Shark** o corpo vira de cabeça para baixo com o pé
+acima da fita, cai sentado de lado com a mão na areia e levanta por três apoios; na **defesa**, mãos nos joelhos antes do
+saque, base baixa e aberta com o rival na bola, saltinho no golpe e passada larga até a bola (ou no chão, se ela vem rente).
+O pé do Shark segue um arco fixo (`STRIKE_ARC`): ele é a hitbox, então mudar o tronco não muda a dificuldade.
+
 ## Cenários
 Ginásio (arena coberta com quadra de areia; estrutura provisória em `src/components/Gym.tsx`) ou praia.
 - **Fundamentos automáticos:** parado no chão o jogador prepara **peito** (bola na altura do tronco) ou **chapa**

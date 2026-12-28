@@ -1030,7 +1030,7 @@ def build_hair(c, body, S, H):
             f = lat / lm[j]
             d = H.dir(phi, lat)
             p = ray_in(S, H.c, d)
-            if p is None:
+            if p is None or (p - H.c).length > 1.9 * hw_:  # o raio bateu no ombro: seria um cacho solto no ar
                 continue
             # cresce para fora e cai com o peso: em cima abre, dos lados pende
             grav = 0.35 + 0.75 * sstep(0.5, 1.7, lat)
@@ -1836,7 +1836,9 @@ def shell_torso(src, keep, thick, name, material, hem_z, torso_groups, top_z=Non
                         if x in resto:
                             resto.discard(x)
                             pilha.append(x)
-            if sum(e.calc_length() for e in laco) < 0.3:
+            per = sum(e.calc_length() for e in laco)
+            cen_ = sum((e.verts[0].co for e in laco), Vector()) / len(laco)
+            if per < 0.3 or (per < 0.6 and abs(cen_.x) > 0.15 and cen_.z < SHOULDER_Z - 0.115):  # inclui o furo embaixo da cava
                 r = bmesh.ops.holes_fill(bm, edges=list(laco), sides=0)
                 bmesh.ops.triangulate(bm, faces=r['faces'])
                 n_f += 1
