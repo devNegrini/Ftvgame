@@ -5,6 +5,7 @@ import { session } from '../game/session'
 import { humanArmed, isFute } from '../game/engine'
 import { predict, teamDir } from '../game/geom'
 import { isTouch } from '../game/touch'
+import { replay } from '../game/replay'
 import { BONE, HIPS_Y, RIG_SCALE, S, boneList } from '../game/rig'
 import { useHud } from '../game/store'
 import { CHARGE, TEAMS } from '../game/constants'
@@ -310,6 +311,10 @@ export function Character({ index }: { index: number }) {
         who.current.scale.set(s2, s2 / 2, 1)
         who.current.position.set(p.x, p.anim.c.head.y + 0.62 + dy, z)
       }
+    }
+    if (replay.active) { // repetição: sem selos em cima dos jogadores
+      if (tag.current) tag.current.visible = false
+      if (who.current) who.current.visible = false
     }
     // seta de mira e barra de força: aparecem enquanto o humano segura/escolheu um golpe
     const active = human && fute && g.phase === 'play' && p.downT <= 0 &&

@@ -16,7 +16,10 @@ export function ServeMound() {
   const mound = useRef<THREE.Mesh>(null)
   const aim = useRef<THREE.Group>(null)
   const st = useRef({ flat: 0 })
-  const aimMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.9, depthWrite: false }), [])
+  // renderOrder alto e sem teste de profundidade: a areia da praia é transparente e era desenhada por cima do alvo
+  const aimMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.95, depthWrite: false, depthTest: false }), [])
+  const fillMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.28, depthWrite: false, depthTest: false }), [])
+  const edgeMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#0b1530', transparent: true, opacity: 0.75, depthWrite: false, depthTest: false }), [])
 
   useFrame((_, dtRaw) => {
     const g = session.g
@@ -45,10 +48,11 @@ export function ServeMound() {
     if (!show) return
     const dir = teamDir(srv.team)
     const pw = s.stage === 'aim' ? 0.66 : s.power
-    const depth = serveDepth(pw)
+    const depth = serveDepth(pw) * (s.stage !== 'aim' && s.kind === 'fraco' ? 0.8 : 1) // (o fraco cai mais curto: engine.kickServe)
     const bad = pw < SERVE.good[0] || pw > SERVE.good[1]
     a.position.set(dir * Math.max(0.6, Math.min(depth, COURT.halfW + 1.5)), 0.04, s.aimZ)
-    aimMat.color.set(s.stage === 'aim' ? '#ffffff' : bad ? '#ff4040' : TEAMS[srv.team].color)
+    aimMat.color.set(s.stage === 'aim' ? '#ffe14d' : bad ? '#ff4040' : TEAMS[srv.team].color)
+    fillMat.color.copy(aimMat.color)
     const k = 1 + 0.08 * Math.sin(g.time * 9)
     a.scale.set(k, k, k)
   })
@@ -61,11 +65,24 @@ export function ServeMound() {
         <meshStandardMaterial color="#d8b97f" roughness={1} />
       </mesh>
       <group ref={aim} visible={false}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} material={aimMat}>
-          <ringGeometry args={[0.55, 0.72, 40]} />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} material={fillMat} renderOrder={12}>
+          <circleGeometry args={[0.75, 40]} />
         </mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} material={aimMat}>
-          <ringGeometry args={[0.12, 0.2, 24]} />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} material={edgeMat} renderOrder={13}>
+          <ringGeometry args={[0.69, 1.01, 48]} />
+        </mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} material={aimMat} renderOrder={14}>
+          <ringGeometry args={[0.75, 0.95, 48]} />
+        </mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} material={aimMat} renderOrder={14}>
+          <circleGeometry args={[0.2, 24]} />
+        </mesh>
+        {/* seta apontando para o alvo: de trás do sacador o círculo fica achatado e longe */}
+        <mesh position={[0, 0.75, 0]} rotation={[Math.PI, 0, 0]} material={edgeMat} renderOrder={15}>
+          <coneGeometry args={[0.3, 0.68, 4]} />
+        </mesh>
+        <mesh position={[0, 0.77, 0]} rotation={[Math.PI, 0, 0]} material={aimMat} renderOrder={16}>
+          <coneGeometry args={[0.22, 0.52, 4]} />
         </mesh>
       </group>
     </>

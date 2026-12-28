@@ -60,6 +60,8 @@ interface Hud {
   glEpoch: number
   /** replay em câmera lenta passando */
   replay: boolean
+  /** bola rente à linha: visor com o zoom da queda */
+  visor: { id: number; x: number; z: number } | null
   set: (p: Partial<Hud>) => void
 }
 
@@ -113,5 +115,6 @@ export const useHud = create<Hud>((set) => ({
   gl: 'ok',
   glEpoch: 0,
   replay: false,
+  visor: null,
   set: (p) => set(p),
 }))

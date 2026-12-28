@@ -86,7 +86,7 @@ export default function App() {
   }, [])
 
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full overflow-clip">
       <Scene />
       <UiBoundary name="placar"><HUD /></UiBoundary>
       <UiBoundary name="menu"><Menu /></UiBoundary>

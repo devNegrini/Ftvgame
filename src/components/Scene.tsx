@@ -108,6 +108,9 @@ function CameraRig() {
       if (e.type === 'hit' && e.power) {
         s.punch = 1
         if (tv && g && !g.demo) { session.slowT = 0.4; session.slowScale = 0.3 }
+        // nas outras câmeras, só no Shark e bem curta: o corpo virado no ar passa rápido demais para ver
+        // (online não: o tempo é de todos)
+        else if (e.power >= 1 && g && !g.demo && useHud.getState().net === 'off') { session.slowT = 0.32; session.slowScale = 0.4 }
       }
       if (e.type === 'point') s.punch = Math.max(s.punch, 0.35)
       if (e.type === 'ready') s.cut = true

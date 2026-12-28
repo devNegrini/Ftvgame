@@ -15,6 +15,7 @@ import { ALT, type AltState } from './altinha'
 import { TRICKS, TRICK_LIST } from './manobras'
 import { crowdCheer } from './audio'
 import type { Difficulty, Game } from './types'
+import type { IconName } from '../components/Icons'
 
 /* ------------------------------------------------------------------ diálogos */
 
@@ -31,9 +32,9 @@ export interface PostMatch {
 /** tela de fim de partida específica do modo (no lugar do placar final) */
 const setPost = (p: PostMatch | null) => useHud.getState().set({ post: p })
 
-export const SPEAKERS: Record<string, { nome: string; cor: string; emoji: string }> = {
-  tecnica: { nome: 'Treinadora Rita', cor: '#ffd23f', emoji: '🧢' },
-  narrador: { nome: 'Narrador', cor: '#9fd3ff', emoji: '🎙️' },
+export const SPEAKERS: Record<string, { nome: string; cor: string; icon: IconName }> = {
+  tecnica: { nome: 'Treinadora Rita', cor: '#ffd23f', icon: 'bone' },
+  narrador: { nome: 'Narrador', cor: '#9fd3ff', icon: 'microfone' },
 }
 export const speakerName = (who: string) => SPEAKERS[who]?.nome ?? charById(who).nome
 
@@ -344,11 +345,11 @@ export function startTraining(arena?: string) {
 
 /* ------------------------------------------------------------------ MINIGAMES */
 
-export interface MiniDef { id: string; nome: string; desc: string; como: string; cor: string; icon: string }
+export interface MiniDef { id: string; nome: string; desc: string; como: string; cor: string; icon: IconName }
 export const MINIGAMES: MiniDef[] = [
-  { id: 'saque', nome: 'Saque no Alvo', icon: '🎯', cor: '#ff6f61', desc: '10 saques. Acerte os alvos do outro lado da rede.', como: 'F começa a força, F de novo chuta. Centro = 3 pts · anel = 2 · dentro = 1.' },
-  { id: 'altinha-roda', nome: 'Altinha', icon: '⚽', cor: '#3bd46b', desc: 'Roda de 4 na beira do mar. 2 minutos de apresentação: não deixe cair e capriche nas manobras.', como: 'K toca · J levanta para um companheiro atacar · I faz manobra (o direcional escolhe). Solte o botão pertinho do toque.' },
-  { id: 'ataque', nome: 'Ataque no Alvo', icon: '💥', cor: '#ffd23f', desc: 'O parceiro levanta, você ataca. 10 bolas nos alvos.', como: 'K = ataque forte · J = colocado · I = largada. Centro = 3 · anel = 2 · dentro = 1 · ataque forte +1.' },
+  { id: 'saque', nome: 'Saque no Alvo', icon: 'alvo', cor: '#ff6f61', desc: '10 saques. Acerte os alvos do outro lado da rede.', como: 'F começa a força, F de novo chuta. Centro = 3 pts · anel = 2 · dentro = 1.' },
+  { id: 'altinha-roda', nome: 'Altinha', icon: 'bola', cor: '#3bd46b', desc: 'Roda de 4 na beira do mar. 2 minutos de apresentação: não deixe cair e capriche nas manobras.', como: 'K toca · J levanta para um companheiro atacar · I faz manobra (o direcional escolhe). Solte o botão pertinho do toque.' },
+  { id: 'ataque', nome: 'Ataque no Alvo', icon: 'ataque', cor: '#ffd23f', desc: 'O parceiro levanta, você ataca. 10 bolas nos alvos.', como: 'K = ataque forte · J = colocado · I = largada. Centro = 3 · anel = 2 · dentro = 1 · ataque forte +1.' },
 ]
 
 /** alvo desenhado na areia (lido pelo componente MiniTarget) */

@@ -12,6 +12,7 @@ import { session, startMatch, type MatchConfig, type MatchKind } from '../game/s
 import { ensureAudio, setSfxVolume } from '../game/audio'
 import type { Difficulty, Mode } from '../game/types'
 import { CHARACTERS, charById, cycleChar, pickChar, portraitUrl, saveChars, type Chars4 } from '../game/characters'
+import { Icon, PadPhoto, SpotifyLogo } from './Icons'
 import { TEAMS } from '../game/constants'
 import { SLOT_ORDER, selectLayout } from '../game/selectLayout'
 import { enterLandscape, isTouch } from '../game/touch'
@@ -264,7 +265,7 @@ function GamepadStatus() {
   const [c, setC] = useState<boolean[]>([false, false, false, false])
   useEffect(() => { const t = setInterval(() => setC(gamepadsConnected()), 600); return () => clearInterval(t) }, [])
   const n = c.filter(Boolean).length
-  return <span className={n ? 'text-emerald-300' : ''}>🎮 {n ? `${n} controle${n > 1 ? 's' : ''} conectado${n > 1 ? 's' : ''}` : 'conecte um controle e aperte um botão'}</span>
+  return <span className={n ? 'text-emerald-300' : ''}><PadPhoto size="md" /> {n ? `${n} controle${n > 1 ? 's' : ''} conectado${n > 1 ? 's' : ''}` : 'conecte um controle e aperte um botão'}</span>
 }
 
 function Kbd({ children }: { children: React.ReactNode }) {
@@ -348,7 +349,7 @@ function ArenaPicker({ value, onPick, compact }: { value?: string; onPick?: (id:
         <button key={a.id} onClick={() => pick(a.id)}
           className={`relative overflow-hidden rounded-lg p-3 text-left transition ${v === a.id ? 'ring-4 ring-yellow-300' : 'ring-1 ring-white/15 hover:ring-white/50'}`}
           style={{ background: `linear-gradient(135deg, ${a.cor}cc, #0a1428 75%)` }}>
-          <div className="text-[10px] font-black tracking-widest text-white/70">{a.base === 'praia' ? '🏖 PRAIA' : '🏟 GINÁSIO'} · {a.hora.toUpperCase()}</div>
+          <div className="text-[10px] font-black tracking-widest text-white/70"><Icon n={a.base === 'praia' ? 'praia' : 'ginasio'} /> {a.base === 'praia' ? 'PRAIA' : 'GINÁSIO'} · {a.hora.toUpperCase()}</div>
           <div className={`fv-title italic leading-tight text-white ${compact ? 'text-base' : 'text-xl'}`}>{a.nome}</div>
           {!compact && <div className="text-[11px] font-semibold text-white/70">{a.cidade}</div>}
         </button>
@@ -384,7 +385,7 @@ export function DialogueBox({ line, footer }: { line: Line; footer?: React.React
   return (
     <div className="flex items-end gap-4">
       <div className="h-36 w-28 shrink-0 baixa:h-24 baixa:w-20 empe:h-24 empe:w-16 overflow-hidden rounded-xl ring-2 ring-white/30" style={{ background: `linear-gradient(180deg, ${sp?.cor ?? c!.cor}77, #08122a)` }}>
-        {c ? <img src={portraitUrl(c.id)} alt="" className="h-full w-full object-cover object-top" /> : <div className="flex h-full items-center justify-center text-6xl">{sp!.emoji}</div>}
+        {c ? <img src={portraitUrl(c.id)} alt="" className="h-full w-full object-cover object-top" /> : <div className="flex h-full items-center justify-center text-6xl"><Icon n={sp!.icon} size="full" /></div>}
       </div>
       <div className={`${panel} min-h-[9rem] flex-1`}>
         <div className="fv-title mb-1 text-lg italic" style={{ color: sp?.cor ?? c!.cor }}>{speakerName(line.who)}</div>
@@ -450,7 +451,7 @@ function CareerPage() {
             <button key={i} disabled={!open} onClick={() => setIntro(i)}
               className={`relative min-h-[120px] overflow-hidden rounded-xl p-3 text-left ring-1 ring-white/15 transition hover:ring-yellow-300 disabled:opacity-40 ${i === career.cap && !done ? 'ring-2 ring-yellow-300' : ''}`}
               style={{ background: `linear-gradient(150deg, ${a.cor}bb, #0a1428 70%)` }}>
-              <div className="text-[10px] font-black tracking-widest text-white/80">CAP. {i + 1} {done ? '· ✔ CONCLUÍDO' : !open ? '· 🔒' : ''}</div>
+              <div className="text-[10px] font-black tracking-widest text-white/80">CAP. {i + 1} {done ? <>· <Icon n="certo" /> CONCLUÍDO</> : !open ? <>· <Icon n="cadeado" /></> : ''}</div>
               <div className="fv-title text-xl italic leading-tight text-white">{ch.titulo}</div>
               <div className="mt-1 text-[11px] font-semibold text-white/75">{a.nome}</div>
               <div className="text-[11px] text-white/55">até {ch.pontos} · {DIFFS.find((d) => d[0] === ch.diff)![1]}</div>
@@ -476,7 +477,7 @@ function CupPage() {
           <button key={x.id} onClick={() => setCup(x.id)}
             className={`rounded-xl p-4 text-left transition ${cup === x.id ? 'ring-4 ring-yellow-300' : 'ring-1 ring-white/15 hover:ring-white/50'}`}
             style={{ background: `linear-gradient(150deg, ${x.cor}cc, #0a1428 75%)` }}>
-            <div className="text-3xl">🏆</div>
+            <div className="text-3xl"><Icon n="taca" size="full" /></div>
             <div className="fv-title text-xl italic text-white">{x.nome}</div>
             <div className="text-[11px] font-semibold text-white/75">{x.desc}</div>
           </button>
@@ -516,7 +517,7 @@ function KingPage() {
       <CharPicker label="SEU JOGADOR" value={eu} onPick={setEu} />
       <div className="mb-1.5 mt-4 text-[10px] font-black tracking-[0.3em] text-white/60">ARENA</div>
       <ArenaPicker value={arena} onPick={setArena} compact />
-      <button className={`${bigBtn} mt-4`} onClick={() => { ensureAudio(); startKing(eu, arena) }}>👑 COMEÇAR</button>
+      <button className={`${bigBtn} mt-4`} onClick={() => { ensureAudio(); startKing(eu, arena) }}><Icon n="coroa" /> COMEÇAR</button>
     </div>
   )
 }
@@ -573,7 +574,7 @@ function LocalPage() {
                 <img src={portraitUrl(useHud.getState().chars[p.slot])} alt="" className="h-12 w-12 rounded object-cover object-top" />
                 <div className="min-w-0 flex-1">
                   <div className="text-[10px] font-black tracking-widest" style={{ color: TEAMS[p.team].color }}>{p.label.toUpperCase()}</div>
-                  <div className="font-black">{d === 'cpu' ? '🤖 CPU' : `${pad >= 0 ? `J${pad + 1} · ` : ''}${DEVICE_LABEL[d]}`}</div>
+                  <div className="font-black">{d === 'cpu' ? <><Icon n="cpu" /> CPU</> : `${pad >= 0 ? `J${pad + 1} · ` : ''}${DEVICE_LABEL[d]}`}</div>
                   {d !== 'cpu' && d !== 'toque' && <div className="text-[11px] text-white/60">{hintLine(d)}</div>}
                   {gpMissing && <div className="text-[11px] font-bold text-amber-300">controle não detectado: conecte e aperte um botão</div>}
                 </div>
@@ -608,7 +609,7 @@ function MiniPage() {
           <button key={m.id} onClick={() => { ensureAudio(); startMinigame(m.id) }}
             className="rounded-2xl p-5 text-left ring-1 ring-white/15 transition hover:scale-[1.02] hover:ring-yellow-300 focus:ring-4 focus:ring-yellow-300"
             style={{ background: `linear-gradient(150deg, ${m.cor}cc, #0a1428 70%)` }}>
-            <div className="text-5xl">{m.icon}</div>
+            <div className="text-5xl"><Icon n={m.icon} size="full" /></div>
             <div className="fv-title mt-1 text-2xl italic text-white">{m.nome}</div>
             <div className="text-sm font-semibold text-white/85">{m.desc}</div>
             <div className="mt-2 text-xs text-white/65">{m.como}</div>
@@ -710,7 +711,7 @@ function OnlinePage() {
                 <div key={slot} className={`mb-2 flex items-center gap-3 rounded-xl p-2 ${mine(s) ? 'bg-yellow-300/15 ring-2 ring-yellow-300' : 'bg-white/5'}`}>
                   <img src={portraitUrl(chars[slot])} alt="" className="h-14 w-14 rounded object-cover object-top" />
                   <div className="min-w-0 flex-1">
-                    <div className="font-black">{s.kind === 'human' ? `🎮 ${s.name}` : '🤖 CPU'}</div>
+                    <div className="font-black">{s.kind === 'human' ? <><PadPhoto /> {s.name}</> : <><Icon n="cpu" /> CPU</>}</div>
                     <div className="flex items-center gap-1 text-xs text-white/60">
                       {host && <button className="px-1 hover:text-white" onClick={() => { const c = pickChar(chars, slot, cycleChar(chars[slot], -1)); useHud.getState().set({ chars: c }); saveChars(c); lobbyChanged() }}>◀</button>}
                       {charById(chars[slot]).nome}
@@ -823,8 +824,8 @@ export function OptionsPage({ inGame = false, onControls }: { inGame?: boolean; 
         <Choice label="CÂMERA (C)" value={camMode} options={[['diagonal', 'Diagonal'], ['tv', 'TV'], ['lateral', 'Lateral'], ['fundo', 'Fundo']] as [CamMode, string][]} onPick={(c) => { set({ camMode: c }); savePref(CAM_KEY, c) }} />
         <Choice label="GRÁFICOS (G)" value={graphics} options={[['alto', 'Alto'], ['leve', 'Leve']]} onPick={(gq) => { set({ graphics: gq }); savePref('futevolei-3d-graficos', gq) }} />
         <div className="mt-2 flex gap-2">
-          {!inGame && <button className={softBtn} onClick={() => set({ page: 'arena' })}>🏟 Arenas ({ARENAS.length})</button>}
-          <button className={softBtn} onClick={() => (onControls ? onControls() : set({ page: 'controles' }))}>🎮 Controles</button>
+          {!inGame && <button className={softBtn} onClick={() => set({ page: 'arena' })}><Icon n="ginasio" /> Arenas ({ARENAS.length})</button>}
+          <button className={softBtn} onClick={() => (onControls ? onControls() : set({ page: 'controles' }))}><PadPhoto /> Controles</button>
         </div>
       </div>
       <div className={panel}>
@@ -834,7 +835,7 @@ export function OptionsPage({ inGame = false, onControls }: { inGame?: boolean; 
         <Slider label="VOLUME DOS EFEITOS E TORCIDA" value={sfxVol} onChange={(v) => { set({ sfxVol: v }); savePref('futevolei-3d-sfx-vol', String(v)); setSfxVolume(v) }} />
         <Choice label="NARRADOR" value={narrator ? 'on' : 'off'} options={[['on', 'Ligado'], ['off', 'Desligado']]} onPick={(v) => { set({ narrator: v === 'on' }); savePref('futevolei-3d-narrador', v); setNarrator(v === 'on'); if (v === 'on') say('Narrador ligado! Bora pro jogo!', 3) }} />
         {narrator && <VoicePicker />}
-        <button className={softBtn} onClick={() => set({ spotify: true })}>🎵 Abrir player do Spotify</button>
+        <button className={softBtn} onClick={() => set({ spotify: true })}><SpotifyLogo size="md" /> Abrir player do Spotify</button>
         <div className="mt-2 text-xs text-white/55">Com o Spotify tocando, a trilha do jogo abaixa sozinha.</div>
       </div>
     </div>

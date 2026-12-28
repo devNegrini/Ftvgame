@@ -87,6 +87,15 @@ export interface Anim {
   ready: number
   /** pose imposta por cima da automática (manobras da altinha); yaw null = olhar automático */
   over: { w: number; yaw: number | null; pose: Pose }
+  /** Shark que acertou a bola: cai de lado na areia (vai cair) e tempo desde a queda (−1 = de pé) */
+  falling: boolean
+  fall: number
+  /** defesa: tempo desde o toque (−1 = nenhuma), tipo e direção da passada (rad, 0 = frente, + = lado 0) */
+  def: { t: number; kind: 'passada' | 'carrinho'; dir: number; h: number }
+  /** 0..1: base baixa de quem espera o ataque · mãos nos joelhos antes do saque · passo de ajuste (s) */
+  guard: number
+  wait: number
+  split: number
   air: number
   landT: number
   action: Action
@@ -239,6 +248,7 @@ export type GameEvent =
   | { type: 'blockSoft'; player: number }
   | { type: 'attack'; player: number }
   | { type: 'point'; winner: 0 | 1; reason: string }
+  | { type: 'close'; x: number; z: number }
   | { type: 'fault'; team: 0 | 1; player: number; reason: string }
   | { type: 'switch'; team: 0 | 1; player: number }
   | { type: 'ready' }

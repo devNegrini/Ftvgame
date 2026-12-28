@@ -59,7 +59,7 @@ export function BeachCrowd({ fans }: { fans: BeachFan[] }) {
     vertexShader: `
       attribute vec3 aPos; attribute float aVar; attribute float aSeed; attribute float aTeam;
       uniform float uTime; uniform vec2 uCheer; uniform float uWave;
-      varying vec2 vUv; varying float vShade; varying float vH;
+      varying vec2 vUv; varying float vShade; varying float vH; varying float vNear;
       #include <fog_pars_vertex>
       void main(){
         float t0 = aTeam < 0.5 ? uCheer.x : uCheer.y;
@@ -78,6 +78,8 @@ export function BeachCrowd({ fans }: { fans: BeachFan[] }) {
         // balanço do peso de um pé para o outro
         float sway = sin(uTime * (0.9 + aSeed) + aSeed * 40.0) * 0.02 * position.y;
         vec3 wp = aPos + right * (position.x * 1.05 * s + sway) + vec3(0.0, (position.y * 2.1 - 0.08) * s + hop, 0.0);
+        // perto da câmera (replay, saque, órbita do ponto) o torcedor some: nunca fica na frente da jogada
+        vNear = smoothstep(7.5, 9.0, distance(cameraPosition, aPos + vec3(0.0, 1.0, 0.0)));
         vUv = vec2((aVar + uv.x) / 12.0, (2.0 - frame + uv.y) / 3.0);
         vShade = 0.88 + 0.12 * fract(aSeed * 7.3);
         vH = position.y;
@@ -87,9 +89,10 @@ export function BeachCrowd({ fans }: { fans: BeachFan[] }) {
       }`,
     fragmentShader: `
       uniform sampler2D map; uniform vec3 uSun; uniform vec3 uSky;
-      varying vec2 vUv; varying float vShade; varying float vH;
+      varying vec2 vUv; varying float vShade; varying float vH; varying float vNear;
       #include <fog_pars_fragment>
       void main(){
+        if (vNear < 0.02 || fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > vNear) discard;
         vec4 c = texture2D(map, vUv);
         if (c.a < 0.5) discard;
         // pés mais escuros (contato com a areia), cabeça pega mais céu
@@ -137,9 +140,17 @@ export function BeachCrowd({ fans }: { fans: BeachFan[] }) {
     return new THREE.CanvasTexture(c)
   }, [])
   const blobs = useMemo(() => {
+    const shade = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, opacity: 0.8 })
+    // a sombra some junto com o torcedor que está perto demais da câmera
+    shade.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vNear;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvNear = smoothstep(7.5, 9.0, distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(0.0, 1.0, 0.0, 1.0)).xyz));')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNear;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vNear;')
+    }
     const m = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(0.9, 1.5).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, opacity: 0.8 }),
+      shade,
       fans.length,
     )
     const o = new THREE.Object3D()

@@ -2,7 +2,7 @@
  * Utilitários compartilhados por motor, IA, biomecânica e câmera
  * (sem DOM/React: roda em Node).
  */
-import { BALL_DRAG, COURT } from './constants'
+import { BALL_DRAG, BALL_R, COURT, LINE_W } from './constants'
 import type { Ball, Game, Player } from './types'
 
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -50,7 +50,17 @@ export function ballAt(b: Ball, G: number, t: number) {
   return { x: b.x + windDist(b.vx, WIND.ax, t), y: b.y + b.vy * t - 0.5 * G * t * t, z: b.z + windDist(b.vz, WIND.az, t) }
 }
 
-export function inCourt(x: number, z: number, margin = 0.15) {
+/**
+ * Distância (m) da borda da bola à borda de fora da fita, vista de cima: positiva = caiu fora sem
+ * encostar na linha; zero ou negativa = dentro (tocar a linha vale).
+ */
+export function lineGap(x: number, z: number) {
+  const dx = Math.abs(x) - COURT.halfW - LINE_W / 2, dz = Math.abs(z) - COURT.halfD - LINE_W / 2
+  return (dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz)) - BALL_R
+}
+
+export function inCourt(x: number, z: number, margin?: number) {
+  if (margin === undefined) return lineGap(x, z) <= 0
   return Math.abs(x) <= COURT.halfW + margin && Math.abs(z) <= COURT.halfD + margin
 }
 

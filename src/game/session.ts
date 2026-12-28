@@ -4,7 +4,7 @@ import { crowdCheer, sfx } from './audio'
 import { TEAMS } from './constants'
 import { charById, matchChars } from './characters'
 import { resetInput, type CtrlBasis, type Device } from './input'
-import { clearReplay, onPointForReplay } from './replay'
+import { clearReplay, onPointForReplay, replay } from './replay'
 import { N, say, stopNarrator } from './narrator'
 import { arenaById } from './arenas'
 import { bumpStats } from './stats'
@@ -167,6 +167,12 @@ export function handleEvent(e: GameEvent) {
       else if (Math.random() < 0.6) say(N.sand(nomeDupla(e.winner)), 2)
       break
     }
+    case 'close':
+      // o visor é o replay deste lance
+      if (m.kind === 'mini') break
+      replay.pending = false
+      hud.set({ visor: { id: performance.now(), x: e.x, z: e.z } })
+      break
     case 'blockSoft':
       softBlock = true
       break
@@ -187,6 +193,7 @@ export function handleEvent(e: GameEvent) {
       setTimeout(() => { if (session.g === g && g.switchPending) banner('TROCA DE LADO', '#7fe3ff', 'as duplas viram a quadra no próximo saque') }, 1100)
       break
     case 'ready':
+      if (hud.visor) hud.set({ visor: null })
       if (m.kind === 'mini') break
       if (g.flip !== lastFlip) { lastFlip = g.flip; banner('LADOS TROCADOS', '#7fe3ff', `Saque: ${nomeJogador(g.serverId)}`) }
       else if (g.score[0] + g.score[1] > 0) banner('PREPARAR…', '#ffffff', `Saque: ${nomeJogador(g.serverId)}`)
@@ -196,6 +203,7 @@ export function handleEvent(e: GameEvent) {
       }
       break
     case 'over': {
+      if (hud.visor) hud.set({ visor: null })
       const [a, b] = g.score
       if (talk) say(N.win(nomeDupla(e.winner), Math.max(a, b), Math.min(a, b)), 3)
       crowdCheer(1)
@@ -223,7 +231,7 @@ export function startSession(mode: Mode, diff: Difficulty, demo = false, cfg?: M
   // o Enter/A que confirmou a partida não vira o primeiro toque nem o saque
   if (!demo) resetInput()
   stopNarrator()
-  useHud.getState().set({ replay: false, mini: null, post: null })
+  useHud.getState().set({ replay: false, visor: null, mini: null, post: null })
   if (demo) session.match = { kind: 'exibicao', mode, diff }
   else if (!cfg) session.match = { ...session.match, mode, diff }
   const m = session.match

@@ -12,12 +12,12 @@
  */
 import {
   VIAGEM, ATTACK_CD, ATTACK_DUR, ATTACK_WIN, SHARK_JUMP_V, SHARK_R, BALL_DRAG, BALL_HIT_R, BALL_R, BLOCK, BUFFER, COURT, DEFENSE, GRAVITY, HEADER, HIT_CD,
-  CHARGE, WINDOW, JUMP_V, MATE_GAP, POINT_DUR, PLAYER_G, RELEASE, RUN_ACC, RUN_OUT, RUN_V, SERVE, SHARK_STRIKE_T, WIN_SCORE,
+  CHARGE, CLOSE_CALL, FALL, WINDOW, JUMP_V, MATE_GAP, POINT_DUR, PLAYER_G, RELEASE, RUN_ACC, RUN_OUT, RUN_V, SERVE, SHARK_STRIKE_T, WIN_SCORE,
 } from './constants'
 import { assistHuman, runAI } from './ai'
 import { createAnim, updateAnim } from './pose'
 import { startAltinha, stepAltBall, stepAltinha } from './altinha'
-import { WIND, WIND_K, ballAt, canTouch, sides, clamp, gapZ, inCourt, isFuteMode, partnerOf, predict, teamDir, teamPlayers } from './geom'
+import { WIND, WIND_K, ballAt, canTouch, sides, clamp, gapZ, inCourt, isFuteMode, lineGap, partnerOf, predict, teamDir, teamPlayers } from './geom'
 import type { Ball, Difficulty, Game, GameEvent, GameHooks, HitKind, HumanChoice, Input, Mode, Player, ReleaseGrade, ServeState } from './types'
 
 export const isFute = isFuteMode
@@ -159,6 +159,7 @@ export function startServe(g: Game) {
     p.blockMode = 'none'; p.blockHigh = false; p.charge = 0; p.charging = false; p.call = 'none'; p.bike = false; p.downT = 0
     p.ai.planSerial = -1; p.ai.mine = false; p.ai.block = false; p.ai.blockSerial = -1
     p.anim.landT = 0; p.anim.action = 'none'; p.anim.actW = 0
+    p.anim.falling = false; p.anim.fall = -1; p.anim.def.t = -1; p.anim.split = 0
   }
   if (g.mode === 'altinha') { syncControl(g); startAltinha(g); return }
   if (g.hooks.start?.(g)) { placeOut(g); syncControl(g); g.emit({ type: 'hud' }); return }
@@ -684,7 +685,10 @@ function updatePlayer(g: Game, p: Player, dt: number) {
 
   // movimento no plano da quadra (vetor 2D com aceleração limitada)
   const maxV = RUN_V * p.speedMul
-  let mx = frozen ? 0 : inp.mx, mz = frozen ? 0 : inp.mz
+  // caído do Shark: um instante no chão antes de sair
+  const down = p.anim.fall >= 0 && p.anim.fall < FALL.still
+  if (down) { inp.jump = false; p.attackBuf = 0 }
+  let mx = frozen || down ? 0 : inp.mx, mz = frozen || down ? 0 : inp.mz
   const m = Math.hypot(mx, mz)
   if (m > 1) { mx /= m; mz /= m }
   // no mergulho da defesa a velocidade vem do guia (feedPads), sem frear pelo direcional
@@ -720,7 +724,8 @@ function updatePlayer(g: Game, p: Player, dt: number) {
   p.y += p.vy * dt
   if (p.y <= 0) {
     if (!p.onGround && p.vy < -4) g.emit({ type: 'land', x: p.x, y: 0, z: p.z, kind: 'player', power: Math.min(1, -p.vy / 12) })
-    if (!p.onGround && p.vy < -3) p.anim.landT = 0.26 // amortece a queda flexionando os joelhos
+    if (!p.onGround && p.anim.falling) { p.anim.falling = false; p.anim.fall = 0 }
+    else if (!p.onGround && p.vy < -3) p.anim.landT = 0.26 // amortece a queda flexionando os joelhos
     p.y = 0
     p.vy = 0
     p.onGround = true
@@ -845,6 +850,8 @@ function playerCollide(g: Game, p: Player) {
   else if (fastBall) {
     if (p.cpu && !p.ai.canDefend) return // CPU não reagiu a tempo a este ataque
     scale = p.cpu ? (g.rallyHits === 1 ? 0.85 : 0.5) : DEFENSE.humanFast
+    // a passada leva o pé até a bola: o raio diminui para a defesa não ficar mais fácil que antes
+    if (a.action === 'chapa' && g.rallyHits > 1) scale *= DEFENSE.lunge
   }
   const chapa = a.action === 'chapa' ? w : 0
   const peito = a.action === 'peito' ? w : 0
@@ -989,7 +996,8 @@ function hitBall(g: Game, p: Player, c: Contact) {
     // DEFESA: amortece a pancada e levanta a bola no próprio campo para o parceiro.
     // No tempo certo (perfect) a levantada sai limpa na zona do parceiro; senão a
     // qualidade depende de onde a bola pegou no osso (na borda espirra)
-    const q = perfect ? 1 : clamp(1 - c.d / (c.r + BALL_HIT_R), 0, 1)
+    // (com o pé esticado na passada o toque sai mais controlado que de raspão no corpo)
+    const q = perfect ? 1 : clamp(1 - c.d / (c.r + BALL_HIT_R), c.kind === 'foot' ? DEFENSE.lungeQ : 0, 1)
     const spill = (1 - q) * 3.2
     const a = Math.random() * Math.PI * 2
     const tx = -dir * (perfect ? 2.4 : 2.8) + Math.cos(a) * spill
@@ -997,6 +1005,14 @@ function hitBall(g: Game, p: Player, c: Contact) {
     const s = solveShot(b, G, tx, tz, 9.5 + 3.5 * q + (perfect ? 0.8 : Math.random() * 1.2), 1.3)
     vx = s.vx; vy = s.vy; vz = s.vz
     if (perfect) p.defT = 0
+    // passada até a bola; correndo muito ou com ela rente à areia, vai ao chão
+    const df = p.anim.def, fx = Math.sin(p.anim.ang), fz = Math.cos(p.anim.ang), ox = b.x - p.x, oz = b.z - p.z
+    if (c.kind === 'foot') {
+      df.t = 0
+      df.kind = Math.hypot(p.vx, p.vz) > 5 || b.y < 0.55 ? 'carrinho' : 'passada'
+      df.dir = Math.atan2(ox * fz - oz * fx, ox * fx + oz * fz)
+      df.h = b.y
+    }
     if (perfect || q > 0.6) g.emit({ type: 'defense', player: p.id, perfect })
   } else if (block && Math.random() < BLOCK.soft) {
     // BLOQUEIO AMORTECIDO (1 em cada 4): a bola espirra
@@ -1151,6 +1167,7 @@ function hitBall(g: Game, p: Player, c: Contact) {
   if (smash || headerAtk) {
     g.hitStop = bike ? 0.1 : smash ? 0.07 : 0.045; g.shake = bike ? 0.7 : smash ? 0.5 : 0.3
     // bicicleta: cai de costas na areia e demora a levantar
+    if (smash && !block && !bike) p.anim.falling = true
     if (bike) { p.downT = CHARGE.downT; p.bike = false; p.anim.landT = 0.26; g.highlight = true }
     // a CPU adversária consegue (ou não) reagir a este ataque (cabeçada é mais lenta)
     const chance = DEFEND_CHANCE[g.diff] + (headerAtk ? 0.3 : 0)
@@ -1250,6 +1267,7 @@ function onBallLand(g: Game) {
   const side: 0 | 1 = b.x * teamDir(0) < 0 ? 0 : 1
   if (g.rallyHits === 1 && !g.crossed && side === g.server) {
     awardPoint(g, (1 - g.server) as 0 | 1, 'Saque na rede!')
+    return
   } else if (g.rallyHits === 1 && g.crossed && !inCourt(b.x, b.z)) {
     awardPoint(g, (1 - g.server) as 0 | 1, 'Saque fora!')
   } else if (inCourt(b.x, b.z)) {
@@ -1257,6 +1275,12 @@ function onBallLand(g: Game) {
   } else {
     const loser = g.lastTouch >= 0 ? g.lastTouch : g.server
     awardPoint(g, (1 - loser) as 0 | 1, 'Bola fora!')
+  }
+  // caiu rente à fita: visor de zoom, com o ponto esperando para dar tempo de ver
+  const gap = lineGap(b.x, b.z)
+  if (!g.demo && gap < CLOSE_CALL.out && gap > -CLOSE_CALL.in) {
+    g.pointDur = CLOSE_CALL.dur
+    g.emit({ type: 'close', x: b.x, z: b.z })
   }
 }
 
