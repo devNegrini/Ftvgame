@@ -10,7 +10,7 @@ import * as THREE from 'three'
 const mats = new Set<THREE.MeshStandardMaterial>()
 let bump = false
 
-/** detalhe da areia (manchas, torrões e relevo) só no modo Alto: no Leve o shader fica como antes */
+/** relevo e grão fino da areia só no modo Alto; o tom (manchas, torrões, pisadas) vale nos dois */
 export function setSandBump(on: boolean) {
   bump = on
   for (const m of mats) applyBump(m)
@@ -47,25 +47,46 @@ export function addSandDetail(m: THREE.MeshStandardMaterial, half: { x: number; 
           // torrões (≈40 cm) + pisadas (≈15 cm), mais marcados no meio de cada lado da quadra
           float a = sNoise(p * 2.4 + 3.1), b = sNoise(p * 6.3 - 7.7);
           return a * 0.6 + b * 0.4;
+        }
+        float sPits(vec2 p) {
+          // buracos de pisada (≈12 cm): só uma oitava e transição larga, para sair manchas redondas
+          // (com duas oitavas e limiar estreito saíam contornos finos que pareciam rachaduras)
+          float n = sNoise(p * 8.7 + 21.3);
+          return smoothstep(0.6, 0.92, n);
+        }
+        float sGrainFade(vec2 p, float f) {
+          // grão fino só onde há pixels suficientes para ele (evita cintilar ao longe)
+          return 1.0 - smoothstep(0.25, 0.8, length(fwidth(p)) * f);
         }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        #ifdef SAND_BUMP
         {
+          // tom (manchas, torrões e pisadas): só cor, barato — vale também no modo Leve
           vec2 sp = vSandW.xz;
           float mottle = sNoise(sp * 0.33) * 0.6 + sNoise(sp * 0.95 + 11.0) * 0.4;
           diffuseColor.rgb *= mix(0.93, 1.05, mottle);
           // areia revolvida: mais escura nos buracos, levemente mais quente
           float court = sCourt(sp) * uSandK;
           float trod = sTrod(sp);
-          diffuseColor.rgb *= 1.0 - court * (0.03 + 0.11 * (1.0 - trod));
+          float pits = sPits(sp);
+          diffuseColor.rgb *= 1.0 - court * (0.03 + 0.11 * (1.0 - trod) + 0.07 * pits);
           diffuseColor.r *= 1.0 + court * 0.015;
-        }
-        #endif`)
+          #ifndef SAND_BUMP
+          // Leve: sem relevo, as pisadas e torrões precisam de mais contraste de tom para aparecer
+          diffuseColor.rgb *= 1.0 - court * (0.07 * (1.0 - trod) + 0.10 * pits);
+          #endif
+          #ifdef SAND_BUMP
+          // grão fino: grãos claros e escuros misturados (só no Alto)
+          float gr = sGrainFade(sp, 38.0);
+          diffuseColor.rgb *= 1.0 + gr * (sNoise(sp * 38.0) - 0.5) * 0.09;
+          #endif
+        }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         #ifdef SAND_BUMP
         {
           vec2 sp = vSandW.xz;
-          float h = sCourt(sp) * uSandK * sTrod(sp) * 0.035;
+          float court = sCourt(sp) * uSandK;
+          float h = court * (sTrod(sp) * 0.05 - sPits(sp) * 0.012)
+            + sGrainFade(sp, 38.0) * sNoise(sp * 38.0) * 0.0035;
           vec3 dpdx = dFdx(-vViewPosition), dpdy = dFdy(-vViewPosition);
           float hx = dFdx(h), hy = dFdy(h);
           vec3 r1 = cross(dpdy, normal), r2 = cross(normal, dpdx);
@@ -75,7 +96,7 @@ export function addSandDetail(m: THREE.MeshStandardMaterial, half: { x: number; 
         }
         #endif`)
   }
-  m.customProgramCacheKey = () => 'areia-detalhe-v1'
+  m.customProgramCacheKey = () => 'areia-detalhe-v4'
   mats.add(m)
   applyBump(m)
   m.addEventListener('dispose', () => mats.delete(m))

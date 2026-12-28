@@ -91,10 +91,13 @@ Cada `.glb` tem o mesmo esqueleto do rig do jogo; `src/components/PlayerModel.ts
 (compensando a orientação de repouso do Blender), então o modelo coincide com a hitbox.
 
 ### Personagens realistas e torcida
-- `assets/blender/gerar_personagens_realistas.py` — personagens a partir de humanos do **MPFB2 / MakeHuman** (assets CC0):
-  pele real escolhida pelo tom da arte, cabelos e olhos reais, sorriso (pacote `faceunits01`), roupas recortadas do corpo
-  e pesos de animação do MPFB mapeados para o esqueleto do jogo (proporções reais em `src/game/rig.ts`).
+- `assets/blender/gerar_personagens_realistas.py` — **gerador em uso**: personagens no estilo das artes de
+  `assets/referencias/` sobre humanos do **MPFB2 / MakeHuman** (assets CC0). Cabeça maior e corpo engrossado por
+  personagem (`STYLE`), rosto da própria arte projetado na cabeça (alinhado por olhos, boca e queixo em `ART_SPEC`),
+  cabelo, bigode, faixa, debrum e acessórios esculpidos, estampa da bermuda do Cauã tirada da arte. Pesos de animação
+  do MPFB mapeados para o esqueleto do jogo (`src/game/rig.ts`).
   Requer o add-on MPFB2 no Blender e os pacotes em `assets/blender/vendor/` extraídos na pasta de dados do MPFB.
+  `--render` gera modelos, renders e retratos (~4,5 min); `--rapido --render --so=<id>` só renderiza, sem bake (~15 s).
 - `assets/blender/gerar_torcida.py` — 12 torcedores MPFB renderizados em 3 poses (sentado, de pé, comemorando);
   o atlas `public/torcida/atlas.webp` vira a torcida da arena (impostores virados para a câmera).
 
@@ -102,6 +105,8 @@ Cada `.glb` tem o mesmo esqueleto do rig do jogo; `src/components/PlayerModel.ts
 - **J1 (WASD):** mover · `Espaço` cabeçada · `F` Shark · `Q` levantar · `E` mandar (sozinho, as setas e o controle também movem o J1)
 - **J2 (setas):** mover · `Shift dir.`/`Ctrl dir.`/`Numpad0` cabeçada · `Enter`/`Numpad3` Shark · `.`/`Numpad1` levantar · `;`/`Numpad2` mandar
 - **J3 (IJKL):** mover · `U` cabeçada · `O` Shark · `7` levantar · `8` mandar
+- **Celular (toque):** com a tela deitada, polegar esquerdo em qualquer ponto da metade esquerda = analógico; à direita `ATACAR`, `DEFENDER` e um botão que muda com a jogada (`src/game/touchPad.ts`);
+  em cima, câmera e pausa. Abra no celular o endereço da rede local (`npm run dev:rede`). Android entra em tela cheia deitada sozinho; no iPhone, vire o aparelho.
 - **Controle (Xbox/PS):** analógico/direcional move · `A` cabeçada · `B`/`RB` Shark · `X`/`LB` levantar · `Y`/`LT` mandar · `Start` pausa
 - O direcional é relativo à câmera de controle (lateral ou fundo), nunca aos cortes do modo TV; no saque, só o sacador mira no plano de TV.
 - `C` câmera · `P`/`Esc` pausa · `R` reiniciar · `Q` menu (pausado) · `M` som · `G` gráficos alto/leve · `H` mostra a hitbox dinâmica (debug)

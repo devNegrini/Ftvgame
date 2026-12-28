@@ -59,11 +59,17 @@ function makeSkin(src: THREE.MeshStandardMaterial) {
         `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
         float ndlRaw = dot( geometryNormal, directLight.direction );
         float sssAmt = max( saturate( ( ndlRaw + 0.55 ) / 1.55 ) - saturate( ndlRaw ), 0.0 );
-        reflectedLight.directDiffuse += directLight.color * sssAmt * vec3( 1.0, 0.42, 0.3 ) * BRDF_Lambert( material.diffuseColor ) * 0.95;`,
+        reflectedLight.directDiffuse += directLight.color * sssAmt * vec3( 1.0, 0.66, 0.52 ) * BRDF_Lambert( material.diffuseColor ) * 0.7;`,
       ),
+    ).replace(
+      // o rosto vem da arte, já com o próprio sombreado: mais luz de preenchimento (segue a luz da
+      // arena) para as duas sombras não se somarem e escurecerem a pele
+      '#include <aomap_fragment>',
+      `#include <aomap_fragment>
+      reflectedLight.indirectDiffuse *= 1.7;`,
     )
   }
-  m.customProgramCacheKey = () => 'pele-sss-v2'
+  m.customProgramCacheKey = () => 'pele-sss-v3'
   return m
 }
 

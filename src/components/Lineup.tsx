@@ -1,94 +1,166 @@
 /**
- * Prévia 3D da seleção de duplas: os 4 personagens escolhidos em pé na beira da quadra,
- * time azul à esquerda e laranja à direita, respirando e virados para a câmera.
- * O slot que está sendo escolhido dá um passo à frente e ganha o anel aceso.
- * Usa o mesmo Canvas do jogo (sem segundo contexto WebGL) e o próprio PlayerModel,
- * dirigido por esqueletos locais (createRig) em vez dos jogadores da partida.
+ * Palco 3D da seleção de duplas: time azul à esquerda e laranja à direita, respirando e virados
+ * para a câmera. O slot que está sendo escolhido dá um passo à frente e ganha o anel aceso.
+ *
+ * O elenco inteiro fica montado (um modelo por personagem) e só muda de lugar: trocar de
+ * personagem não carrega nem recria nada, então a troca é imediata.
+ * O enquadramento vem de selectLayout, a mesma conta que posiciona as placas da interface.
  */
-import { Suspense, useMemo, useRef } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { TEAMS } from '../game/constants'
-import { applyPose, createRig, newPose, setArm, setLeg, type Rig } from '../game/rig'
+import { CHARACTERS, modelUrl } from '../game/characters'
+import { applyPose, createRig, newPose, setArm, setLeg } from '../game/rig'
+import { selectLayout } from '../game/selectLayout'
 import { useHud } from '../game/store'
 import { ModelBoundary, PlayerModel } from './PlayerModel'
 
 /** onde a escalação fica (beira da quadra, do lado da câmera de TV) */
 export const LINEUP_Z = 5.6
-/** posição de cada slot no palco: [azul J1, laranja J2/CPU, parceiro azul, parceiro laranja] */
-const SLOT_X = [-2.25, 0.85, -0.85, 2.25]
-const noop = () => {}
+const CAM_Y = 1.15
+const STEP = 0.3
+/** recuo para os anéis não entrarem na borda acolchoada da quadra */
+const BACK = 0.45
+/** posições fixas da ferramenta de captura (__lineupCam) */
+const CAPTURE_X = [-2.25, 0.85, -0.85, 2.25]
 
-function useSlotRig() {
-  return useMemo<Rig>(() => createRig(), [])
+/** baixa os modelos do elenco antes de a tela de seleção abrir */
+export const preloadCast = () => CHARACTERS.forEach((c) => useGLTF.preload(modelUrl(c.id)))
+
+/** escurece o cenário atrás da escalação (degradê que some no chão, sem linha na areia) */
+function backdropTex() {
+  const c = document.createElement('canvas')
+  c.width = 4; c.height = 128
+  const x = c.getContext('2d')!
+  const g = x.createLinearGradient(0, 128, 0, 0)
+  g.addColorStop(0, 'rgba(5,11,24,0)'); g.addColorStop(0.1, 'rgba(5,11,24,.62)'); g.addColorStop(1, 'rgba(5,11,24,.8)')
+  x.fillStyle = g; x.fillRect(0, 0, 4, 128)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+function CastMember({ index, id, rig }: { index: number; id: string; rig: ReturnType<typeof createRig> }) {
+  const { gl } = useThree()
+  const group = useRef<THREE.Group>(null)
+  // sobe as texturas já na chegada: a primeira aparição não engasga
+  const ready = useCallback((ok: boolean) => {
+    if (!ok) return
+    group.current?.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (m) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) gl.initTexture(t)
+    })
+  }, [gl])
+  return (
+    <group ref={group}>
+      <ModelBoundary>
+        <Suspense fallback={null}>
+          <PlayerModel index={index} id={id} onReady={ready} rig={rig} />
+        </Suspense>
+      </ModelBoundary>
+    </group>
+  )
 }
 
 export function Lineup() {
-  const chars = useHud((h) => h.chars)
-  const slot = useHud((h) => h.selSlot)
-  const rigs = [useSlotRig(), useSlotRig(), useSlotRig(), useSlotRig()]
-  const rings = [useRef<THREE.Mesh>(null), useRef<THREE.Mesh>(null), useRef<THREE.Mesh>(null), useRef<THREE.Mesh>(null)]
-  const step = useRef([0, 0, 0, 0])
+  const cast = useMemo(() => CHARACTERS.map(() => ({ rig: createRig(), slot: -1, x: 0, step: 0, enter: 0 })), [])
+  const groups = useRef<(THREE.Group | null)[]>([])
+  const rings = useRef<(THREE.Mesh | null)[]>([])
   const pose = useMemo(() => newPose(), [])
+  const back = useMemo(backdropTex, [])
   const { camera } = useThree()
+
+  useEffect(() => () => {
+    (camera as THREE.PerspectiveCamera).clearViewOffset() // a partida usa a câmera inteira
+    back.dispose()
+  }, [camera, back])
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
     const t = state.clock.elapsedTime
-    // câmera fixa olhando a escalação
-    // enquadra os 4 entre os painéis dos times, acima do elenco
+    const { chars, selSlot } = useHud.getState()
+    const cam = camera as THREE.PerspectiveCamera
+    const { width: w, height: h } = state.size
+    const L = selectLayout(w, h, selSlot)
     // ferramenta de captura (closes de rosto/roupa): window.__lineupCam = [px,py,pz, lx,ly,lz]
     const o = (window as unknown as { __lineupCam?: number[] }).__lineupCam
-    if (o) { camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]) }
-    else { camera.position.set(0, 1.45, LINEUP_Z + 8.2); camera.lookAt(0, 0.55, LINEUP_Z) }
-
-    for (let i = 0; i < 4; i++) {
-      const r = rigs[i]
-      const active = i === slot
-      step.current[i] += ((active ? 1 : 0) - step.current[i]) * Math.min(1, 8 * dt)
-      const s = step.current[i]
-      const team = i % 2
-      // postura de espera: respiração, braços soltos; o ativo fica em base de jogo
-      const br = Math.sin(t * 2.2 + i * 1.3)
-      pose.hipsY = -0.02 - 0.05 * s + 0.01 * br
-      pose.hipsX = 0.04 * s
-      pose.spineX = 0.06 + 0.1 * s + 0.015 * br
-      pose.neckX = -0.05 - 0.06 * s
-      for (let k = 0; k < 2; k++) {
-        setLeg(pose, k, -0.1 * s, 0.06 + 0.04 * s, 0, 0.14 + 0.3 * s, 0)
-        setArm(pose, k, 0.05 - 0.25 * s, 0.14 + 0.1 * s + 0.02 * br, 0, -0.25 - 0.5 * s)
-      }
-      applyPose(r, pose)
-      // virado para o centro/câmera; o ativo gira devagar para se mostrar
-      const face = (team === 0 ? 1 : -1) * 0.28
-      r.root.position.set(SLOT_X[i], 0, LINEUP_Z + 0.55 * s)
-      r.root.rotation.set(0, face * (1 - s) + Math.sin(t * 0.9) * 0.35 * s, 0)
-      r.root.updateMatrixWorld(true)
-
-      const ring = rings[i].current
-      if (ring) {
-        ring.position.set(SLOT_X[i], 0.03, LINEUP_Z + 0.55 * s)
-        const k = 1 + 0.25 * s + (active ? 0.05 * Math.sin(t * 6) : 0)
-        ring.scale.set(k, k, 1)
-        ;(ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.6 * s
-      }
+    if (o) {
+      if (cam.view?.enabled) cam.clearViewOffset()
+      cam.position.set(o[0], o[1], o[2]); cam.lookAt(o[3], o[4], o[5])
+    } else {
+      // câmera nivelada na distância em que 1 m = ppm pixels; o deslocamento da lente põe os pés na linha certa
+      const d = h / 2 / Math.tan((cam.fov * Math.PI) / 360) / L.ppm
+      cam.position.set(0, CAM_Y, LINEUP_Z - BACK + d)
+      cam.rotation.set(0, 0, 0)
+      const dy = Math.round(h / 2 + CAM_Y * L.ppm - L.feet)
+      const v = cam.view
+      if (!v?.enabled || v.offsetY !== dy || v.fullWidth !== w || v.fullHeight !== h) cam.setViewOffset(w, h, 0, dy, w, h)
     }
-  })
+
+    for (let i = 0; i < 4; i++) { const r = rings.current[i]; if (r) r.visible = false }
+    cast.forEach((c, k) => {
+      const g = groups.current[k]
+      if (!g) return
+      const slot = chars.indexOf(CHARACTERS[k].id)
+      const px = slot < 0 ? null : o ? w / 2 + CAPTURE_X[slot] * L.ppm : L.x[slot]
+      g.visible = px !== null
+      if (px === null) { c.slot = -1; return }
+      const wantX = (px - w / 2) / L.ppm
+      if (c.slot < 0) { c.x = wantX; c.enter = 0; c.step = 0 } // entrou agora: aparece já no lugar
+      c.slot = slot
+      const active = slot === selSlot
+      c.x += (wantX - c.x) * (1 - Math.exp(-12 * dt))
+      c.step += ((active ? 1 : 0) - c.step) * (1 - Math.exp(-8 * dt))
+      c.enter = Math.min(1, c.enter + dt * 4.5)
+      const s = c.step
+      const pop = 1 - Math.pow(1 - c.enter, 3)
+      // postura de espera: respiração, braços soltos; o ativo fica em base de jogo
+      const br = Math.sin(t * 2.2 + k * 1.3)
+      pose.hipsY = -0.02 - 0.04 * s + 0.01 * br
+      pose.hipsX = 0.04 * s
+      pose.spineX = 0.06 + 0.06 * s + 0.015 * br
+      pose.neckX = -0.05 - 0.04 * s
+      for (let j = 0; j < 2; j++) {
+        setLeg(pose, j, -0.1 * s, 0.06 + 0.04 * s, 0, 0.14 + 0.24 * s, 0)
+        setArm(pose, j, 0.05 - 0.25 * s, 0.14 + 0.1 * s + 0.02 * br, 0, -0.25 - 0.5 * s)
+      }
+      applyPose(c.rig, pose)
+      const face = (L.portrait ? (slot < 2 ? 1 : -1) : slot % 2 === 0 ? 1 : -1) * 0.22
+      const z = o ? LINEUP_Z + 0.55 * s : LINEUP_Z - BACK + STEP * s
+      c.rig.root.position.set(c.x, 0, z)
+      // entra girando meio passo; o ativo balança devagar para se mostrar
+      c.rig.root.rotation.set(0, face * (1 - s) + Math.sin(t * 0.9) * 0.3 * s + (1 - pop) * -1.4, 0)
+      c.rig.root.scale.setScalar(0.86 + 0.14 * pop)
+      c.rig.root.updateMatrixWorld(true)
+
+      const ring = rings.current[slot]
+      if (ring) {
+        ring.visible = true
+        ring.position.set(c.x, 0.03, z)
+        ring.scale.setScalar(1 + 0.12 * s + (active ? 0.03 * Math.sin(t * 5) : 0))
+        ;(ring.material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.65 * s
+      }
+    })
+  }, -1) // antes do PlayerModel copiar o esqueleto
 
   return (
     <>
-      {rigs.map((rig, i) => (
-        <group key={i}>
-          <ModelBoundary key={chars[i]}>
-            <Suspense fallback={null}>
-              <PlayerModel index={i} id={chars[i]} onReady={noop} rig={rig} />
-            </Suspense>
-          </ModelBoundary>
-          <mesh ref={rings[i]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
-            <ringGeometry args={[0.5, 0.66, 40]} />
-            <meshBasicMaterial color={TEAMS[i % 2].color} transparent opacity={0.4} depthWrite={false} />
-          </mesh>
+      <mesh position={[0, 9.8, LINEUP_Z - BACK - 1.1]} renderOrder={1}>
+        <planeGeometry args={[80, 20]} />
+        <meshBasicMaterial map={back} transparent depthWrite={false} fog={false} toneMapped={false} />
+      </mesh>
+      {CHARACTERS.map((c, k) => (
+        <group key={c.id} ref={(g) => { groups.current[k] = g }} visible={false}>
+          <CastMember index={k} id={c.id} rig={cast[k].rig} />
         </group>
+      ))}
+      {[0, 1, 2, 3].map((i) => (
+        <mesh key={i} ref={(m) => { rings.current[i] = m }} visible={false} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
+          <ringGeometry args={[0.44, 0.54, 48]} />
+          <meshBasicMaterial color={TEAMS[i % 2].color} transparent opacity={0.4} depthWrite={false} />
+        </mesh>
       ))}
     </>
   )

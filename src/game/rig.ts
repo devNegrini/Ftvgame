@@ -21,14 +21,16 @@
 import * as THREE from 'three'
 
 export const RIG_SCALE = 0.88
-export const HIPS_Y = 1.143
+export const HIPS_Y = 1.083
 export const S = [1, -1] as const
 
 /** Dimensões dos ossos (unidades locais, antes da escala) compartilhadas com o visual. */
 export const BONE = {
-  // proporções reais (humano MPFB escalado para 2,10 de altura; ver assets/blender/gerar_personagens_realistas.py)
-  hipW: 0.133, hipDrop: -0.005, thigh: 0.51, shin: 0.546,
-  spineY: 0.104, chestY: 0.151, neckY: 0.416, headY: 0.118,
+  // proporções das artes: perna mais curta e tronco mais longo que o humano real (quadril 6 cm abaixo),
+  // com peito, ombros e cabeça na altura de sempre — a hitbox de cima não muda.
+  // Manter igual a assets/blender/gerar_personagens_realistas.py
+  hipW: 0.133, hipDrop: -0.005, thigh: 0.482, shin: 0.514,
+  spineY: 0.124, chestY: 0.191, neckY: 0.416, headY: 0.118,
   shoulderX: 0.242, shoulderY: 0.29, upperArm: 0.306,
 }
 

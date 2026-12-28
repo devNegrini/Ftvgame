@@ -43,8 +43,8 @@ const DAY_LIGHT = {
 export const ARENAS: ArenaDef[] = [
   {
     id: 'farol', nome: 'Praia do Farol', cidade: 'Florianópolis · SC', base: 'praia', hora: 'Fim de tarde', cor: '#ffb347',
-    sky: DAY_SKY, sea: DAY_SEA, hills: ['#3f7d4a', '#4c8a52'], fog: ['#f1dcc4', 70, 360], light: DAY_LIGHT,
-    flood: false, sand: '#ffffff', vibe: 'bossa', vento: 2.2,
+    sky: DAY_SKY, sea: DAY_SEA, hills: ['#3f7d4a', '#4c8a52'], fog: ['#efd6bb', 95, 380], light: DAY_LIGHT,
+    flood: false, sand: '#eedcc4', vibe: 'bossa', vento: 2.2,
   },
   {
     id: 'copacabana', nome: 'Arena Copacabana', cidade: 'Rio de Janeiro · RJ', base: 'praia', hora: 'Meio-dia', cor: '#2fb6ff',
@@ -57,8 +57,9 @@ export const ARENAS: ArenaDef[] = [
     id: 'ipanema', nome: 'Pôr do Sol em Ipanema', cidade: 'Rio de Janeiro · RJ', base: 'praia', hora: 'Pôr do sol', cor: '#ff6f61',
     sky: { top: '#3a3f8f', mid: '#e0707a', horizon: '#ffb057', sun: 1.8, stars: false, clouds: 0.9, cloudTint: '#ffb9a0' },
     sea: { deep: '#2a3a8a', shallow: '#c87a8a', sky: '#ffb08a' }, hills: ['#4a3a5e', '#5a4468'], fog: ['#f0a98a', 60, 320],
-    light: { amb: 0.25, ambColor: '#ffc8a8', hemiSky: '#ffb48a', hemiGround: '#a8704c', hemi: 0.8, sun: 2.6, sunColor: '#ff9e5e', sunPos: [-18, 5, 12], rim: 3.0, rimColor: '#ff7a3c' },
-    flood: false, sand: '#ffe2cc', vibe: 'bossa', vento: 2.6,
+    // sol quente e rasante, preenchimento frio (lilás) vindo do céu: sombras arroxeadas em vez de tudo laranja
+    light: { amb: 0.28, ambColor: '#d9c2d6', hemiSky: '#9c8fd0', hemiGround: '#a07a62', hemi: 1.0, sun: 2.4, sunColor: '#ffc292', sunPos: [-18, 5, 12], rim: 2.4, rimColor: '#ff8c56' },
+    flood: false, sand: '#eedfdc', vibe: 'bossa', vento: 2.6,
   },
   {
     id: 'jeri', nome: 'Noite em Jericoacoara', cidade: 'Jijoca · CE', base: 'praia', hora: 'Noite · refletores', cor: '#7b6cff',
@@ -84,13 +85,13 @@ export const ARENAS: ArenaDef[] = [
     id: 'planalto', nome: 'Arena do Planalto', cidade: 'Brasília · DF', base: 'ginasio', hora: 'Luz fria · final', cor: '#5fd3ff',
     sky: DAY_SKY, sea: DAY_SEA, hills: ['#3f7d4a', '#4c8a52'], fog: ['#141c2a', 45, 120], light: DAY_LIGHT,
     flood: false, sand: '#f0f4ff', vibe: 'arena', vento: 0,
-    gym: { bg: '#0c121e', fog: '#141c2a', light: '#e6f0ff', lightI: 2.9, spot: '#cfe2ff', spotI: 220 },
+    gym: { bg: '#0a1220', fog: '#13203a', light: '#d4e4ff', lightI: 2.9, spot: '#bcd4ff', spotI: 220 },
   },
   {
     id: 'mineirinho', nome: 'Ginásio das Gerais', cidade: 'Belo Horizonte · MG', base: 'ginasio', hora: 'Luz quente', cor: '#ff8a1f',
     sky: DAY_SKY, sea: DAY_SEA, hills: ['#3f7d4a', '#4c8a52'], fog: ['#2a1f18', 45, 120], light: DAY_LIGHT,
     flood: false, sand: '#ffe8cc', vibe: 'arena', vento: 0,
-    gym: { bg: '#1a120c', fog: '#2a1f18', light: '#ffdcb0', lightI: 2.4, spot: '#ffc890', spotI: 200 },
+    gym: { bg: '#1c120a', fog: '#2e1f14', light: '#ffd09c', lightI: 2.4, spot: '#ffbc7e', spotI: 200 },
   },
 ]
 

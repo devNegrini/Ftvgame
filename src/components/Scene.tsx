@@ -12,7 +12,7 @@ import { session } from '../game/session'
 import { teamDir } from '../game/geom'
 import { isFute, stepGame } from '../game/engine'
 import { COURT, FIXED_DT, GAME_SPEED } from '../game/constants'
-import { clearEdges, consumeAnyGpEdge, consumeEdge, GP, readHuman } from '../game/input'
+import { clearEdges, consumeAnyGpEdge, consumeEdge, consumeTouchEdge, GP, readHuman } from '../game/input'
 import { clientTick, hostTick } from '../game/net'
 import { maybeStartReplay, recordFrame, replay, skipReplay, stepReplay } from '../game/replay'
 import { useHud } from '../game/store'
@@ -21,6 +21,7 @@ import { GymDressing } from './GymDressing'
 import { LandingMarker } from './Marker'
 import { ServeMound } from './Serve'
 import { Lineup } from './Lineup'
+import { isTouch } from '../game/touch'
 import { MiniTarget } from './MiniTarget'
 import type { GameEvent } from '../game/types'
 import { Ambience } from './Ambience'
@@ -45,7 +46,7 @@ function GameLoop() {
     let dt = Math.min(delta, 0.1)
     // replay em câmera lenta: motor pausado, quadros gravados tocando (Espaço/Enter/F/A pulam)
     if (replay.active) {
-      if (consumeEdge('Space') || consumeEdge('Enter') || consumeEdge('KeyK') || consumeEdge('KeyF') || consumeAnyGpEdge(GP.A)) skipReplay()
+      if (consumeEdge('Space') || consumeEdge('Enter') || consumeEdge('KeyK') || consumeEdge('KeyF') || consumeAnyGpEdge(GP.A) || consumeTouchEdge()) skipReplay()
       else stepReplay(g, dt)
       clearEdges()
       if (!replay.active) hud.set({ replay: false })
@@ -120,6 +121,7 @@ function CameraRig() {
     if (hud.screen === 'select') return // a câmera é da escalação (Lineup)
     const dt = Math.min(dtRaw, 0.05)
     const cam = camera as THREE.PerspectiveCamera
+    if (cam.view?.enabled) cam.clearViewOffset()
     if (hud.screen === 'menu') {
       // menu: quadra vazia, câmera baixa passeando devagar sobre a areia
       const t = state.clock.elapsedTime
@@ -143,6 +145,8 @@ function CameraRig() {
       const o = DIAG.orbit
       session.ctrl = { rx: Math.cos(o), rz: -Math.sin(o), fx: -Math.sin(o), fz: -Math.cos(o) }
     } else session.ctrl = { rx: 1, rz: 0, fx: 0, fz: -1 }
+    // celular: para cima no analógico é sempre para cima na tela, também no saque visto por trás do sacador
+    if (isTouch) session.ctrl = { ...session.view }
     // mirando o saque no plano de TV (câmera atrás do sacador): esquerda/direita da tela
     // movem a mira; o sacador está parado, então trocar a base não desorienta
     // (só para o pad de quem saca: os outros jogadores continuam no plano de controle)
@@ -279,6 +283,8 @@ function CameraRig() {
       s.pos.z,
     )
     cam.lookAt(s.look)
+    // celular deitado: a jogada sobe e vai um pouco para a esquerda, fora de baixo dos polegares
+    if (isTouch && size.height < 480 && hud.screen === 'game' && !g.demo && !replay.active) cam.setViewOffset(size.width, size.height, size.width * 0.045, size.height * 0.07, size.width, size.height)
     {
       const fx = s.look.x - s.pos.x, fz = s.look.z - s.pos.z, fl = Math.hypot(fx, fz) || 1
       session.view = { fx: fx / fl, fz: fz / fl, rx: -fz / fl, rz: fx / fl }
@@ -402,7 +408,7 @@ export default function Scene() {
   return (
     <GLBoundary key={epoch}>
       <GLLostNotice />
-      <SceneCanvas dpr={graphics === 'alto' ? 1.25 : 1} />
+      <SceneCanvas dpr={graphics === 'alto' ? 1.25 : isTouch ? 1.5 : 1} />
     </GLBoundary>
   )
 }
@@ -418,7 +424,7 @@ function SceneCanvas({ dpr }: { dpr: number }) {
       onCreated={onCreated}
     >
       {arena.base === 'ginasio' ? <><Gym key={arena.id} /><GymDressing /></> : <Beach key={arena.id} />}
-      <Net />
+      <CourtNet />
       <Match />
       <SandMarks />
       <Puffs />
@@ -428,6 +434,11 @@ function SceneCanvas({ dpr }: { dpr: number }) {
       <CameraRig />
     </Canvas>
   )
+}
+
+/** a rede sai de cena na seleção de duplas (o poste cortava a tela no meio) */
+function CourtNet() {
+  return useHud((h) => h.screen === 'select') ? null : <Net />
 }
 
 /** partida (jogadores, bola, marcadores) ou, na seleção de duplas, a escalação em 3D */
@@ -499,8 +510,9 @@ function Floodlights() {
             <boxGeometry args={[1.8, 1.0, 0.25]} />
             <meshStandardMaterial color="#222" emissive="#fff6d8" emissiveIntensity={3} />
           </mesh>
-          <spotLight position={[0, 12, 0]} angle={0.75} penumbra={0.5}
-            intensity={420} distance={60} decay={1.6} color="#fff4dc" />
+          {/* poça de luz na quadra que cai nas bordas (antes os 4 refletores somados deixavam tudo como dia) */}
+          <spotLight position={[0, 12, 0]} angle={0.62} penumbra={0.85}
+            intensity={300} distance={60} decay={1.6} color="#fff4dc" />
         </group>
       ))}
     </group>

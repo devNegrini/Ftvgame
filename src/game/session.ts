@@ -99,9 +99,9 @@ let lastFlip = false
 /** dispositivos padrão por pad quando a partida não diz */
 function defaultDevices(control: number[], mode: Mode): Device[][] {
   const humans = control.filter((c) => c >= 0).length
-  if (humans <= 1) return [['kb1', 'kb2', 'gp0', 'gp1', 'gp2', 'gp3']]
-  if (mode === 'fute-2p' || humans === 2) return [['kb1', 'gp0'], ['kb2', 'gp1'], ['kb3', 'gp2'], ['gp3']]
-  return [['kb1', 'gp0'], ['kb2', 'gp1'], ['kb3', 'gp2'], ['gp3']]
+  if (humans <= 1) return [['kb1', 'kb2', 'gp0', 'gp1', 'gp2', 'gp3', 'toque']]
+  if (mode === 'fute-2p' || humans === 2) return [['kb1', 'gp0', 'toque'], ['kb2', 'gp1'], ['kb3', 'gp2'], ['gp3']]
+  return [['kb1', 'gp0', 'toque'], ['kb2', 'gp1'], ['kb3', 'gp2'], ['gp3']]
 }
 
 /** trata um evento do motor (também chamado no cliente online com os eventos do host) */

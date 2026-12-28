@@ -37,8 +37,10 @@ export function Sky() {
         fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir; uniform float sunK; uniform float stars; varying vec3 vP;
           float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
           void main(){ float h = clamp(vP.y, 0.0, 1.0);
-            vec3 c = mix(horizon, mid, smoothstep(0.0, 0.2, h));
-            c = mix(c, top, smoothstep(0.2, 0.9, h));
+            // a câmera do jogo é baixa e só vê até ~25° de altura: o gradiente fica concentrado
+            // nessa faixa (antes quase só aparecia o tom do horizonte e o céu parecia desbotado)
+            vec3 c = mix(horizon, mid, smoothstep(0.0, 0.1, h));
+            c = mix(c, top, smoothstep(0.08, 0.55, h));
             float s = max(dot(normalize(vP), sunDir), 0.0);
             c += vec3(1.0, 0.78, 0.5) * (pow(s, 8.0) * 0.5 + pow(s, 500.0) * 5.0) * sunK;
             if (stars > 0.0) { vec3 q = floor(normalize(vP) * 260.0); float st = step(0.996, hash(q)); c += vec3(st) * smoothstep(0.05, 0.4, h) * stars * (0.6 + 0.4 * hash(q + 3.0)); }
@@ -120,6 +122,9 @@ export function Sea() {
             uShallow: { value: new THREE.Color('#27d3c3') },
             uSky: { value: new THREE.Color('#bfd8ef') },
             uSunDir: { value: SUN_POS.clone().normalize() },
+            /** cor × força do reflexo do sol/lua e brilho da espuma: seguem a luz da arena (à noite não estoura) */
+            uSpec: { value: new THREE.Color(1.0, 0.82, 0.55).multiplyScalar(4.5) },
+            uFoam: { value: 1 },
           },
         ]),
         vertexShader: `
@@ -137,7 +142,7 @@ export function Sea() {
             #include <fog_vertex>
           }`,
         fragmentShader: `
-          uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky; uniform vec3 uSunDir;
+          uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky; uniform vec3 uSunDir; uniform vec3 uSpec; uniform float uFoam;
           varying vec3 vW; varying float vShore;
           #include <fog_pars_fragment>
           vec2 wave(vec2 p, vec2 d, float f, float a, float s){ float ph = dot(d, p) * f + uTime * s; return d * (a * f * cos(ph)); }
@@ -156,12 +161,12 @@ export function Sea() {
             vec3 water = mix(uDeep, uShallow, pow(vShore, 2.2));
             vec3 col = mix(water, uSky, clamp(F * 0.9, 0.0, 1.0));
             float spec = pow(max(dot(reflect(-uSunDir, N), V), 0.0), 220.0);
-            col += vec3(1.0, 0.82, 0.55) * spec * 4.5;
+            col += uSpec * spec;
             // espuma da arrebentação e linhas de onda chegando
             float edge = vShore + 0.012 * sin(vW.x * 0.6 + uTime * 1.3) + 0.008 * sin(vW.x * 1.7 - uTime * 0.9);
             float foam = smoothstep(0.955, 0.99, edge);
             float lines = smoothstep(0.93, 1.0, sin(vShore * 60.0 - uTime * 1.6 + sin(vW.x * 0.3) * 1.5) * 0.5 + 0.5) * smoothstep(0.8, 0.95, vShore);
-            col = mix(col, vec3(0.94, 0.97, 1.0), clamp(foam * 0.9 + lines * 0.28, 0.0, 1.0));
+            col = mix(col, vec3(0.94, 0.97, 1.0) * uFoam, clamp(foam * 0.9 + lines * 0.28, 0.0, 1.0));
             gl_FragColor = vec4(col, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -178,6 +183,10 @@ export function Sea() {
   const th = useArena()
   useEffect(() => {
     mat.uniforms.uDeep.value.set(th.sea.deep); mat.uniforms.uShallow.value.set(th.sea.shallow); mat.uniforms.uSky.value.set(th.sea.sky)
+    // de dia (sol ≈ 3) fica como antes; com pouca luz (noite) o reflexo e a espuma escurecem junto
+    const k = THREE.MathUtils.clamp(th.light.sun / 3, 0, 1.15)
+    mat.uniforms.uSpec.value.set(th.light.sunColor).lerp(new THREE.Color(1.0, 0.82, 0.55), 0.5).multiplyScalar(4.5 * k)
+    mat.uniforms.uFoam.value = THREE.MathUtils.clamp(0.12 + k * 0.88, 0.12, 1)
   }, [mat, th])
   useFrame((s) => { mat.uniforms.uTime.value = s.clock.elapsedTime })
   return <mesh geometry={geo} material={mat} position={[0, -0.12, -93]} />
@@ -212,6 +221,8 @@ export function Sand() {
     dunes: makeSand({ size: 1024, ripples: true, base: '#e8cf98', tile: 4, seed: 3 }),
     court: makeSand({ size: 512, ripples: false, base: '#dcc08c', tile: 3, seed: 8 }),
     edge: makeSoftRect(0.1),
+    // faixa de areia molhada: bordas largas e onduladas (antes era um retângulo de borda dura)
+    wet: makeSoftRect(0.42),
   }), [])
   const terrain = useMemo(() => {
     const W = 400, D = 60
@@ -237,7 +248,8 @@ export function Sand() {
   }, [])
   useEffect(() => {
     for (const s of [sets.dunes, sets.court]) {
-      for (const t of [s.map, s.normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping }
+      // anisotropia: a areia é vista quase rasante; sem ela o detalhe vira listras/moiré ao longe
+      for (const t of [s.map, s.normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true }
     }
     sets.court.map.repeat.set((halfW * 2 + 5) / 3, (halfD * 2 + 5) / 3)
     sets.court.normalMap.repeat.copy(sets.court.map.repeat)
@@ -250,8 +262,8 @@ export function Sand() {
       </mesh>
       {/* areia molhada brilhante na beira d'água */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, -16.6]}>
-        <planeGeometry args={[400, 1.6]} />
-        <meshStandardMaterial color="#8f7448" roughness={0.25} metalness={0.05} transparent opacity={0.55} depthWrite={false} />
+        <planeGeometry args={[400, 2.6]} />
+        <meshStandardMaterial color="#8f7448" roughness={0.25} metalness={0.05} transparent opacity={0.6} alphaMap={sets.wet} depthWrite={false} />
       </mesh>
       {/* quadra: areia pisoteada (fofa) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} receiveShadow>
@@ -287,6 +299,19 @@ export function Net() {
     grid.repeat.set((hd * 2) / 0.1, NET_H / 0.1)
     return { grid, band: makeNetBand('FUTEVÔLEI'), stripes: makeStripes() }
   }, [hd])
+  // sombra da malha com os furos. O three copia map/alphaTest do material da própria malha para o
+  // material de sombra (um customDepthMaterial seria ignorado), e a malha visível é transparente sem
+  // alphaTest — por isso projetava uma placa escura sólida na areia. Solução: a malha visível não
+  // projeta sombra; uma cópia invisível (não escreve cor nem profundidade) projeta, com a textura sem
+  // mipmap (vista do sol a malha é minúscula e o mipmap viraria uma média semitransparente) e alphaTest.
+  const netShadowMat = useMemo(() => {
+    const g = tex.grid.clone()
+    g.generateMipmaps = false
+    g.minFilter = THREE.LinearFilter
+    g.needsUpdate = true
+    return new THREE.MeshBasicMaterial({ map: g, alphaTest: 0.5, colorWrite: false, depthWrite: false, side: THREE.DoubleSide })
+  }, [tex])
+  useEffect(() => () => { netShadowMat.map?.dispose(); netShadowMat.dispose() }, [netShadowMat])
   const geo = useMemo(() => {
     const g = new THREE.PlaneGeometry(hd * 2, NET_H, 72, 10)
     g.rotateY(Math.PI / 2)
@@ -364,9 +389,10 @@ export function Net() {
         </group>
       ))}
       {/* malha */}
-      <mesh geometry={geo} position={[0, NET_TOP - NET_H / 2, 0]} castShadow>
+      <mesh geometry={geo} position={[0, NET_TOP - NET_H / 2, 0]}>
         <meshStandardMaterial map={tex.grid} color="#2a2a2e" transparent side={THREE.DoubleSide} depthWrite={false} roughness={0.9} />
       </mesh>
+      <mesh geometry={geo} position={[0, NET_TOP - NET_H / 2, 0]} material={netShadowMat} castShadow />
       {/* faixa superior (colisor no motor) e inferior */}
       <mesh ref={band} position={[0, netH + 0.0, 0]} castShadow>
         <boxGeometry args={[0.025, 0.075, hd * 2]} />

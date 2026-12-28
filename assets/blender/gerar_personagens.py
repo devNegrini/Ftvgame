@@ -1326,6 +1326,7 @@ def build_character(c):
 # Texturas: detalhe procedural (pele, tecido, cabelo) assado num atlas por personagem
 # ---------------------------------------------------------------------------
 TEX = 2048
+AO_MIN = 0.3  # o quanto a oclusão ambiente assada pode escurecer a cor (0 = até preto)
 
 
 def _n(nt, kind, **inputs):
@@ -1698,7 +1699,7 @@ def texture_character(c, mesh):
     targets['ao'].pixels.foreach_get(ao)
     col = col.reshape(-1, 4)
     ao = ao.reshape(-1, 4)[:, :1]
-    col[:, :3] *= 0.3 + 0.7 * np.clip(ao, 0, 1) ** 1.15
+    col[:, :3] *= AO_MIN + (1 - AO_MIN) * np.clip(ao, 0, 1) ** 1.15
     targets['cor'].pixels.foreach_set(col.ravel())
     for k in ('cor', 'normal', 'rugosidade'):
         targets[k].pack()

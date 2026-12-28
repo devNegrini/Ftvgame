@@ -1,4 +1,4 @@
-/** Elenco jogável (modelos gerados por assets/blender/gerar_personagens.py) */
+/** Elenco jogável (modelos gerados por assets/blender/gerar_personagens_realistas.py) */
 export interface CharacterDef {
   id: string
   nome: string

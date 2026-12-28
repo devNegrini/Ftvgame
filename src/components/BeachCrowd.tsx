@@ -11,7 +11,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { session } from '../game/session'
 import type { GameEvent } from '../game/types'
-import { duneHeight } from './World'
+import { duneHeight, useArena } from './World'
 
 export interface BeachFan { x: number; z: number; team: number }
 
@@ -102,6 +102,16 @@ export function BeachCrowd({ fans }: { fans: BeachFan[] }) {
       }`,
   }), [])
   useEffect(() => { mat.uniforms.map.value = atlas }, [mat, atlas])
+
+  // luz do cartão segue a arena: de dia ≈ como antes; no pôr do sol fica quente/lilás; à noite, refletores
+  const th = useArena()
+  useEffect(() => {
+    const L = th.light
+    const k = THREE.MathUtils.clamp(L.sun / 3, 0, 1.15)
+    const sun = (mat.uniforms.uSun.value as THREE.Color).set(L.sunColor).lerp(new THREE.Color('#ffffff'), 0.25).multiplyScalar(0.35 + 0.65 * k)
+    const sky = (mat.uniforms.uSky.value as THREE.Color).set(L.hemiSky).lerp(new THREE.Color('#ffffff'), 0.15).multiplyScalar(THREE.MathUtils.clamp(L.hemi / 0.95, 0.3, 1.1) * (0.55 + 0.45 * Math.min(k, 1)))
+    if (th.flood) { sun.lerp(new THREE.Color('#fff4e6').multiplyScalar(0.82), 0.75); sky.multiplyScalar(1.3) }
+  }, [mat, th])
 
   useEffect(() => {
     const on = (e: GameEvent) => {
