@@ -16,6 +16,7 @@ import {
 } from './constants'
 import { assistHuman, runAI } from './ai'
 import { createAnim, updateAnim } from './pose'
+import { startAltinha, stepAltBall, stepAltinha } from './altinha'
 import { WIND, WIND_K, ballAt, canTouch, sides, clamp, gapZ, inCourt, isFuteMode, partnerOf, predict, teamDir, teamPlayers } from './geom'
 import type { Ball, Difficulty, Game, GameEvent, GameHooks, HitKind, HumanChoice, Input, Mode, Player, ReleaseGrade, ServeState } from './types'
 
@@ -93,6 +94,7 @@ export function createGame(mode: Mode, diff: Difficulty, opts: GameOpts = {}): G
     winScore: opts.winScore ?? WIN_SCORE,
     hooks: opts.hooks ?? {},
     wind: { base: opts.wind ?? 0, level: 0, dir: Math.random() * Math.PI * 2 },
+    alt: null,
     emit: opts.emit ?? (() => {}),
   }
   if (g.demo) g.diff = 'hard'
@@ -158,6 +160,7 @@ export function startServe(g: Game) {
     p.ai.planSerial = -1; p.ai.mine = false; p.ai.block = false; p.ai.blockSerial = -1
     p.anim.landT = 0; p.anim.action = 'none'; p.anim.actW = 0
   }
+  if (g.mode === 'altinha') { syncControl(g); startAltinha(g); return }
   if (g.hooks.start?.(g)) { placeOut(g); syncControl(g); g.emit({ type: 'hud' }); return }
   if (isFute(g)) {
     const srv = capOf(g, g.server, g.nextSlot[g.server])
@@ -1204,7 +1207,7 @@ function stepBall(g: Game, dt: number) {
     // o saque cruzou a rede
     if (g.rallyHits > 0 && !g.crossed && b.x * teamDir(g.server) > 0.2) g.crossed = true
   }
-  if (g.phase === 'play') {
+  if (g.phase === 'play' && g.mode !== 'altinha') {
     for (const p of g.players) {
       playerCollide(g, p)
       if (g.phase !== 'play') break
@@ -1216,6 +1219,7 @@ function stepBall(g: Game, dt: number) {
     b.y = BALL_R
     if (g.phase === 'play' && b.vy < 0) {
       g.emit({ type: 'land', x: b.x, y: 0, z: b.z, kind: 'ball', power: clamp(-b.vy / 14, 0.2, 1) })
+      if (g.mode === 'altinha') return // a queda é contada em stepAltBall
       onBallLand(g)
     }
     if (b.vy < -1.5) {
@@ -1328,6 +1332,15 @@ export function stepGame(g: Game, dt: number) {
   g.time += dt
   g.phaseT += dt
   g.shake = Math.max(0, g.shake - dt * 2.5)
+
+  // altinha: sem rede, saque nem regras de toque; os jogadores e a hora do contato são de altinha.ts
+  if (g.mode === 'altinha') {
+    stepAltinha(g, dt)
+    for (const p of g.players) updateAnim(g, p, dt)
+    stepBall(g, dt)
+    stepAltBall(g, dt)
+    return
+  }
 
   updateReceivers(g)
   updateActive(g)

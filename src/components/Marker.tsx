@@ -11,6 +11,7 @@ import { session } from '../game/session'
 import { BALL_R, TEAMS } from '../game/constants'
 import { ballAt, inCourt, isFuteMode, predict, teamDir } from '../game/geom'
 import { blockSpot } from '../game/engine'
+import { ALT } from '../game/altinha'
 
 const ORANGE = new THREE.Color('#ff8a2a')
 /** pontos da faixa da trajetória na areia */
@@ -42,7 +43,7 @@ function SandTrail() {
     if (!g || !m) return
     const b = g.ball
     const pr = g.phase === 'play' ? predict(b, g.gravity, BALL_R) : null
-    m.visible = !!pr && b.y > BALL_R + 0.3 && pr.t > 0.12
+    m.visible = !!pr && b.y > BALL_R + 0.3 && pr.t > 0.12 && !g.alt
     if (!pr || !m.visible) return
     col.set(!isFuteMode(g) ? '#ffd23f' : !inCourt(pr.x, pr.z) ? '#ff4040' : TEAMS[pr.x * teamDir(0) < 0 ? 0 : 1].color)
     // puxa a cor para o laranja da areia (como uma marca pintada, não um neon)
@@ -78,6 +79,7 @@ export function LandingMarker() {
     <>
       <SandTrail />
       <LandingRing />
+      <TimingRing />
       <BlockRing />
       <AimTarget />
       <AttackPath />
@@ -96,7 +98,7 @@ function LandingRing() {
     if (!g || !o) return
     const b = g.ball
     const pr = g.phase === 'play' ? predict(b, g.gravity, BALL_R) : null
-    o.visible = !!pr && b.y > BALL_R + 0.3
+    o.visible = !!pr && b.y > BALL_R + 0.3 && !g.alt
     if (!pr || !o.visible) return
     o.position.set(pr.x, 0.035, pr.z)
     const s = 0.55 + Math.min(1.1, pr.t * 0.7)
@@ -115,6 +117,41 @@ function LandingRing() {
       <mesh rotation={[-Math.PI / 2, 0, 0]} material={dotMat} renderOrder={10}>
         <circleGeometry args={[0.16, 20]} />
       </mesh>
+    </group>
+  )
+}
+
+/**
+ * Tempo do toque na altinha: um anel fecha sobre o círculo fixo embaixo da bola e encosta nele no
+ * instante do contato. Verde = solte agora. Para os companheiros fica só o círculo, discreto.
+ */
+function TimingRing() {
+  const grp = useRef<THREE.Group>(null), outer = useRef<THREE.Mesh>(null)
+  const base = useMemo(() => new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthWrite: false }), [])
+  const move = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, depthWrite: false }), [])
+  useFrame(() => {
+    const g = session.g, o = grp.current
+    if (!o) return
+    const s = g?.alt
+    o.visible = !!s && g.phase === 'play' && s.recv >= 0
+    if (!g || !s || !o.visible) return
+    const pl = s.plan
+    const pr = pl ? { x: 0, z: 0, t: Math.max(0, pl.tc - g.time) } : predict(g.ball, g.gravity, 0.62)
+    if (!pr) { o.visible = false; return }
+    const at = pl ? ballAt(g.ball, g.gravity, pr.t) : pr
+    const mine = g.players[s.recv].pad >= 0
+    o.position.set(at.x, 0.04, at.z)
+    const now = mine && pr.t <= ALT.perfect
+    base.color.set(now ? '#3bff7a' : mine ? '#ffd23f' : '#ffffff')
+    base.opacity = mine ? 0.9 : 0.3
+    move.color.set(now ? '#3bff7a' : pr.t <= ALT.good ? '#d8ff5a' : '#ffffff')
+    move.opacity = mine ? 0.95 : 0
+    if (outer.current) { const k = 1 + pr.t * 2.1; outer.current.scale.set(k, k, 1) }
+  })
+  return (
+    <group ref={grp} visible={false}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} material={base} renderOrder={10}><ringGeometry args={[0.36, 0.42, 48]} /></mesh>
+      <mesh ref={outer} rotation={[-Math.PI / 2, 0, 0]} material={move} renderOrder={11}><ringGeometry args={[0.42, 0.47, 48]} /></mesh>
     </group>
   )
 }

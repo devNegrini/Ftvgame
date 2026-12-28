@@ -98,7 +98,7 @@ REAL = {
                      skins=['young_african_male', 'young_caucasian_male', 'young_caucasian_male2', 'young_asian_male'],
                      targets={'head-oval': 0.4, 'chin-width-decr': 0.2, 'nose-scale-horiz-incr': 0.25,
                               'mouth-scale-horiz-incr': 0.4}),
-    'zeca': dict(pheno=dict(gender=1.0, age=0.6, muscle=0.97, weight=0.56, proportions=0.9, height=0.5),
+    'zeca': dict(pheno=dict(gender=1.0, age=0.6, muscle=0.8, weight=0.56, proportions=0.9, height=0.5),
                  race=dict(caucasian=0.55, african=0.3, asian=0.15),
                  skins=['middleage_caucasian_male', 'middleage_african_male', 'middleage_asian_male', 'old_caucasian_male'],
                  targets={'head-square': 0.6, 'chin-width-incr': 0.5, 'chin-prominent-incr': 0.3,
@@ -126,16 +126,16 @@ REAL = {
 #   bulk: engrossa tronco (x, y), braços e pernas em volta dos ossos (silhueta das artes)
 #   brow: (altura, arco, inclinação, espessura) das sobrancelhas esculpidas, em raios do olho
 STYLE = {
-    'bruninho': dict(head=1.46, drop=0.05, core=(0.36, 0.66, 0.7), rosto=(0.5, 0.78, 0.84), eye=1.0, eyet=1.5, smile=0.3, hand=1.14, foot=1.1,
+    'bruninho': dict(head=1.46, drop=0.05, core=(0.36, 0.66, 0.7), rosto=(0.5, 0.78, 0.84), eye=1.0, eyet=1.5, smile=0.3, hand=1.22, foot=1.1, braco=(1.05, 1.12, 1.16, 1.24),
                      bulk=dict(torso=(1.06, 1.04), arm=1.12, leg=1.1)),
     'zeca': dict(head=1.42, drop=0.05, eye=1.0, eyet=1.3, smile=0.3, hand=1.16, foot=1.1,
-                 bulk=dict(torso=(1.16, 1.1), arm=1.25, leg=1.14)),
+                 bulk=dict(torso=(1.06, 1.08), arm=1.1, leg=1.14)),
     'caua': dict(head=1.5, drop=0.05, core=(0.26, 0.6, 0.84), rosto=(0.3, 0.76, 0.98), queixo=-0.08, eye=1.0, eyet=2.0, smile=0.3, hand=1.14, foot=1.1,
                  bulk=dict(torso=(1.04, 1.02), arm=1.08, leg=1.08)),
-    'taina': dict(head=1.44, drop=0.05, eye=1.0, eyet=2.0, smile=0.0, hand=1.08, foot=1.06, core=(0.1, 0.45, 0.85), queixo=0.24,
+    'taina': dict(head=1.44, drop=0.05, eye=1.0, eyet=2.0, smile=0.0, hand=1.08, foot=1.06, core=(0.1, 0.45, 0.85), queixo=0.3, piso=0.3,
                   bulk=dict(torso=(1.0, 1.0), arm=1.04, leg=1.08)),
-    'pedrao': dict(head=1.58, drop=0.06, core=(0.36, 0.7, 0.7), rosto=(0.52, 0.86, 0.8), eye=1.0, eyet=1.5, smile=0.3, hand=1.2, foot=1.14,
-                   bulk=dict(torso=(1.3, 1.5), arm=1.42, leg=1.34), shirt_len=0.1, folga=0.016),
+    'pedrao': dict(head=1.58, drop=0.06, core=(0.36, 0.7, 0.7), rosto=(0.52, 0.86, 0.8), eye=1.0, eyet=1.5, smile=0.3, hand=1.36, foot=1.14, braco=(1.08, 1.2, 1.26, 1.42),
+                   bulk=dict(torso=(1.3, 1.5), arm=1.42, leg=1.34), shirt_len=0.1, folga=0.016, queixo=0.1, piso=0.1),
 }
 # geometria do rosto sob a pintura da arte: pálpebras fechadas (superfície lisa para os olhos pintados)
 # e boca fechada com o sorriso de cada um (ARKit face units do pacote faceunits01)
@@ -146,14 +146,14 @@ ART_SKIN = {'bruninho': '#c98a62', 'zeca': '#c98b66', 'caua': '#a2633f', 'taina'
 # cores e traços que mudaram em relação ao elenco do gerador estilizado (conferidos nas artes)
 for _c in CHARS:
     _c.update({
-        'bruninho': dict(hair_color='#f9e8b6', hair_color2='#e6cd8c', brow='#33221a', lip='#a8604c'),
-        'zeca': dict(hair_color='#35312f', hair_color2='#9a9693', brow='#2e2a28', mustache='#3a3634', lip='#9a5a48',
-                     shirt_color='#f1f1ee', trim='#c9c9c6', shorts='#b9aa85'),
-        'caua': dict(hair_color='#3a2418', hair_color2='#5b3b26', brow='#22150d', goatee='#22150d', lip='#7a4130',
+        'bruninho': dict(hair_color='#fff6dc', hair_color2='#f0dfb4', trim='#24497f', shirt_color='#22a3c4', shorts='#2b2a29', brow='#33221a', lip='#a8604c'),
+        'zeca': dict(hair_color='#332c28', hair_color2='#8d8680', brow='#2e2a28', mustache='#3a3634', lip='#9a5a48',
+                     shirt_color='#f1f1ee', trim='#c9c9c6', shorts='#b8a177'),
+        'caua': dict(hair_color='#3a2418', hair_color2='#5b3b26', brow='#22150d', goatee='#22150d', lip='#7a4130', shirt_color='#ee6c26',
                      shorts='#ecdcae', shorts_print=('#3f8f45', '#e08a2e', '#7fae52')),
-        'taina': dict(hair_color='#2a1e1a', hair_color2='#46332b', brow='#241915', lips='#b5655a', trim='#8fd032'),
+        'taina': dict(hair_color='#2a1e1a', hair_color2='#46332b', brow='#241915', lips='#b5655a', trim='#86b52c', shirt_color='#96c832'),
         'pedrao': dict(hair_color='#1c1512', hair_color2='#3a2c25', brow='#1c1512', goatee='#1c1512', lip='#a05a48',
-                       shirt_color='#d2362f', trim='#f1ede4', shorts='#243257'),
+                       shirt_color='#c9352e', trim='#f1ede4', shorts='#243257'),
     }[_c['id']])
 # barra da bermuda (acima do joelho, proporção real)
 SHORTS_HEM = {'bruninho': KNEE_Z + 0.1, 'zeca': KNEE_Z + 0.1, 'caua': KNEE_Z + 0.12, 'taina': KNEE_Z + 0.3, 'pedrao': KNEE_Z + 0.1}
@@ -347,6 +347,15 @@ def nearest_vert(o):
     return lambda co: kd.find(co)[1]
 
 
+def loose_weights(p):
+    """pesos da bermuda larga em função da posição: bermuda, barra da camisa e pele coberta usam a mesma
+    conta e se movem juntas (copiar do vértice mais próximo desfiava a virilha no Shark)"""
+    t = sstep(HIPS_Z + 0.03, HIPS_Z - 0.17, p.z)
+    larg = 0.075 - 0.04 * sstep(HIPS_Z - 0.08, HIPS_Z - 0.2, p.z)
+    a = sstep(-larg, larg, p.x)
+    return {'hips': 1 - t + 1e-6, 'leg0': t * a, 'leg1': t * (1 - a)}
+
+
 def fit_shirt_weights(c, clothes):
     """camisa e bermuda se mexem juntas: a barra da camisa copia os pesos da bermuda logo abaixo (senão a
     bermuda, puxada pela coxa, atravessava a barra no Shark e na queda) e o cós escondido sai do modelo.
@@ -356,6 +365,11 @@ def fit_shirt_weights(c, clothes):
     trims = [o for o in clothes if o.name.endswith('_debrum')]
     tucked = c['shirt'] != 'crop'
     smooth_weights(shorts)
+    if c['shorts_fit'] >= 0.8:
+        # bermuda larga: do quadril para a coxa pela altura e de uma coxa para a outra de forma contínua
+        # (pesos herdados da pele alternavam as coxas na virilha e o tecido rasgava com a perna alta)
+        for v in shorts.data.vertices:
+            write_weights(shorts, v.index, loose_weights(v.co))
     near, sw = nearest_vert(shorts), read_weights(shorts)
     for o in [shirt] + trims:
         att = o.data.attributes.get('tronco')
@@ -379,7 +393,7 @@ def fit_shirt_weights(c, clothes):
             w = {n: x / tot for n, x in w.items()} if tot > 1e-5 else {'hips': 1.0}
             t = sstep(HIPS_Z + 0.14, HIPS_Z + 0.04, z) if tucked else 0.0
             if t > 0:
-                b = sw[near(v.co)]
+                b = loose_weights(v.co) if c['shorts_fit'] >= 0.8 else sw[near(v.co)]
                 w = {n: w.get(n, 0) * (1 - t) + b.get(n, 0) * t for n in set(w) | set(b)}
             write_weights(o, v.index, w)
     if tucked:
@@ -457,7 +471,7 @@ def remove_hidden_skin(c, body, clothes):
     kids = []
     for v, h, u_ in zip(bm.verts, hid, under):  # a margem de pele que fica anda junto com a roupa
         if u_ or (STYLE[c['id']].get('folga') and SHORTS_HEM[c['id']] < v.co.z < HIPS_Z and (dom[v.index] or '').startswith(('leg', 'knee', 'hips'))):
-            kids.append((v.index, sw_s[near_s(v.co)]))
+            kids.append((v.index, loose_weights(v.co) if c['shorts_fit'] >= 0.8 else sw_s[near_s(v.co)]))
         elif h:
             j = near(v.co)
             if (shirt.data.vertices[j].co - v.co).length < 0.035 and (c['shirt'] != 'long' or is_arm(sw[j]) == is_arm(skw[v.index])):
@@ -548,6 +562,30 @@ def stylize(parts, body, c):
                 dy += g.weight * (p.y - by) * (ky - 1)
             p.x += dx
             p.y += dy
+    br = st.get('braco')
+    if br:  # grossura do braço por altura (ombro, bíceps, antebraço, punho), medida na arte
+        names = {vg.index: vg.name for vg in body.vertex_groups}
+        zk = [WRIST_Z - 0.06, WRIST_Z + 0.03, ELBOW_Z - 0.09, SHOULDER_Z - 0.17, SHOULDER_Z + 0.02]
+        kk = [1.0, br[3], br[2], br[1], br[0]]
+        for i, sg in ((0, 1), (1, -1)):
+            own = {f'arm{i}', f'elbow{i}'}
+            sl = {}
+            for v in vs:
+                if dom[v.index] in own:
+                    sl.setdefault(int(v.co.z / 0.02), []).append(v.co.copy())
+            cen = {q: ((min(p.x for p in P) + max(p.x for p in P)) / 2, (min(p.y for p in P) + max(p.y for p in P)) / 2,
+                       (max(p.x for p in P) - min(p.x for p in P)) / 2) for q, P in sl.items() if len(P) > 5}
+            for v in vs:
+                w = min(1.0, sum(g.weight for g in v.groups if names[g.group] in own))
+                q = v.co.z / 0.02 - 0.5
+                a, b = cen.get(int(math.floor(q))), cen.get(int(math.floor(q)) + 1)
+                if w < 0.01 or v.co.z < zk[0] or not (a or b):
+                    continue
+                a, b, t = a or b, b or a, q - math.floor(q)
+                cx, cy_, r = (a[k] * (1 - t) + b[k] * t for k in range(3))
+                k = _suave(zk, kk, min(max(v.co.z, zk[0]), zk[-1])) - 1
+                v.co.x += w * ((v.co.x - cx) * k + sg * r * k * 0.7)  # engrossa mais para fora: não entra no tronco
+                v.co.y += w * (v.co.y - cy_) * k
     for i, s in ((0, 1), (1, -1)):
         hand = [v for v in vs if dom[v.index] == f'elbow{i}' and v.co.z < WRIST_Z + 0.04]
         wr = [v.co for v in hand if abs(v.co.z - WRIST_Z) < 0.015]
@@ -757,12 +795,12 @@ class Head:
         return sstep(self.ez + 0.5 * self.h, self.ez + 0.88 * self.h, p.z)
 
 
-def hairline(H, front=0.62, temple=0.52, burn=-0.1, nape=-0.45):
+def hairline(H, front=0.62, temple=0.52, burn=-0.1, nape=-0.45, adv=0):
     """altura da linha do cabelo por azimute (0 = testa, pi = nuca); frações de h (olhos → topo)"""
     e0, e1 = math.degrees(H.ear_a0), math.degrees(H.ear_a1)
     zf, zt, zb, zn = (H.ez + f * H.h for f in (front, temple, burn, nape))
     ze = H.ear_top + 0.006
-    kn = [(0, zf), (28, zf), (52, zt), (e0 - 15, zt - 0.35 * (zt - zb)), (e0 - 6, zb), (e0 - 1, ze), (e1 + 2, ze),
+    kn = [(0, zf), (28, zf), (min(52, e0 - 27 - adv), zt), (e0 - 15 - adv, zt - 0.35 * (zt - zb)), (e0 - 6 - adv, zb), (e0 - 1 - 0.3 * adv, zb + 0.15 * (ze - zb)), (e0 + 2, ze), (e1 + 2, ze),
           (e1 + 18, zn + 0.3 * (ze - zn)), (150, zn), (181, zn)]
 
     def z(a):
@@ -871,13 +909,13 @@ def build_hair(c, body, S, H):
         return strand
 
     if kind == 'grisalho':  # Zeca: penteado para trás e de lado, entradas, laterais curtas e grisalhas
-        zl = hairline(H, front=H.front_f + 0.06, temple=H.front_f + 0.16, burn=-0.12, nape=-0.5)
+        zl = hairline(H, front=H.front_f, temple=H.front_f + 0.02, burn=-0.3, nape=-0.55, adv=11)
         dark = mixc(c1, (0, 0, 0, 1), 0.35)
         up = lambda p: sstep(H.ez + 0.38 * H.h, H.ez + 0.85 * H.h, p.z)
 
         def thick(phi, f, p):
-            edge = sstep(1.0, 0.8, f)
-            return (0.005 + 0.016 * up(p) + 0.01 * frontness(phi) * up(p) * sstep(0.4, 0.85, f)) * (0.3 + 0.7 * edge) * K
+            edge = sstep(1.0, 0.72, f)
+            return (0.004 + 0.02 * up(p) * max(0.15, 1 - (p.x / H.side) ** 2) * (1 - 0.35 * sstep(-0.2, 0.9, (p.y - H.c.y) / H.side))) * (0.08 + 0.92 * edge) * K
 
         def tone(p, phi):  # escuro no alto, grisalho nas têmporas
             return mixc(c2, c1, 0.08 + 0.92 * max(up(p), sstep(1.0, 0.5, abs(phi))))
@@ -887,7 +925,7 @@ def build_hair(c, body, S, H):
             v = up(p)
             return (Vector((0.45, 1.0, 0)) + jit * 0.5) * v + (Vector((0, 1.0, -0.75)) + jit * 0.4) * (1 - v)
         strand = comb(lm, thick, flow, dark)
-        for k in range(440):
+        for k in range(520):
             phi, f = rnd.uniform(-math.pi, math.pi), rnd.uniform(0.02, 0.97) ** 0.7
             if k >= 360:  # raiz da franja: cobre a borda da testa
                 phi, f = rnd.uniform(-1.05, 1.05), rnd.uniform(0.9, 1.0)
@@ -895,119 +933,142 @@ def build_hair(c, body, S, H):
             if p is None:
                 continue
             cc = mixc(tone(p, phi), c2, rnd.uniform(0.0, 0.7) ** 3)  # fios brancos espalhados
-            strand(phi, f, K * rnd.uniform(0.05, 0.085), K * rnd.uniform(0.0045, 0.0075), K * rnd.uniform(0.0, 0.003), cc)
+            fino = 0.55 if k >= 360 or up(p) < 0.4 else 0.85
+            strand(phi, f, K * rnd.uniform(0.05, 0.085), K * rnd.uniform(0.0045, 0.0075) * fino, K * rnd.uniform(0.0, 0.002), cc)
 
     elif kind == 'platinado':  # Bruninho: curto, franja penteada de lado com pontas soltas, laterais batidas
-        zl = hairline(H, front=H.front_f, temple=H.front_f - 0.06, burn=-0.05, nape=-0.4)
-        side_col = mixc(c1, c2, 0.55)
-        shade = mixc(c2, hexcol('#a98f5c'), 0.35)
-        vol = lambda p: sstep(H.ez + 0.3 * H.h, H.ez + 0.95 * H.h, p.z)
+        zl = hairline(H, front=H.front_f, temple=H.front_f - 0.1, burn=-0.2, nape=-0.5, adv=11)
+        side_col = mixc(c1, c2, 0.5)
+        shade = mixc(c2, hexcol('#c9ad74'), 0.4)
+        vol = lambda p: sstep(H.ez + 0.56 * H.h, H.ez + 0.9 * H.h, p.z)
 
-        def thick(phi, f, p):
-            edge = sstep(1.0, 0.82, f)
-            return (0.006 + 0.026 * vol(p) + 0.008 * frontness(phi) * vol(p)) * (0.35 + 0.65 * edge) * K
+        def thick(phi, f, p):  # alto e cheio na frente (topete), quase raspado nos lados
+            edge = sstep(1.0, 0.8, f)
+            return (0.003 + (0.02 + 0.012 * frontness(phi)) * vol(p)) * (0.12 + 0.88 * edge) * K
 
-        lm = hair_grid(B, H, S, zl, thick, lambda phi, f, p: mixc(side_col, shade, 0.6 * vol(p)), rows=20, cols=96)
-        part = -0.3 * H.side  # risca: as mechas saem dela para os dois lados
+        lm = hair_grid(B, H, S, zl, thick, lambda phi, f, p: mixc(side_col, shade, 0.4 * vol(p) * sstep(1.0, 0.75, f)), rows=20, cols=96)
 
         def flow(p, jit):
             v = vol(p)
-            side = 1.0 if p.x > part else -0.8
-            top = Vector((side, -0.75, 0)) + jit  # no alto: de lado e para a frente
-            return top * v + (Vector((0, 0.35, -1)) + jit * 0.5) * (1 - v)  # laterais: para baixo e para trás
+            back = 0.55 * sstep(H.c.y - 0.2 * H.side, H.c.y + 0.6 * H.side, p.y)
+            top = Vector((1.0, 0.12 + back, 0.25)) + jit * 1.3  # penteado para o lado esquerdo dele
+            return top * v + (Vector((0, 0.45, -1)) + jit * 0.5) * (1 - v)
         strand = comb(lm, thick, flow, shade)
-        for k in range(330):  # massa penteada
-            phi, f = rnd.uniform(-math.pi, math.pi), rnd.uniform(0.03, 0.93) ** 0.75
-            strand(phi, f, K * rnd.uniform(0.045, 0.07), K * rnd.uniform(0.006, 0.0095), K * rnd.uniform(0.0, 0.008),
-                   mixc(c1, c2, rnd.uniform(0, 0.55)))
-        for k in range(34):  # pontas soltas no alto e na franja
-            strand(rnd.uniform(-1.6, 1.6), rnd.uniform(0.2, 0.88), K * rnd.uniform(0.05, 0.075), K * rnd.uniform(0.008, 0.011),
-                   K * rnd.uniform(0.014, 0.026), mixc(c1, c2, rnd.uniform(0, 0.3)))
+        for k in range(420):  # laterais: fios curtos e finos
+            phi, f = rnd.uniform(0.55, math.pi) * rnd.choice((1, -1)), rnd.uniform(0.4, 0.98)
+            p, _d = hair_point(H, S, lm, phi, f)
+            if p is not None and vol(p) < 0.55:
+                strand(phi, f, K * rnd.uniform(0.03, 0.045), K * rnd.uniform(0.0028, 0.004), 0.0, mixc(c1, c2, rnd.uniform(0.2, 0.8)))
+        for k in range(210):  # mechas grossas do alto, viradas para o lado
+            phi, f = rnd.uniform(-math.pi, math.pi), rnd.uniform(0.0, 0.8) ** 0.6
+            p, _d = hair_point(H, S, lm, phi, f)
+            if p is not None and vol(p) > 0.35:
+                strand(phi, f, K * rnd.uniform(0.07, 0.11), K * rnd.uniform(0.009, 0.014), K * rnd.uniform(0.002, 0.014), mixc(c1, c2, rnd.uniform(0, 0.5)))
+        for k in range(84):  # franja: nasce na linha do cabelo e sobe para o lado, com as pontas soltas
+            phi = -1.05 + 1.95 * (k + rnd.random()) / 84
+            strand(phi, rnd.uniform(0.84, 1.0), K * rnd.uniform(0.07, 0.11), K * rnd.uniform(0.008, 0.013), K * rnd.uniform(0.002, 0.016), mixc(c1, c2, rnd.uniform(0, 0.35)))
         m_hair = vcol_material(c['id'] + '_cabelo_curto', 0.55)
 
     elif kind == 'cacheado':  # Pedrão: curto dos lados, volume ondulado em cima
-        zl = hairline(H, front=H.front_f, temple=H.front_f - 0.1, burn=-0.08, nape=-0.42)
+        zl = hairline(H, front=H.front_f, temple=H.front_f - 0.06, burn=-0.3, nape=-0.5, adv=11)
 
         def thick(phi, f, p):
             t = H.topness(p)
             edge = sstep(1.0, 0.8, f)
-            return (0.006 + 0.03 * t) * (0.45 + 0.55 * edge) * K
+            return (0.003 + 0.025 * t) * (0.1 + 0.9 * edge) * K
 
         lm = hair_grid(B, H, S, zl, thick, lambda phi, f, p: mixc(c1, c2, 0.2), rows=18, cols=96)
-        for _ in range(520):
-            phi = rnd.uniform(-math.pi, math.pi)
-            f = rnd.uniform(0.0, 1.0) ** 0.7
+        for _ in range(330):  # cachos curtos deitados: meia-lua grossa afinando na ponta
+            phi, f = rnd.uniform(-math.pi, math.pi), rnd.uniform(0.0, 1.0) ** 0.65
             p, d = hair_point(H, S, lm, phi, f)
-            if p is None or H.topness(p) < 0.18:
+            if p is None or H.topness(p) < 0.2:
                 continue
-            r = K * rnd.uniform(0.011, 0.016) * (0.65 + 0.35 * H.topness(p))
-            B.blob(p + d * (thick(phi, f, p) - r * 0.45), (r * 1.25, r, r * 0.75), rot=look_quat(d) @ Quaternion((0, 0, 1), rnd.uniform(0, 3.14)),
-                   col=mixc(c1, c2, rnd.uniform(0, 0.8)), seg=6)
+            t1 = d.orthogonal().normalized()
+            t1 = Quaternion(d, rnd.uniform(0, 6.28)) @ t1
+            t2 = d.cross(t1)
+            sz_ = (0.5 + 0.5 * sstep(0.2, 0.7, H.topness(p))) * (0.6 + 0.4 * sstep(1.0, 0.8, f))
+            R, r = K * rnd.uniform(0.014, 0.021) * sz_, K * rnd.uniform(0.0065, 0.009) * sz_
+            q = p + d * (thick(phi, f, p) - r * 0.3)
+            a0, turn = rnd.uniform(0, 6.28), rnd.uniform(3.6, 5.6) * rnd.choice((1, -1))
+            pts = [q + (t1 * math.cos(a0 + turn * i / 11) + t2 * math.sin(a0 + turn * i / 11)) * (R * (1 - 0.55 * i / 11)) + d * (K * 0.008 * math.sin(math.pi * i / 11)) for i in range(12)]
+            cc = mixc(c1, c2, rnd.uniform(0, 0.9))
+            B.tube(pts, lambda t, r=r: r * (0.55 + 0.45 * math.sin(math.pi * min(1, t * 1.5 + 0.15))) * (1 - 0.6 * t * t), seg=6, col=mixc(cc, (0, 0, 0, 1), 0.35), col1=cc)
         strand = comb(lm, thick, lambda p, jit: Vector((0, 0.45, -1)) + jit * 1.6, mixc(c1, (0, 0, 0, 1), 0.4))
         for _ in range(480):  # laterais curtas: fios em vez de um capacete liso
             phi, f = rnd.uniform(0.7, math.pi) * rnd.choice((1, -1)), rnd.uniform(0.35, 0.97)
             p, _d = hair_point(H, S, lm, phi, f)
             if p is not None and H.topness(p) < 0.4:
-                strand(phi, f, K * rnd.uniform(0.03, 0.055), K * rnd.uniform(0.003, 0.0045), K * rnd.uniform(0, 0.002), mixc(c1, c2, rnd.uniform(0, 0.6)))
+                strand(phi, f, K * rnd.uniform(0.03, 0.055), K * rnd.uniform(0.0026, 0.0038), 0.0, mixc(c1, c2, rnd.uniform(0, 0.35)))
 
     elif kind == 'afro':  # Cauã: black power de cachos, faixa na testa
-        zb0 = H.z_hair - 0.012 * K
-        zb1 = zb0 + 0.3 * H.h
-        zn = H.ez - 0.5 * H.h
+        hw_ = HEAD_ART[c['id']]['hw']
+        zb0 = H.z_hair - 0.02 * hw_
+        zb1 = zb0 + 0.5 * hw_
+        slope = lambda a: -0.62 * hw_ * sstep(0.35, 1.45, abs(a)) + 0.1 * hw_ * sstep(1.9, 3.0, abs(a))  # desce até a orelha
+        zn = H.ez - 0.62 * hw_
 
         def zl(a):
-            return zb1 - 0.012 * K + (zn - zb1) * sstep(math.radians(108), math.radians(150), abs(a))
+            a = abs(a)
+            return zb1 + slope(a) - 0.05 * hw_ + (zn - zb1 - slope(a)) * sstep(math.radians(88), math.radians(118), a)
 
         def thick(phi, f, p):
             a = abs(phi)
-            body_ = 0.075 + 0.015 * H.topness(p) - 0.02 * sstep(2.0, 3.0, a)
-            edge = lerp(lerp(0.42, 0.12, frontness(phi)), 1.0, sstep(1.0, 0.6, f))
-            lump = 0.008 * math.sin(p.x * 60 / K) * math.sin(p.y * 55 / K + 1) * math.sin(p.z * 50 / K)
-            return (body_ * edge + lump) * K
+            body_ = 0.05 + 0.012 * sstep(1.2, 2.0, a)
+            return body_ * lerp(lerp(0.75, 0.35, frontness(phi)), 1.0, sstep(1.0, 0.7, f)) * K
 
-        core = mixc(c1, (0, 0, 0, 1), 0.45)
+        core = mixc(c1, (0, 0, 0, 1), 0.35)
         lm = hair_grid(B, H, S, zl, thick, lambda phi, f, p: core, rows=14, cols=64)
         g = math.pi * (3 - math.sqrt(5))
-        N = 780
+        N = 560
         for k in range(N):
             z = 1 - 2 * (k + 0.5) / N
             lat = math.acos(z)
             phi = ((g * k + math.pi) % (2 * math.pi)) - math.pi
             j = int(round((phi + math.pi) / (2 * math.pi) * len(lm))) % len(lm)
-            if lat > lm[j] * 1.0:
+            if lat > lm[j] * 1.02:
                 continue
             f = lat / lm[j]
             d = H.dir(phi, lat)
             p = ray_in(S, H.c, d)
             if p is None:
                 continue
-            ax = (d + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), rnd.uniform(-0.35, 0.15))) - Vector((0, 0, 0.3)) * sstep(0.6, 1.0, f)).normalized()
-            L = K * rnd.uniform(0.035, 0.06) * (0.5 + 0.5 * sstep(1.0, 0.8, f))
-            base = p + d * (thick(phi, f, p) - 0.012 * K)
-            R, r = K * rnd.uniform(0.007, 0.01), K * rnd.uniform(0.0055, 0.007)
-            u_ = ax.orthogonal().normalized()
-            w_ = ax.cross(u_)
-            ph, turns = rnd.uniform(0, 6.28), rnd.uniform(1.8, 2.8) * rnd.choice((1, -1))
+            # cresce para fora e cai com o peso: em cima abre, dos lados pende
+            grav = 0.35 + 0.75 * sstep(0.5, 1.7, lat)
+            jit = Vector((rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), rnd.uniform(-0.2, 0.3)))
+            fr = frontness(phi) * sstep(0.75, 1.0, f)
+            L = K * rnd.uniform(0.062, 0.092) * (1 - 0.35 * fr)
+            R, r = K * rnd.uniform(0.0105, 0.0135), K * rnd.uniform(0.007, 0.0085)
+            turns = rnd.uniform(2.6, 3.5) * rnd.choice((1, -1)) * (1 - 0.35 * fr)
+            ph = rnd.uniform(0, 6.28)
+            q, ax = p + d * (thick(phi, f, p) - 0.016 * K), (d + jit * 0.6).normalized()
+            n_ = 17
             pts = []
-            for i in range(10):
-                t = i / 9
+            for i in range(n_):
+                t = i / (n_ - 1)
+                w_ = (ax + Vector((0, 0, -grav * 1.5 * t))).normalized()
+                q = q + w_ * (L / (n_ - 1))
+                e1 = w_.cross(Vector((0.31, 0.62, 0.72))).normalized()
+                e2 = w_.cross(e1)
                 ang = ph + t * turns * 2 * math.pi
-                pts.append(base + ax * (L * t) + (u_ * math.cos(ang) + w_ * math.sin(ang)) * (R * (0.5 + 0.5 * math.sin(math.pi * min(1.0, t * 1.3)))))
-            cc = mixc(c1, c2, rnd.uniform(0.1, 0.9))
-            B.tube(pts, lambda t, r=r: r * (1 - 0.45 * t * t), seg=4, col=mixc(core, cc, 0.4), col1=cc)
-        # faixa de tecido acompanhando a testa
+                pts.append(q + (e1 * math.cos(ang) + e2 * math.sin(ang)) * (R * (0.35 + 0.65 * math.sin(math.pi * min(1.0, 0.12 + t * 0.95)))))
+            cc = mixc(c1, c2, rnd.uniform(0.0, 0.8))
+            B.tube(pts, lambda t, r=r: r * (0.75 + 0.25 * sstep(0, 0.2, t)) * (1 - 0.4 * sstep(0.8, 1.0, t)), seg=5, col=mixc(core, cc, 0.5), col1=cc)
+        # faixa de tecido: alta na testa, descendo até as orelhas
         Bb = Builder()
         seg = 72
         rowsb = []
-        for zz, off in ((zb0, 0.004), (zb0 + 0.25 * (zb1 - zb0), 0.011), ((zb0 + zb1) / 2, 0.013), (zb1 - 0.25 * (zb1 - zb0), 0.011), (zb1, 0.004)):
+        for ff, off in ((0.0, 0.003), (0.12, 0.009), (0.5, 0.0115), (0.88, 0.009), (1.0, 0.003)):
             row = []
             for k in range(seg):
                 a = 2 * math.pi * k / seg
+                aa = a if a <= math.pi else a - 2 * math.pi
                 d = Vector((math.sin(a), -math.cos(a), 0))
-                z2 = zz + 0.012 * K * (1 - math.cos(a))  # sobe um pouco atrás
+                z2 = zb0 + (zb1 - zb0) * ff + slope(aa)
                 o = Vector((0, H.c.y, z2))
                 p = ray_in(S, o, d) or (o + d * H.side)
-                row.append(Bb.vert(p + d * off * K, (1, 1, 1, 1)))
+                p = o + d * min((p - o).length, 1.09 * hw_ / max(abs(d.x), 0.55))  # por cima da orelha, sem abraçá-la
+                wr = 0.0012 * math.sin(a * 23 + ff * 9) * math.sin(math.pi * ff)
+                row.append(Bb.vert(p + d * (off + wr) * K, (1, 1, 1, 1)))
             rowsb.append(row)
         for i in range(len(rowsb) - 1):
             for k in range(seg):
@@ -1017,46 +1078,55 @@ def build_hair(c, body, S, H):
 
     elif kind == 'rabo':  # Tainá: cabelo puxado para trás e rabo de cavalo alto
         zl = hairline(H, front=H.front_f, temple=H.front_f - 0.12, burn=-0.05, nape=-0.38)
-        groove = lambda p: math.sin(p.x * 150 / K + 2.0 * math.sin(p.z * 18 / K))
+        d0 = H.dir(math.pi, 0.5)
+        p0 = ray_in(S, H.c, d0) + d0 * 0.012 * K
+        e1 = d0.orthogonal().normalized()
+        e2 = d0.cross(e1)
+
+        def groove(p):  # sulcos convergindo para o elástico
+            q = p - p0
+            return math.sin(46 * math.atan2(q.dot(e1), q.dot(e2)) + 1.5 * math.sin(q.length * 30 / K))
 
         def thick(phi, f, p):
-            edge = sstep(1.0, 0.8, f)
-            return (0.0125 * (0.3 + 0.7 * edge) + 0.0018 * groove(p) * edge) * K
+            edge = sstep(1.0, 0.86, f)
+            return (0.011 * (0.25 + 0.75 * edge) + 0.0011 * groove(p) * edge) * K
 
-        lm = hair_grid(B, H, S, zl, thick, lambda phi, f, p: mixc(c1, c2, 0.5 + 0.5 * groove(p)), rows=22, cols=120)
-        d0 = H.dir(math.pi, 0.42)
-        p0 = ray_in(S, H.c, d0) + d0 * 0.012 * K
-        ctrl = [Vector(q) * K for q in ((0, 0, 0), (-0.015, 0.04, 0.03), (-0.065, 0.08, 0.035), (-0.125, 0.095, -0.005),
-                                        (-0.17, 0.09, -0.09), (-0.195, 0.07, -0.19), (-0.225, 0.05, -0.28), (-0.275, 0.03, -0.34))]
-        cl = catmull([p0 + q for q in ctrl], 26)
+        lm = hair_grid(B, H, S, zl, thick, lambda phi, f, p: mixc(c1, c2, 0.3 + 0.3 * groove(p)), rows=26, cols=230)
+        ctrl = [Vector(q) * K for q in ((0, 0, 0), (-0.01, 0.045, 0.035), (-0.05, 0.095, 0.04), (-0.105, 0.115, 0.0),
+                                        (-0.15, 0.105, -0.08), (-0.175, 0.08, -0.17), (-0.2, 0.06, -0.26), (-0.25, 0.045, -0.33))]
+        cl = catmull([p0 + q for q in ctrl], 30)
         shade = mixc(c1, (0, 0, 0, 1), 0.4)
-        strand = comb(lm, thick, lambda p, jit: (p0 - p).normalized() + jit * 0.12, shade)
-        for _ in range(300):  # fios puxados para o rabo
-            phi, f = rnd.uniform(-math.pi, math.pi), rnd.uniform(0.1, 0.99) ** 0.6
+        strand = comb(lm, thick, lambda p, jit: (p0 - p).normalized() + jit * 0.08, shade)
+        for _ in range(150):  # fios puxados para o rabo, rentes
+            phi, f = rnd.uniform(-math.pi, math.pi), rnd.uniform(0.1, 0.9) ** 0.6
             p, _d = hair_point(H, S, lm, phi, f)
-            if p is not None and (p0 - p).length > 0.05 * K:
-                strand(phi, f, min(K * rnd.uniform(0.07, 0.13), 0.85 * (p0 - p).length), K * rnd.uniform(0.0035, 0.0065), 0.0, mixc(c1, c2, rnd.uniform(0, 0.9)))
+            if p is not None and (p0 - p).length > 0.06 * K:
+                strand(phi, f, min(K * rnd.uniform(0.1, 0.16), 0.85 * (p0 - p).length), K * rnd.uniform(0.003, 0.0048), 0.0, mixc(c1, c2, rnd.uniform(0, 0.55)))
         T0 = (cl[1] - cl[0]).normalized()
         Nn = T0.orthogonal().normalized()
         frames = []
+        nf_ = len(cl)
         for i, p in enumerate(cl):
-            T = (cl[min(i + 1, 25)] - cl[max(i - 1, 0)]).normalized()
+            T = (cl[min(i + 1, nf_ - 1)] - cl[max(i - 1, 0)]).normalized()
             Nn = (Nn - T * Nn.dot(T)).normalized()
             frames.append((T, Nn, T.cross(Nn)))
-        strands = [(0.0, 0.0, 0.03, 1.0)] + [(2 * math.pi * i / 9, 0.019, 0.015, rnd.uniform(0.8, 1.0)) for i in range(9)]
+        # miolo cheio + mechas largas em volta, soltando e ondulando para a ponta
+        strands = [(0.0, 0.0, 0.034, 0.86)] + [(2 * math.pi * i / 13 + rnd.uniform(-0.2, 0.2), rnd.uniform(0.02, 0.03), rnd.uniform(0.015, 0.021), rnd.uniform(0.72, 1.0)) for i in range(13)]
         for th0, rho, r0, ln in strands:
-            pts = []
-            nseg = max(8, int(26 * ln))
+            pts, nrm = [], []
+            nseg = max(8, int(nf_ * ln))
             ph = rnd.uniform(0, 6.28)
             for i in range(nseg):
-                t = i / 25
+                t = i / (nf_ - 1)
                 T, N_, B_ = frames[i]
-                spread = rho * K * (0.5 + 1.3 * t) + 0.012 * K * t * math.sin(ph + t * 9)
-                a = th0 + 1.2 * t
-                pts.append(cl[i] + (N_ * math.cos(a) + B_ * math.sin(a)) * spread)
-            cc = mixc(c1, c2, rnd.uniform(0.1, 0.8))
-            B.tube(pts, lambda t, r0=r0: K * r0 * (0.75 + 0.5 * math.sin(math.pi * min(1.0, t * 1.6)) ** 0.5) * (1 - t ** 2.2) + 0.002,
-                   seg=7, col=cc, col1=mixc(cc, c2, 0.5))
+                spread = rho * K * (0.35 + 1.25 * math.sin(math.pi * min(1.0, 0.1 + t * 0.75))) + 0.016 * K * t * math.sin(ph + t * 8)
+                a = th0 + 0.9 * t
+                o_ = N_ * math.cos(a) + B_ * math.sin(a)
+                pts.append(cl[i] + o_ * spread)
+                nrm.append(o_)
+            cc = mixc(c1, c2, rnd.uniform(0.0, 0.75))
+            w0 = lambda t, r0=r0: K * r0 * (0.5 + 0.75 * math.sin(math.pi * min(1.0, 0.08 + t * 0.95)) ** 0.7) * (1 - 0.92 * t ** 3) + 0.0015
+            B.tube(pts, w0, lambda t, w0=w0: 0.6 * w0(t), normals=nrm, seg=7, col=cc, col1=mixc(cc, c2, 0.4))
         ring_pts = [cl[1] + (frames[1][1] * math.cos(a) + frames[1][2] * math.sin(a)) * (0.03 * K) for a in (2 * math.pi * i / 16 for i in range(16))]
         Bt = Builder()
         Bt.tube(ring_pts, 0.008 * K, seg=6, closed=True)
@@ -1114,12 +1184,116 @@ def build_mustache(c, S, H, mz, art):
 # personagem (à esquerda na imagem), olho esquerdo, boca, bordas do rosto na linha dos olhos, queixo e
 # linha do cabelo (no Cauã, a borda de baixo da faixa).
 ART_SPEC = {
-    'bruninho': dict(eyes=((820, 354), (912, 362)), mouth=(862, 445), face=(760, 965), chin=510, hair=296),
-    'zeca': dict(eyes=((850, 356), (944, 358)), mouth=(900, 455), face=(785, 990), chin=535, hair=300),
-    'caua': dict(eyes=((800, 469), (900, 462)), mouth=(858, 555), face=(755, 960), chin=640, hair=418),
+    'bruninho': dict(eyes=((820, 354), (912, 362)), mouth=(862, 445), face=(760, 965), chin=510, hair=264),
+    'zeca': dict(eyes=((850, 356), (944, 358)), mouth=(900, 455), face=(785, 990), chin=535, hair=252),
+    'caua': dict(eyes=((800, 469), (900, 462)), mouth=(858, 555), face=(755, 960), chin=640, hair=390),
     'taina': dict(eyes=((811, 401), (910, 403)), mouth=(860, 485), face=(765, 955), chin=550, hair=312),
-    'pedrao': dict(eyes=((846, 443), (938, 454)), mouth=(890, 535), face=(770, 1000), chin=640, hair=352),
+    'pedrao': dict(eyes=((846, 443), (938, 454)), mouth=(890, 535), face=(770, 1000), chin=640, hair=338),
 }
+
+
+# Forma da cabeça medida nas artes. hw: meia largura do rosto na linha dos olhos (m); os outros em unidades de hw,
+# a partir dos olhos: olho (meia distância entre eles), boca, queixo (para baixo), topo do crânio (sem cabelo);
+# mand: meia largura na boca, no meio do caminho e no queixo · pesc: meia largura do pescoço
+HEAD_ART = {
+    'bruninho': dict(hw=0.131, nariz=0.52, olho=0.45, boca=0.86, queixo=1.5, topo=1.4, mand=(0.84, 0.66, 0.36), pesc=0.66),
+    'zeca': dict(hw=0.127, nariz=0.57, olho=0.46, boca=0.96, queixo=1.72, topo=1.4, mand=(0.92, 0.8, 0.5), pesc=0.8),
+    'caua': dict(hw=0.131, nariz=0.54, olho=0.485, boca=0.87, queixo=1.64, topo=1.4, mand=(0.82, 0.64, 0.36), pesc=0.6),
+    'taina': dict(hw=0.124, nariz=0.62, olho=0.51, boca=0.87, queixo=1.54, topo=1.62, mand=(0.8, 0.58, 0.28), pesc=0.55),
+    'pedrao': dict(hw=0.152, nariz=0.52, olho=0.41, boca=0.76, queixo=1.62, topo=1.38, mand=(1.03, 0.95, 0.62), pesc=0.92),
+}
+
+
+def _suave(xs, ys, x):
+    """interpolação monótona suave por trechos (Hermite), reta fora das pontas"""
+    n = len(xs)
+    d = [(ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]) for i in range(n - 1)]
+    m = [d[0]] + [0 if d[i - 1] * d[i] <= 0 else 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]) for i in range(1, n - 1)] + [d[-1]]
+    if x <= xs[0]:
+        return ys[0] + (x - xs[0]) * m[0]
+    if x >= xs[-1]:
+        return ys[-1] + (x - xs[-1]) * m[-1]
+    i = max(k for k in range(n - 1) if xs[k] <= x)
+    h = xs[i + 1] - xs[i]
+    t = (x - xs[i]) / h
+    return ((2 * t ** 3 - 3 * t * t + 1) * ys[i] + (t ** 3 - 2 * t * t + t) * h * m[i]
+            + (3 * t * t - 2 * t ** 3) * ys[i + 1] + (t ** 3 - t * t) * h * m[i + 1])
+
+
+def fit_head(c, parts, body, marks, el, er, mz, chin_z):
+    """leva a cabeça às proporções da arte (HEAD_ART): alturas de queixo, boca e topo, distância entre os
+    olhos, afinamento da mandíbula e largura do pescoço. Os olhos ficam na altura em que estavam."""
+    A = HEAD_ART[c['id']]
+    H = Head(body, marks, el, er)
+    dom = dominant_groups(body)
+    vs = body.data.vertices
+    hw, ez, cy = A['hw'], H.ez, H.c.y
+    face = [v.co for v in vs if marks['ears'][v.index] < 0.3 and v.co.y < cy and dom[v.index] == 'head']
+    gn = {vg.index for vg in body.vertex_groups if vg.name in ('neck', 'chest')}
+    wneck = [sum(g.weight for g in v.groups if g.group in gn) for v in vs]
+
+    def width(z):
+        return max([abs(p.x) for p in face if abs(p.z - z) < 0.012] or [0.0])
+    hw0 = width(ez)
+    neck = [v.co for v in vs if dom[v.index] == 'neck' and abs(v.co.z - (chin_z - 0.01)) < 0.02]
+    nw0 = max([abs(p.x) for p in neck] or [hw0 * 0.8])
+    ny = sum(p.y for p in neck) / len(neck) if neck else cy
+    base = NECK_Z - 0.12
+    S0 = Surf(body)
+    cand = [chin_z * 0 + mz + (ez - mz) * k / 40 for k in range(8, 34)]
+    nz = min(cand, key=lambda z: (S0.front(0, z)[0] or Vector((0, 9, 0))).y)  # ponta do nariz
+    print('nariz', c['id'], round((ez - nz) / (ez - mz), 2), '->', A['nariz'])
+    zs = [base, chin_z, mz, nz, ez, H.top]
+    zt = [base, ez - A['queixo'] * hw, ez - A['boca'] * hw, ez - A['nariz'] * A['boca'] * hw, ez, ez + A['topo'] * hw]
+    # escala da largura do rosto por altura (de baixo para cima, já nas alturas antigas)
+    lv = [chin_z, (chin_z + mz) / 2, mz, ez]
+    want = [A['mand'][2] * hw, A['mand'][1] * hw, A['mand'][0] * hw, hw]
+    ks = [w / max(width(z), 0.02) for w, z in zip(want, lv)]
+    k0, u0, u1 = hw / hw0, H.u * hw / hw0, A['olho'] * hw
+    for o in parts:
+        for v in o.data.vertices:
+            p = v.co
+            if p.z <= base:
+                continue
+            z = p.z
+            up = sstep(base, chin_z, z)                       # 0 nos ombros, 1 do queixo para cima
+            front = sstep(cy + 0.25 * hw0, cy - 0.35 * hw0, p.y)  # rosto (frente) contra nuca
+            kf = _suave(lv, ks, max(chin_z, min(z, ez))) if z < ez else k0
+            kb = k0 + (A['pesc'] * hw / nw0 - k0) * sstep(ez - 0.1 * hw0, chin_z + 0.15 * hw0, z)  # atrás: crânio → pescoço
+            nk = max(sstep(0.25, 0.85, wneck[v.index]) if o is body else 0.0, sstep(chin_z + 0.012, chin_z - 0.03, z))
+            kx = kb + (kf - kb) * front * (1 - nk)
+            kx = 1 + (kx - 1) * up
+            ky = 1 + (k0 + (kb - k0) * nk - 1) * up
+            c_y = ny + (cy - ny) * sstep(chin_z, ez, z)
+            x = p.x * kx
+            if front > 0 and z > mz:                       # olhos na distância da arte
+                ax = abs(x)
+                nx = ax * u1 / u0 if ax < u0 else u1 + (ax - u0) * (hw - u1) / max(hw - u0, 1e-4) if ax < hw else ax
+                x = math.copysign(ax + (nx - ax) * front * sstep(mz, mz + 0.4 * (ez - mz), z) * sstep(ez + 1.0 * hw0, ez + 0.5 * hw0, z), x)
+            p.x = x
+            p.y = c_y + (p.y - c_y) * ky
+            p.z = _suave(zs, zt, z)
+    body.data.update()
+    ch = Surf(body).front(0, ez - A['queixo'] * hw - 0.004)[0]
+    if ch is not None:  # papada e linha da mandíbula sem vincos
+        smooth_region(body, ch + Vector((0, 0.045, -0.012)), 0.085, 9)
+
+
+def measure_head(c, body, marks, H, mz, chin_z):
+    vs = [v.co for v in body.data.vertices if marks['ears'][v.index] < 0.3]
+    w = lambda z, back=False: max([abs(p.x) for p in vs if abs(p.z - z) < 0.012 and (back or p.y < H.c.y)] or [0])
+    sp = ART_SPEC[c['id']]
+    (rx, ry), (lx, ly) = sp['eyes']
+    cy, hwa = (ry + ly) / 2, (sp['face'][1] - sp['face'][0]) / 2
+    hw = w(H.ez)
+    r = lambda v: round(v / hw, 2)
+    dm = dominant_groups(body)
+    for nome, z in (('bíceps', SHOULDER_Z - 0.17), ('antebraço', ELBOW_Z - 0.09), ('punho', WRIST_Z + 0.04)):
+        q = [v.co for v in body.data.vertices if dm[v.index] in ('arm0', 'elbow0') and abs(v.co.z - z) < 0.012]
+        print('medida braço', c['id'], nome, round(100 * (max(p.x for p in q) - min(p.x for p in q)), 1), 'cm')
+    print('medida', c['id'], 'hw', round(hw, 3), 'olhos', r(H.u), 'arte', round((lx - rx) / 2 / hwa, 2), '| boca', r(H.ez - mz), 'arte', round((sp['mouth'][1] - cy) / hwa, 2),
+          '| queixo', r(H.ez - chin_z), 'arte', round((sp['chin'] - cy) / hwa, 2), '| topo', r(H.h), 'cabelo arte', round((cy - sp['hair']) / hwa, 2),
+          '| larg boca', r(w(mz)), 'meio', r(w((mz + chin_z) / 2)), 'queixo', r(w(chin_z)), '| pescoço', r(w(chin_z - 0.05, True)), 'NECK', round(NECK_Z, 3), 'queixo z', round(chin_z, 3), 'topo z', round(H.top, 3), 'olho z', round(H.ez, 3))
 
 
 def art_face(c, body, marks, H, mz, chin_z, size=1024):
@@ -1197,7 +1371,7 @@ def art_face(c, body, marks, H, mz, chin_z, size=1024):
         outside = g
     Zq, Xq = Z[::q], X[::q]
     core_w = hw * np.interp(Zq, [chin_z, mz, ez], STYLE[c['id']].get('core', (0.36, 0.7, 0.9)))
-    core = (np.abs(Xq)[None, :] < core_w[:, None]) & (Zq[:, None] > chin_z)
+    core = (np.abs(Xq)[None, :] < core_w[:, None]) & (Zq[:, None] > chin_z + STYLE[c['id']].get('piso', 0.0) * (mz - chin_z))
     jaw_w = hw * np.interp(Zq, [chin_z, mz, ez], STYLE[c['id']].get('rosto', (0.52, 0.9, 1.04)))  # sem a sombra do pescoço ao lado do queixo
     face = (~outside | core) & (np.abs(Xq)[None, :] < jaw_w[:, None])
     face &= Zq[:, None] > chin_z + STYLE[c['id']].get('queixo', -0.25) * (mz - chin_z)
@@ -1613,12 +1787,18 @@ def shell_dom(src, keep, thick, name, material):
     return obj_from_bm(name, bm, material)
 
 
-def shell_torso(src, keep, thick, name, material, hem_z, torso_groups, top_z=None, collar=None):
+def shell_torso(src, keep, thick, name, material, hem_z, torso_groups, top_z=None, collar=None, fino=None):
     """casca de camisa com barra reta (corte num plano) e o atributo 'tronco' (1 = vértice do
     tronco/quadril, 0 = manga), usado pelo caimento para não mexer nos braços"""
     dom = dominant_groups(src)
     bm = bmesh.new()
     bm.from_mesh(src.data)
+    if fino is not None:  # malha mais fina onde passam decote e cavas: o recorte sai liso
+        near = nearest_vert(src)
+        es = {e for f in bm.faces if fino(f.calc_center_median()) for e in f.edges}
+        bmesh.ops.subdivide_edges(bm, edges=list(es), cuts=2, use_grid_fill=True)
+        bm.verts.index_update()
+        dom = [dom[near(v.co)] for v in bm.verts]
     lay = bm.verts.layers.float.new('tronco')
     for v in bm.verts:
         v[lay] = 1.0 if dom[v.index] in torso_groups else 0.0
@@ -1644,6 +1824,33 @@ def shell_torso(src, keep, thick, name, material, hem_z, torso_groups, top_z=Non
     for _ in range(8):  # cavas e gola sem serrilhado (barra e cós retos ficam como estão)
         border = [v for v in bm.verts if v.is_boundary and v.co.z > hem_z + 0.03 and (top_z is None or v.co.z < top_z - 0.03)]
         bmesh.ops.smooth_vert(bm, verts=border, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    if fino is not None:  # fecha furos soltos (as bordas de verdade são decote, cavas e barra: laços longos)
+        resto, n_f = {e for e in bm.edges if e.is_boundary}, 0
+        while resto:
+            laco, pilha = set(), [resto.pop()]
+            while pilha:
+                e = pilha.pop()
+                laco.add(e)
+                for v in e.verts:
+                    for x in v.link_edges:
+                        if x in resto:
+                            resto.discard(x)
+                            pilha.append(x)
+            if sum(e.calc_length() for e in laco) < 0.3:
+                r = bmesh.ops.holes_fill(bm, edges=list(laco), sides=0)
+                bmesh.ops.triangulate(bm, faces=r['faces'])
+                n_f += 1
+        print('furos fechados', name, n_f)
+    if fino is not None:  # alisa só ao longo da borda (média com os dois vizinhos dela)
+        border = [v for v in bm.verts if v.is_boundary and v.co.z > hem_z + 0.03]
+        nb = {v: [e.other_vert(v) for e in v.link_edges if e.is_boundary] for v in border}
+        for _ in range(45):
+            new = {v: 0.5 * v.co + 0.25 * (n[0].co + n[1].co) for v, n in nb.items() if len(n) == 2}
+            for v, p in new.items():
+                v.co = p
+        ring_ = {w for v in border for e in v.link_edges for w in [e.other_vert(v)] if not w.is_boundary}
+        for _ in range(4):
+            bmesh.ops.smooth_vert(bm, verts=list(ring_), factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bm.normal_update()
     return obj_from_bm(name, bm, material)
 
@@ -1709,6 +1916,72 @@ def shirt_over(shirt, shorts, gap=0.009, z_max=None):
             v.co = v.co + nrm * (gap - d)
 
 
+def round_hem(shirt, z1, soft=0.12):
+    """barra da camisa redonda: o contorno de cada altura vira uma curva suave em volta do corpo (a casca
+    copiava a dobra da virilha e fazia bicos na barra)"""
+    vs = [v for v in shirt.data.vertices if v.co.z < z1 + soft]
+    cy = (min(v.co.y for v in vs) + max(v.co.y for v in vs)) / 2
+    na, dz = 60, 0.025
+    pol = lambda v: ((math.atan2(v.co.y - cy, v.co.x) / (2 * math.pi)) % 1.0 * na, math.hypot(v.co.x, v.co.y - cy))
+    tab = {}
+    for v in vs:
+        a, r = pol(v)
+        k = (int(v.co.z / dz), int(a) % na)
+        tab[k] = max(tab.get(k, 0.0), r)
+    rows = {}
+    for q in {k[0] for k in tab}:
+        row = [tab.get((q, a)) for a in range(na)]
+        if sum(x is not None for x in row) < na * 0.2:
+            continue
+        cheio = [a for a in range(na) if row[a] is not None]
+        vaos = [(b - a) % na or na for a, b in zip(cheio, cheio[1:] + cheio[:1])]
+        if max(vaos) > na / 6:
+            continue
+        for a, n in zip(cheio, vaos):  # completa os vãos em volta
+            for m in range(1, n):
+                row[(a + m) % na] = row[a] + (row[(a + n) % na] - row[a]) * m / n
+        for _ in range(8):
+            row = [0.25 * row[a - 1] + 0.5 * row[a] + 0.25 * row[(a + 1) % na] for a in range(na)]
+        rows[q] = row
+    tem = sorted(rows)
+    if not tem:
+        return
+    for q in range(int(min(v.co.z for v in vs) / dz) - 2, tem[-1] + 3):  # alturas sem vértices: entre as vizinhas que têm
+        if q not in rows:
+            lo, hi = max([k for k in tem if k < q], default=tem[0]), min([k for k in tem if k > q], default=tem[-1])
+            t = (q - lo) / (hi - lo) if hi > lo else 0.0
+            rows[q] = [x * (1 - t) + y * t for x, y in zip(rows[lo], rows[hi])]
+    # desfaz a prega (vértices dobrados uns sobre os outros) antes de devolver o contorno
+    bm = bmesh.new()
+    bm.from_mesh(shirt.data)
+    zona = [v for v in bm.verts if v.co.z < z1 + 0.5 * soft]
+    borda = [v for v in zona if v.is_boundary and v.co.z < min(w.co.z for w in zona) + 0.01]
+    miolo = [v for v in zona if not v.is_boundary]
+    viz = {v: [e.other_vert(v) for e in v.link_edges if e.is_boundary] for v in borda}
+    for _ in range(40):
+        bmesh.ops.smooth_vert(bm, verts=miolo, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        novo = {v: 0.4 * v.co + 0.3 * (n[0].co + n[1].co) for v, n in viz.items() if len(n) == 2}
+        for v, p in novo.items():
+            v.co.x, v.co.y = p.x, p.y
+    bm.to_mesh(shirt.data)
+    bm.free()
+    vs = [v for v in shirt.data.vertices if v.co.z < z1 + soft]
+    for v in vs:
+        a, r = pol(v)
+        zf = v.co.z / dz - 0.5
+        q0 = int(math.floor(zf))
+        A, B = rows.get(q0) or rows.get(q0 + 1), rows.get(q0 + 1) or rows.get(q0)
+        if A is None or r < 1e-4:
+            continue
+        a -= 0.5
+        a0, fa, fz = int(math.floor(a)), a - math.floor(a), zf - q0
+        at = lambda R: R[a0 % na] * (1 - fa) + R[(a0 + 1) % na] * fa
+        t = at(A) * (1 - fz) + at(B) * fz + 0.003
+        k = 1 + (t / r - 1) * sstep(z1 + soft, z1, v.co.z)
+        v.co.x *= k
+        v.co.y = cy + (v.co.y - cy) * k
+
+
 def restrict_weights(obj, allowed, only_attr=None):
     """remove pesos de ossos fora de `allowed` (ex.: a bermuda larga encosta nas mãos e herdava o
     osso do antebraço → ponta saindo da barra em movimento) e renormaliza. only_attr: só nos
@@ -1766,6 +2039,70 @@ def transfer_weights(dst, src):
     bpy.ops.object.modifier_apply(modifier=mod.name)
 
 
+def flat_front(body, x1, z0, z1, sigma, weight, d=0.006, lados=False):
+    """tira o relevo miúdo da frente do corpo: a superfície vira um mapa de profundidade desfocado por
+    distância real (alisar por vizinhos não desfaz os nós densos da malha), misturado por weight(x, z)"""
+    import numpy as np
+    S = Surf(body)
+    m = 3 * sigma
+    xs, zs = np.arange(-x1 - m, x1 + m, d), np.arange(z0 - m, z1 + m, d)
+    Y = np.full((len(zs), len(xs)), np.nan)
+    for i, z in enumerate(zs):
+        for k, x in enumerate(xs):
+            h = S.bvh.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)), 1.1)[0]
+            if h is not None:
+                Y[i, k] = h.y
+    ok = ~np.isnan(Y)
+    A, W = np.where(ok, Y, 0.0), ok.astype(float)
+    r = int(3 * sigma / d)
+    ker = np.exp(-0.5 * (np.arange(-r, r + 1) * d / sigma) ** 2)
+    for ax in (0, 1):
+        A = np.apply_along_axis(lambda q: np.convolve(q, ker, 'same'), ax, A)
+        W = np.apply_along_axis(lambda q: np.convolve(q, ker, 'same'), ax, W)
+    F = A / np.maximum(W, 1e-6)
+    new = {}
+    nrm = [v.normal.copy() for v in body.data.vertices]
+    for v in body.data.vertices:
+        x, y, z = v.co
+        w = weight(x, z) if z0 - m < z < z1 + m and abs(x) < x1 + m else 0.0
+        if w <= 0:
+            continue
+        i, k = (z - zs[0]) / d, (x - xs[0]) / d
+        i0, k0 = int(i), int(k)
+        if not (0 <= i0 < len(zs) - 1 and 0 <= k0 < len(xs) - 1) or not ok[i0, k0] or y > Y[i0, k0] + 0.03:
+            continue  # só a superfície da frente
+        fi, fk = i - i0, k - k0
+        t = (F[i0, k0] * (1 - fi) + F[i0 + 1, k0] * fi) * (1 - fk) + (F[i0, k0 + 1] * (1 - fi) + F[i0 + 1, k0 + 1] * fi) * fk
+        if lados:  # no rosto, vai sumindo onde a superfície vira para o lado (mandíbula)
+            w *= sstep(0.2, 0.6, -nrm[v.index].y) * sstep(0.03, 0.01, abs(y - Y[i0, k0]))
+        new[v.index] = y + (t - y) * w
+    for q, y in new.items():
+        body.data.vertices[q].co.y = y
+    body.data.update()
+
+
+def _box(x, lo, hi, s_):
+    return sstep(lo - s_, lo + s_, x) * sstep(hi + s_, hi - s_, x)
+
+
+def flat_chest(body, xmax, z0, z1):
+    flat_front(body, xmax, z0, z1, 0.035, lambda x, z: _box(x, -xmax, xmax, 0.03) * _box(z, z0, z1, 0.03))
+
+
+def flat_face(c, body, ez, mz, chin_z):
+    """olhos e boca são os da arte pintada: embaixo deles o rosto fica liso (pálpebras e lábios em relevo
+    faziam sombra fora do lugar do desenho). O nariz continua esculpido."""
+    hw = HEAD_ART[c['id']]['hw']
+    e, q = ez - mz, mz - chin_z
+
+    def w(x, z):
+        ax = abs(x)
+        olhos = _box(z, ez - 0.4 * hw, ez + 0.42 * hw, 0.1 * hw) * sstep(0.12 * hw, 0.27 * hw, ax) * sstep(0.95 * hw, 0.78 * hw, ax)
+        boca = _box(z, mz - 0.62 * q, mz + 0.27 * e, 0.08 * hw) * sstep(0.72 * hw, 0.5 * hw, ax)
+        return max(olhos, boca)
+    flat_front(body, 1.05 * hw, chin_z, ez + 0.6 * hw, 0.15 * hw, w, d=0.0035, lados=True)
+
+
 def build_real_clothes(c, body):
     out = []
     kind = c['shirt']
@@ -1776,37 +2113,43 @@ def build_real_clothes(c, body):
     LEGS = {'leg0', 'leg1', 'knee0', 'knee1'}
     # topo do ombro na posição da alça e centro do pescoço (medidos: variam com a musculatura)
     vsb = body.data.vertices
-    zs = max(v.co.z for v in vsb if 0.11 < abs(v.co.x) < 0.15 and v.co.z < NECK_Z - 0.04)
-    nk = [v.co.y for v in vsb if abs(v.co.z - (zs + 0.03)) < 0.015 and abs(v.co.x) < 0.1]
-    ncy = sum(nk) / len(nk) if nk else 0.0
+    txs = STYLE[c['id']]['bulk']['torso'][0]
+    zs = max(v.co.z for v in vsb if 0.11 * txs < abs(v.co.x) < 0.15 * txs and v.co.z < NECK_Z - 0.04)
+    nk = [v.co.y for v in vsb if abs(v.co.z - (zs + 0.03)) < 0.015 and abs(v.co.x) < 0.05]
+    ncy = (min(nk) + max(nk)) / 2 if nk else 0.0  # meio do pescoço (a média pendia para a frente, onde há mais vértices)
     if kind in ('tank', 'crop'):
+        flat_chest(body, 0.17 * txs, CHEST_Z - 0.05 if kind == 'crop' else HIPS_Z + 0.02, CHEST_Z + 0.21)  # fica coberto pelo tecido
         bottom = CHEST_Z - 0.05 if kind == 'crop' else HIPS_Z - 0.03 - STYLE[c['id']].get('shirt_len', 0.0)
-        arm_x = ARM_X * (0.86 if kind == 'crop' else 0.84)
+        tx_ = STYLE[c['id']]['bulk']['torso'][0]
+        arm_x = (0.186 if kind == 'crop' else 0.206) * tx_
+        # decote (meia largura, fundo na frente, fundo nas costas) medido nas artes
+        dec, fr_, bk_ = (0.098, 0.135, 0.1) if kind == 'crop' else (0.122 * tx_, 0.125, 0.05)
+
+        def ombros(p):
+            return p.z > CHEST_Z + 0.06 and abs(p.x) < arm_x + 0.06 and p.z < zs + 0.06
 
         def keep(p, d):
             # regata: quadril dominado pela coxa também entra (senão a barra fica serrilhada nas laterais)
-            if d not in TORSO and not (kind == 'tank' and d in LEGS and p.z > bottom - 0.06):
-                return False
             ax = abs(p.x)
-            if p.z < bottom - 0.05:
+            if d not in TORSO and not (kind == 'tank' and d in LEGS and p.z > bottom - 0.14) and not (d in ARMS and ax < arm_x and p.z > SHOULDER_Z - 0.12):
                 return False
-            if p.y < ncy:  # decote redondo na frente, alças largas
-                neck = zs - (0.15 if kind == 'crop' else 0.125) + (17.0 if kind == 'crop' else 15.0) * ax * ax
-            else:
-                neck = zs - 0.05 + (10.0 if kind == 'crop' else 7.0) * ax * ax
-            if p.z > neck:
+            if p.z < bottom - 0.13:
                 return False
-            if p.z > CHEST_Z + 0.1 and ax > arm_x + max(0.0, CHEST_Z + 0.16 - p.z) * 2.5:
+            u4 = (ax / dec) ** 4.5
+            neck = zs - (fr_ if p.y < ncy else bk_) * (1 - u4) + 0.02 * u4  # U: reto embaixo, sobe rápido até a alça
+            if p.z > neck or (ax < dec * 0.95 and p.z > zs - 0.045):  # nada na frente nem em volta do pescoço
+                return False
+            if p.z > CHEST_Z + 0.135 and ax > arm_x + max(0.0, CHEST_Z + 0.2 - p.z) * 2.5:
                 return False
             return True
         if kind == 'tank':
-            shirt = shell_torso(body, keep, 0.012, c['id'] + '_camisa', m_shirt, bottom, TORSO | LEGS)
+            shirt = shell_torso(body, keep, 0.012, c['id'] + '_camisa', m_shirt, bottom, TORSO | LEGS, fino=ombros)
             drape_shirt(shirt, CHEST_Z + 0.12, bottom, amount=0.85, folds=0.006, n=5, seed=len(c['id']))
         else:  # top cropped justo: sem caimento, só a barra reta
-            shirt = shell_torso(body, keep, 0.006, c['id'] + '_camisa', m_shirt, bottom, TORSO)
+            shirt = shell_torso(body, keep, 0.006, c['id'] + '_camisa', m_shirt, bottom, TORSO, fino=ombros)
         set_vcol(shirt, lambda v, col=hexcol(c['shirt_color']): col)
         out.append(shirt)
-        trim = border_trim(shirt, lambda cen, pts: cen.z > bottom + 0.12, 0.0105 if kind == 'tank' else 0.007, c['trim'],
+        trim = border_trim(shirt, lambda cen, pts: cen.z > bottom + 0.12, 0.0085 if kind == 'tank' else 0.0055, c['trim'],
                            c['id'] + '_debrum')
     else:  # manga longa de lycra, justa no corpo (sem caimento), gola careca
         def keep(p, d):
@@ -1822,6 +2165,29 @@ def build_real_clothes(c, body):
         trim = border_trim(shirt, lambda cen, pts: cen.z > CHEST_Z or abs(cen.x) > 0.2, 0.0055, c['trim'], c['id'] + '_debrum')
     if trim is not None:
         out.append(trim)
+    if kind == 'long':
+        Ss, Bs = Surf(shirt), Builder()
+        for s_ in (1, -1):
+            for back in (False, True):  # raglan: da gola até a axila
+                pts = []
+                for i in range(18):
+                    t = i / 17
+                    x, z = s_ * (0.085 + 0.125 * t ** 1.15), zs + 0.02 - 0.25 * t
+                    o = Vector((x, (0.6 if back else -0.6), z))
+                    h = Ss.bvh.ray_cast(o, Vector((0, -1 if back else 1, 0)), 1.2)
+                    if h[0] is not None:
+                        pts.append(h[0] + h[1] * 0.0012)
+                if len(pts) > 3:
+                    Bs.tube(pts, 0.0024, seg=5, col=hexcol('#b4b4b2'))
+            pts = []
+            for i in range(18):  # recorte lateral, da axila à barra
+                t = i / 17
+                h = Ss.bvh.ray_cast(Vector((s_ * (0.205 - 0.055 * math.sin(math.pi * min(1, t * 0.9))), -0.6, CHEST_Z + 0.09 - t * (CHEST_Z + 0.09 - HIPS_Z + 0.01))), Vector((0, 1, 0)), 1.2)
+                if h[0] is not None:
+                    pts.append(h[0] + h[1] * 0.0012)
+            if len(pts) > 3:
+                Bs.tube(pts, 0.0024, seg=5, col=hexcol('#b4b4b2'))
+        out.append(Bs.obj(c['id'] + '_debrum', vcol_material(c['id'] + '_costura', 0.8)))
 
     hem = SHORTS_HEM[c['id']]
     top = HIPS_Z + 0.13
@@ -1912,6 +2278,8 @@ def build_real_clothes(c, body):
     out.append(shorts)
     if kind in ('tank', 'long'):
         shirt_over(out[0], shorts, gap=0.009 + folga, z_max=top + 0.02)
+        if kind == 'tank':
+            round_hem(out[0], HIPS_Z + 0.08)
     if c.get('drawstring'):
         m_d = mat('cordao', '#f3f1ea', 0.8)
         for s_ in (1, -1):
@@ -2109,9 +2477,9 @@ def add_detail(m):
     else:
         lycra = name.endswith('_lycra')
         weave = _wave(nt, v, 130, 'Z') if lycra else _mul(nt, _wave(nt, v, 95, 'X'), _wave(nt, v, 95, 'Z'))
-        _tint_base(nt, bsdf, _remap(nt, folds, 0.95, 1.02))
+        _tint_base(nt, bsdf, _remap(nt, folds, 0.97, 1.01))
         rough.default_value = 0.6 if lycra else 0.82
-        _bumps(nt, bsdf, [(weave, 0.3, 0.001), (folds, 0.3, 0.01)])
+        _bumps(nt, bsdf, [(weave, 0.3, 0.001), (folds, 0.14, 0.008)])
 
 
 def alpha_clip(m):
@@ -2166,19 +2534,29 @@ def build_real_character(c):
                 if n.bl_idname == 'ShaderNodeTexImage' and n.image and max(n.image.size) > 1024:
                     n.image.scale(1024, 1024)
     S, el, er, re, ez, mz, chin_z = face_landmarks(parts, body, K)
-    smile_lens(body, marks, (el.x - er.x) / 2, STYLE[c['id']]['smile'])
+    fit_head(c, parts, body, marks, el, er, mz, chin_z)
     S, el, er, re, ez, mz, chin_z = face_landmarks(parts, body, K)
+    A_ = HEAD_ART[c['id']]  # alturas exatas da arte (a busca pelo perfil erra depois de moldar)
+    mz, chin_z = ez - A_['boca'] * A_['hw'], ez - A_['queixo'] * A_['hw']
+    smile_lens(body, marks, (el.x - er.x) / 2, STYLE[c['id']]['smile'])
+    S, el, er, re, ez, _mz, _cz = face_landmarks(parts, body, K)
     u_ = (el.x - er.x) / 2
     seal_mouth(body, S, mz, u_)
     smooth_region(body, S.front(0, mz)[0] + Vector((0, 0.3 * u_, 0)), 1.25 * u_, 10)
     for e in (el, er):
         smooth_region(body, S.front(e.x, e.z)[0], 0.6 * u_, 4)
-    S, el, er, re, ez, mz, chin_z = face_landmarks(parts, body, K)
+    S, el, er, re, ez, _mz, _cz = face_landmarks(parts, body, K)
+    flat_face(c, body, ez, mz, chin_z)
+    S, el, er, re, ez, _mz, _cz = face_landmarks(parts, body, K)
+    global FACE_BOX
+    FACE_BOX = (HEAD_ART[c['id']]['hw'], chin_z, ez)
     # o rosto é o da arte (pintado sobre as pálpebras fechadas): o globo ocular não entra no modelo
     for o in [o for o in parts if o is not body]:
         parts.remove(o)
         bpy.data.objects.remove(o)
     H = Head(body, marks, el, er)
+    if '--medidas' in argv:
+        measure_head(c, body, marks, H, mz, chin_z)
     art = art_face(c, body, marks, H, mz, chin_z)
     H.z_hair = art['z_hair']
     H.skin = art['skin']
@@ -2225,6 +2603,10 @@ def build_real_character(c):
         mesh.parent = arm
         mesh.modifiers.new('Armature', 'ARMATURE').object = arm
         return arm, mesh
+    global AO_LOIRO
+    AO_LOIRO = c['hair'] == 'platinado'
+    global AO_TECIDO
+    AO_TECIDO = ([] if c['shirt'] == 'long' else [c['shirt_color']]) + ([c['shorts']] if c['id'] in ('zeca', 'pedrao') else [])
     texture_character(c, mesh)
     # material separado para a pele (mesmas texturas): o jogo aplica sombreado de pele nele
     atlas_m = mesh.data.materials[0]
@@ -2293,6 +2675,17 @@ def _unwrap(mesh):
     me.loops.foreach_get('vertex_index', lvert)
     fpart = vpart[lvert[start]]
     fpart[mid > 0] = -1
+    # frente do rosto: projeção plana numa ilha única e densa (picotada, a miniatura da textura borrava os olhos)
+    cen, nor = np.empty(nf * 3, np.float32), np.empty(nf * 3, np.float32)
+    me.polygons.foreach_get('center', cen)
+    me.polygons.foreach_get('normal', nor)
+    cen, nor = cen.reshape(-1, 3), nor.reshape(-1, 3)
+    pl = np.zeros(nf, np.int32)
+    if me.attributes.get('pele') is not None:
+        me.attributes['pele'].data.foreach_get('value', pl)
+    hw_, qz_, ez_ = FACE_BOX
+    rosto = (fpart == 1) & (pl == 1) & (nor[:, 1] < -0.32) & (np.abs(cen[:, 0]) < 0.93 * hw_) & (cen[:, 2] > qz_ + 0.004) & (cen[:, 2] < ez_ + 1.3 * hw_)
+    fpart[rosto] = 6
     area = np.empty(nf, np.float32)
     me.polygons.foreach_get('area', area)
 
@@ -2318,6 +2711,11 @@ def _unwrap(mesh):
         cr = uv[:, 0] * uv[nxt, 1] - uv[nxt, 0] * uv[:, 1]
         return np.abs(np.bincount(lface, cr, nf))[faces].sum() / 2
     out = np.zeros((nl, 2), np.float32)
+    if rosto.any():
+        vco = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get('co', vco)
+        ls = rosto[lface]
+        out[ls] = vco.reshape(-1, 3)[lvert[ls]][:, [0, 2]] * 3.4 + np.array([60.0, 0.0])
     parts = [k for k in range(6) if (fpart == k).any()]
     for k in parts:
         sel = fpart == k
@@ -2410,14 +2808,22 @@ HEAD_MID = NECK_Z + 0.2  # meio da cabeça estilizada
 
 if RENDER or PORTRAITS:
     cam, sand = setup_render()
+    # cores como na arte (o AgX lavava a pele e as roupas): sol quente de frente e à esquerda
+    scene.view_settings.view_transform = 'Standard'
+    scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.55
+    bpy.data.lights['sol'].energy = 2.6
+    bpy.data.lights['sol'].color = (1.0, 0.93, 0.84)
+    bpy.data.lights['preenchimento'].energy = 60
     if RAPIDO:
-        scene.cycles.samples = 14
+        scene.cycles.samples = 8
+        scene.render.threads_mode, scene.render.threads = 'FIXED', 4
     scene.world.node_tree.nodes['Background'].inputs['Color'].default_value = hexcol('#8fc4f5')
 if RENDER:
     for c, arm, mesh in built:
         only(mesh)
         x = arm.location.x
         scene.render.resolution_x, scene.render.resolution_y = 700, 900
+        scene.render.resolution_percentage = 70 if RAPIDO else 100
         cam.data.lens = 85
         cam.location = (x + 0.7, -6.4, 1.5)
         look_at(cam, (x, 0, 1.16))

@@ -44,6 +44,8 @@ interface Hud {
   dialog: boolean
   /** resultado do minigame atual (placar próprio) */
   mini: MiniHud | null
+  /** altinha: quantas vezes o jogador fez cada manobra nesta apresentação */
+  altDone: Record<string, number>
   /** tela de fim de partida do modo (carreira, campeonato, minigame…) */
   post: PostMatch | null
   /** partida online: papel desta máquina */
@@ -86,6 +88,7 @@ export const useHud = create<Hud>((set) => ({
   spotifyPlaying: false,
   dialog: false,
   mini: null,
+  altDone: {},
   net: 'off',
   post: null,
   selMode: 'fute-cpu',

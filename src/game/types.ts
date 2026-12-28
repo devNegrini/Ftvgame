@@ -1,13 +1,16 @@
 import type { Pose, Rig } from './rig'
+import type { AltState } from './altinha'
+import type { TrickId } from './manobras'
 
 /**
  * Futevôlei 2×2:
  *  - fute-cpu: você + parceiro CPU contra a CPU · fute-2p: J1 × J2, cada um com parceiro CPU
  *  - fute-local: 2 a 4 humanos no mesmo PC (quem é humano vem de GameOpts.control)
  *  - fute-online: partida em rede (host roda o motor; clientes só recebem o estado)
+ *  - altinha: roda de 4 sem rede, por manobras (altinha.ts)
  *  - fute-mini: minigame (regras trocadas pelos ganchos de Game.hooks)
  */
-export type Mode = 'fute-cpu' | 'fute-2p' | 'fute-local' | 'fute-online' | 'fute-mini'
+export type Mode = 'fute-cpu' | 'fute-2p' | 'fute-local' | 'fute-online' | 'fute-mini' | 'altinha'
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Phase = 'ready' | 'play' | 'point' | 'over'
 
@@ -78,6 +81,12 @@ export interface Anim {
   ang: number
   phase: number
   tilt: number
+  /** inclinação para o lado na corrida lateral (−1..1) */
+  lean: number
+  /** 0..1: postura de espera (joelhos dobrados, pronto para sair) */
+  ready: number
+  /** pose imposta por cima da automática (manobras da altinha); yaw null = olhar automático */
+  over: { w: number; yaw: number | null; pose: Pose }
   air: number
   landT: number
   action: Action
@@ -235,7 +244,7 @@ export type GameEvent =
   | { type: 'ready' }
   | { type: 'play' }
   | { type: 'over'; winner: 0 | 1 }
-  | { type: 'altinhaEnd'; combo: number; best: number; record: boolean }
+  | { type: 'manobra'; player: number; trick: TrickId; pts: number; grade: ReleaseGrade; novo: boolean }
   | { type: 'wind'; level: number; dir: number }
   | { type: 'hud' }
 
@@ -246,6 +255,8 @@ export interface GameHooks {
   hit?: (g: Game, p: Player) => void
   /** início de cada ponto (no lugar do saque) */
   start?: (g: Game) => boolean
+  /** altinha: toque dado, bola caída ou fim do tempo (o placar fica em Game.alt) */
+  alt?: (g: Game, what: 'toque' | 'queda' | 'fim' | 'tempo') => void
   /** a cada passo fixo */
   step?: (g: Game, dt: number) => void
 }
@@ -313,5 +324,7 @@ export interface Game {
   gravity: number
   /** vento (sempre parado; mantido para os efeitos visuais) */
   wind: { base: number; level: number; dir: number }
+  /** estado da altinha (só no modo 'altinha') */
+  alt: AltState | null
   emit: (e: GameEvent) => void
 }

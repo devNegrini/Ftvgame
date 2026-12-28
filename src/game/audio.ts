@@ -172,9 +172,10 @@ export function sfx(e: GameEvent, v = 1) {
     case 'over':
       ;[523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, 'triangle', 0.2 * v, undefined, i * 0.14))
       break
-    case 'altinhaEnd':
-      if (e.record) [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.2 * v, undefined, i * 0.12))
-      else tone(300, 0.4, 'sine', 0.2 * v, 120)
+    case 'manobra':
+      // brilho sobe com o valor da manobra
+      if (e.pts >= 5) [523, 659, 784, 1047].slice(0, e.pts >= 10 ? 4 : 2).forEach((f, i) => tone(f, 0.12, 'triangle', 0.1 * v, undefined, i * 0.06))
+      else if (e.grade === 'perfect') tone(880, 0.07, 'triangle', 0.07 * v)
       break
     case 'fault': // apito
       tone(2100, 0.16, 'sine', 0.12 * v, 1900)

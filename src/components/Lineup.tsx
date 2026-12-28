@@ -10,12 +10,14 @@ import { Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
-import { TEAMS } from '../game/constants'
+import { BALL_R, TEAMS } from '../game/constants'
 import { CHARACTERS, modelUrl } from '../game/characters'
 import { applyPose, createRig, newPose, setArm, setLeg } from '../game/rig'
 import { selectLayout } from '../game/selectLayout'
 import { useHud } from '../game/store'
 import { ModelBoundary, PlayerModel } from './PlayerModel'
+import { BallModel } from './Ball'
+import type { Pose } from '../game/rig'
 
 /** onde a escalação fica (beira da quadra, do lado da câmera de TV) */
 export const LINEUP_Z = 5.6
@@ -64,9 +66,42 @@ function CastMember({ index, id, rig }: { index: number; id: string; rig: Return
   )
 }
 
+/**
+ * Pose de cada um na arte: Bruninho com o pé na bola, Zeca de mãos na cintura, Cauã com a bola embaixo do
+ * braço, Tainá com uma mão na cintura e Pedrão acenando (os modelos não têm ossos nos dedos para o joia). (lado 0 = esquerda do personagem)
+ */
+const ART_POSE: Record<string, (q: Pose, br: number) => void> = {
+  bruninho: (q, br) => {
+    setLeg(q, 0, -1.12, 0.36, 0.15, 1.68, -0.16); setLeg(q, 1, 0.02, 0.05, 0.1, 0.05, -0.05)
+    setArm(q, 0, 0.05, 0.3, 0, -0.35 + 0.03 * br); setArm(q, 1, 0.05, 0.22, 0, -0.25)
+    q.hipsZ = -0.04
+  },
+  zeca: (q, br) => {
+    for (let j = 0; j < 2; j++) { setArm(q, j, 0.18, 0.6 + 0.015 * br, -1.08, -1.27); setLeg(q, j, -0.02, 0.13, 0.25, 0.06, -0.02) }
+  },
+  caua: (q, br) => {
+    setArm(q, 0, 0.02, 0.57 + 0.01 * br, -0.61, -0.61); setArm(q, 1, 0.05, 0.2, 0, -0.25)
+    for (let j = 0; j < 2; j++) setLeg(q, j, -0.02, 0.12, 0.25, 0.06, -0.02)
+  },
+  taina: (q, br) => {
+    setArm(q, 0, 0.18, 0.6 + 0.015 * br, -1.08, -1.27); setArm(q, 1, 0.05, 0.2, 0, -0.25)
+    setLeg(q, 0, -0.04, 0.16, 0.25, 0.1, -0.04); setLeg(q, 1, 0.02, 0.06, 0.2, 0.03, -0.02)
+    q.hipsZ = -0.05; q.spineZ = 0.06
+  },
+  pedrao: (q, br) => {
+    setArm(q, 0, 0.03, 0.72, 0.89, -1.45 + 0.04 * br); setArm(q, 1, 0.05, 0.3, 0, -0.3)
+    for (let j = 0; j < 2; j++) setLeg(q, j, -0.02, 0.13, 0.25, 0.06, -0.02)
+  },
+}
+/** bola na pose (no espaço do personagem): embaixo do pé do Bruninho, debaixo do braço do Cauã */
+const ART_BALL: Record<string, [number, number, number]> = {
+  bruninho: [0.27, BALL_R, 0.27], caua: [0.335, 1.25, 0.08],
+}
+
 export function Lineup() {
   const cast = useMemo(() => CHARACTERS.map(() => ({ rig: createRig(), slot: -1, x: 0, step: 0, enter: 0 })), [])
   const groups = useRef<(THREE.Group | null)[]>([])
+  const balls = useRef<(THREE.Group | null)[]>([])
   const rings = useRef<(THREE.Mesh | null)[]>([])
   const pose = useMemo(() => newPose(), [])
   const back = useMemo(backdropTex, [])
@@ -126,6 +161,9 @@ export function Lineup() {
         setLeg(pose, j, -0.1 * s, 0.06 + 0.04 * s, 0, 0.14 + 0.24 * s, 0)
         setArm(pose, j, 0.05 - 0.25 * s, 0.14 + 0.1 * s + 0.02 * br, 0, -0.25 - 0.5 * s)
       }
+      pose.hipsZ = pose.spineZ = 0
+      const art = ART_POSE[CHARACTERS[k].id]
+      if (art) { pose.hipsY = 0.004 * br; pose.hipsX = 0; pose.spineX = 0.02 + 0.012 * br; pose.neckX = -0.02; art(pose, br) }
       applyPose(c.rig, pose)
       const face = (L.portrait ? (slot < 2 ? 1 : -1) : slot % 2 === 0 ? 1 : -1) * 0.22
       const z = o ? LINEUP_Z + 0.55 * s : LINEUP_Z - BACK + STEP * s
@@ -134,6 +172,9 @@ export function Lineup() {
       c.rig.root.rotation.set(0, face * (1 - s) + Math.sin(t * 0.9) * 0.3 * s + (1 - pop) * -1.4, 0)
       c.rig.root.scale.setScalar(0.86 + 0.14 * pop)
       c.rig.root.updateMatrixWorld(true)
+
+      const ball = balls.current[k]
+      if (ball) { ball.position.copy(c.rig.root.position); ball.quaternion.copy(c.rig.root.quaternion); ball.scale.copy(c.rig.root.scale) }
 
       const ring = rings.current[slot]
       if (ring) {
@@ -154,6 +195,13 @@ export function Lineup() {
       {CHARACTERS.map((c, k) => (
         <group key={c.id} ref={(g) => { groups.current[k] = g }} visible={false}>
           <CastMember index={k} id={c.id} rig={cast[k].rig} />
+          {ART_BALL[c.id] && (
+            <group ref={(g) => { balls.current[k] = g }}>
+              <group position={ART_BALL[c.id]} scale={BALL_R / 0.34} rotation={[0.4, 0.6, 0.2]}>
+                <ModelBoundary><Suspense fallback={null}><BallModel /></Suspense></ModelBoundary>
+              </group>
+            </group>
+          )}
         </group>
       ))}
       {[0, 1, 2, 3].map((i) => (

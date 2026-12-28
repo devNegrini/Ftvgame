@@ -1326,6 +1326,8 @@ def build_character(c):
 # Texturas: detalhe procedural (pele, tecido, cabelo) assado num atlas por personagem
 # ---------------------------------------------------------------------------
 TEX = 2048
+AO_TECIDO = None  # cor da regata: o braço em repouso não deixa a sombra dele gravada na lateral
+AO_LOIRO = False  # cabelo claro: a sombra nas mechas sai dourada e leve (neutra, virava cinza)
 AO_MIN = 0.3  # o quanto a oclusão ambiente assada pode escurecer a cor (0 = até preto)
 
 
@@ -1690,6 +1692,10 @@ def texture_character(c, mesh):
     bake('DIFFUSE', targets['cor'], 4, pass_filter={'COLOR'})
     bake('NORMAL', targets['normal'], 4, normal_space='TANGENT')
     bake('ROUGHNESS', targets['rugosidade'], 1)
+    # sombra só de dobras pequenas: com alcance maior o braço e as coxas em repouso manchavam a roupa
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new('bake')
+    scene.world.light_settings.distance = 0.05
     bake('AO', targets['ao'], 24)
     # oclusão ambiente multiplicada na cor (sombra de contato: cabelo, axilas, dobras)
     n = TEX * TEX * 4
@@ -1699,7 +1705,17 @@ def texture_character(c, mesh):
     targets['ao'].pixels.foreach_get(ao)
     col = col.reshape(-1, 4)
     ao = ao.reshape(-1, 4)[:, :1]
-    col[:, :3] *= AO_MIN + (1 - AO_MIN) * np.clip(ao, 0, 1) ** 1.15
+    k = np.repeat(AO_MIN + (1 - AO_MIN) * np.clip(ao, 0, 1) ** 1.15, 3, axis=1)
+    for cor_ in AO_TECIDO or ():
+        ref = np.array([int(cor_.lstrip('#')[i:i + 2], 16) / 255 for i in (0, 2, 4)], dtype=np.float32)
+        croma = lambda q: q / np.maximum(q.sum(axis=1, keepdims=True), 1e-3)
+        pano = (np.abs(croma(col[:, :3]) - croma(ref[None, :])).sum(axis=1) < 0.09) & (col[:, :3].max(axis=1) > 0.6 * float(ref.max()))
+        print('tecido', c['id'], round(100 * float(pano.mean()), 1), '% do atlas')
+        k[pano] = k[pano] ** 0.35
+    if AO_LOIRO:
+        claro = (col[:, 0] > 0.6) & (col[:, 2] > 0.5 * col[:, 0]) & (col[:, 0] > col[:, 2] * 1.04)
+        k[claro] = k[claro] ** np.array([0.22, 0.34, 0.75], dtype=np.float32)
+    col[:, :3] *= k
     targets['cor'].pixels.foreach_set(col.ravel())
     for k in ('cor', 'normal', 'rugosidade'):
         targets[k].pack()

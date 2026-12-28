@@ -10,6 +10,18 @@ import { useHud } from '../game/store'
 import { CHARGE, TEAMS } from '../game/constants'
 import { matchChars } from '../game/characters'
 import { ModelBoundary, PlayerModel } from './PlayerModel'
+import { makeSoftDot, makeSoftRing } from '../game/proctex'
+import { TRICKS } from '../game/manobras'
+
+let dotTex: THREE.Texture | null = null, ringTex: THREE.Texture | null = null
+/** selos de texto da altinha (nome da manobra e pontos), criados uma vez cada */
+const badges = new Map<string, THREE.Texture>()
+function badgeOf(text: string, color: string) {
+  const k = text + color
+  let t = badges.get(k)
+  if (!t) { t = badge(text, color, Math.min(62, Math.floor(300 / text.length))); badges.set(k, t) }
+  return t
+}
 
 const LOOK = [
   { skin: '#e3a87a', shirt: '#2f7bff', shorts: '#12306e', band: '#ffd23f', hair: '#3a2416', stripe: '#ffffff' },
@@ -72,10 +84,14 @@ export function Character({ index }: { index: number }) {
   const dbg = DEBUG_PTS.map(() => useRef<THREE.Mesh>(null)) // eslint-disable-line react-hooks/rules-of-hooks
 
   const shadow = useRef<THREE.Mesh>(null)
+  /** sombra de contato de cada pé: escurece quando a sola encosta na areia */
+  const feet = [useRef<THREE.Mesh>(null), useRef<THREE.Mesh>(null)]
+  const soft = useMemo(() => (dotTex ??= makeSoftDot()), [])
+  const ringMap = useMemo(() => (ringTex ??= makeSoftRing()), [])
   const ring = useRef<THREE.Mesh>(null)
   const tag = useRef<THREE.Sprite>(null)
   const who = useRef<THREE.Sprite>(null)
-  const charId = useHud((h) => matchChars(h.chars, h.mode.startsWith('fute') ? 4 : 2)[index])
+  const charId = useHud((h) => matchChars(h.chars, h.mode.startsWith('fute') || h.mode === 'altinha' ? 4 : 2)[index])
   // enquanto o .glb carrega (ou se falhar) o boneco procedural continua visível
   const onReady = useCallback((ok: boolean) => { if (root.current) root.current.visible = !ok }, [root])
 
@@ -166,8 +182,20 @@ export function Character({ index }: { index: number }) {
     const kk = 1 - clamp(p.y / 4.5, 0, 0.7)
     if (shadow.current) {
       shadow.current.position.set(p.x, 0.025, z)
-      shadow.current.scale.set(1.25 * kk, 1.25 * kk, 1)
-      ;(shadow.current.material as THREE.MeshBasicMaterial).opacity = 0.3 * kk
+      // deitado (bicicleta, escorpião) a sombra acompanha o corpo, não os pés
+      const pel = p.anim.c.pelvis, low = clamp(1 - (pel.y - p.y) / 0.75, 0, 1)
+      shadow.current.position.x += (pel.x - p.x) * low; shadow.current.position.z += (pel.z - z) * low
+      shadow.current.scale.set(1.5 * kk, 1.5 * kk, 1)
+      ;(shadow.current.material as THREE.MeshBasicMaterial).opacity = 0.5 * kk
+    }
+    for (let i = 0; i < 2; i++) {
+      const m = feet[i].current, c = p.anim.c.toe[i]
+      if (!m) continue
+      const near = 1 - clamp((c.y - 0.02) / 0.35, 0, 1)
+      m.visible = near > 0.02
+      m.position.set(c.x - Math.sin(p.anim.ang) * 0.06, 0.027, c.z - Math.cos(p.anim.ang) * 0.06)
+      m.scale.setScalar(0.42 + 0.3 * (1 - near))
+      ;(m.material as THREE.MeshBasicMaterial).opacity = 0.75 * near * near
     }
     // anel: forte no jogador que o humano controla, fraco no parceiro da CPU,
     // vermelho em quem acabou de tocar (não pode tocar duas vezes seguidas)
@@ -185,6 +213,14 @@ export function Character({ index }: { index: number }) {
       m.color.set(blocked ? '#ff3b3b' : assist === 2 ? (Math.sin(g.time * 30) > 0 ? '#3bff7a' : '#ffffff') : assist === 1 ? '#ffd23f' : TEAMS[p.team].color)
       m.opacity = (human || blocked ? 0.95 : g.players.some((q) => q.team === p.team && q.pad >= 0) ? 0.45 : 0.7) * kk
       if (assist === 2) ring.current.scale.multiplyScalar(1.25)
+      if (g.alt) {
+        // altinha: você em amarelo; o companheiro na mira do direcional pulsa em verde; os outros discretos
+        const aimed = g.alt.aim === p.id
+        m.color.set(human ? '#ffd23f' : aimed ? '#3bff7a' : '#ffffff')
+        m.opacity = (human ? 0.95 : aimed ? 0.95 : 0.28) * kk
+        const k = human ? 1.15 : aimed ? 1.2 + Math.sin(g.time * 12) * 0.08 : 0.95
+        ring.current.scale.set(k * kk, k * kk, 1)
+      }
     }
 
     // indicador de toques 1/3, 2/3, 3/3
@@ -211,9 +247,9 @@ export function Character({ index }: { index: number }) {
       tag.current.visible = !!showTex
       mat.opacity = alpha
       s.pop = Math.max(0, s.pop - dt * 5)
-      const sc = (1 + s.pop * 0.35) * (isTouch ? 0.72 : 1)
+      const sc = (1 + s.pop * 0.35) * (isTouch ? 0.6 : 0.66) // pequeno: não pode tapar a bola
       tag.current.scale.set(1.5 * sc, 0.75 * sc, 1)
-      tag.current.position.set(p.x, p.y + 2.75 + Math.sin(g.time * 4) * 0.04, z)
+      tag.current.position.set(p.x, p.y + 2.4 + Math.sin(g.time * 4) * 0.04, z)
     }
     // J1 / J2 sobre o jogador controlado
     if (who.current) {
@@ -243,12 +279,36 @@ export function Character({ index }: { index: number }) {
         }
         const t = planTex ?? prompt ?? tex.pad[Math.max(0, Math.min(3, p.pad))]
         if (mat.map !== t) { mat.map = t; mat.needsUpdate = true }
-        const up = tag.current?.visible ? 3.5 : 2.75
+        const up = tag.current?.visible ? 2.95 : 2.5
         who.current.position.set(p.x, p.y + up + Math.sin(g.time * 5) * 0.05, z)
         const big = choice !== 'none' || !!prompt
         const pulse = prompt ? 1 + 0.12 * Math.abs(Math.sin(g.time * 10)) : 1
         who.current.scale.set((big ? 1.5 : 0.9) * pulse, (big ? 0.75 : 0.45) * pulse, 1)
         mat.opacity = prompt === tex.prompt.atk && Math.sin(g.time * 18) < 0 ? 0.25 : 1
+      }
+    }
+    // altinha: aviso da vez, manobra escolhida e, depois do toque, o nome dela com os pontos
+    if (g.alt && who.current) {
+      const a = g.alt, l = a.last, mat = who.current.material as THREE.SpriteMaterial
+      const age = l && l.player === p.id ? g.time - l.at : 9
+      const mine = human && a.recv === p.id && g.phase === 'play'
+      let t: THREE.Texture | null = null, size = 1.35, op = 1, dy = 0
+      if (age < 1.1 && l && (human || TRICKS[l.trick].pts >= 5)) {
+        t = l.pts ? badgeOf(l.pts >= 10 && human ? `+${l.pts}` : `${TRICKS[l.trick].nome} +${l.pts}`, l.pts >= 10 ? '#ffd23f' : l.grade === 'perfect' ? '#3bff7a' : '#7fe3ff') : badgeOf('ESPIRROU', '#ff6b6b')
+        op = clamp((1.1 - age) / 0.35, 0, 1); dy = age * 0.35; size = l.pts >= 10 ? 1.3 : 1.45
+      } else if (mine && a.plan) {
+        const n = a.plan.lift ? 'LEVANTA' : TRICKS[a.plan.trick].nome
+        t = badgeOf(n, '#3bff7a')
+        if (n.length > 9) size = 1.75
+      } else if (mine) { t = badgeOf(a.high ? 'BOLA ALTA!' : 'SUA!', '#ffd23f'); size = 1.3 + 0.12 * Math.abs(Math.sin(g.time * 9)) }
+      else if (human) { t = tex.pad[Math.max(0, Math.min(3, p.pad))]; size = 0.8 }
+      who.current.visible = !!t
+      if (t) {
+        if (mat.map !== t) { mat.map = t; mat.needsUpdate = true }
+        mat.opacity = op
+        const s2 = size * (isTouch ? 0.85 : 0.8)
+        who.current.scale.set(s2, s2 / 2, 1)
+        who.current.position.set(p.x, p.anim.c.head.y + 0.62 + dy, z)
       }
     }
     // seta de mira e barra de força: aparecem enquanto o humano segura/escolheu um golpe
@@ -425,12 +485,18 @@ export function Character({ index }: { index: number }) {
         <mesh geometry={arrowGeo} material={arrowMat} rotation={[-Math.PI / 2, 0, 0]} renderOrder={12} />
       </group>
       <mesh ref={shadow} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.55, 20]} />
-        <meshBasicMaterial color="#000" transparent opacity={0.3} depthWrite={false} />
+        <planeGeometry args={[1.1, 1.1]} />
+        <meshBasicMaterial map={soft} color="#1c0f04" transparent opacity={0.3} depthWrite={false} />
       </mesh>
+      {feet.map((r, i) => (
+        <mesh key={i} ref={r} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial map={soft} color="#1c0f04" transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ))}
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
-        <ringGeometry args={[0.5, 0.62, 32]} />
-        <meshBasicMaterial color={TEAMS[team].color} transparent opacity={0.85} depthWrite={false} />
+        <planeGeometry args={[1.3, 1.3]} />
+        <meshBasicMaterial map={ringMap} color={TEAMS[team].color} transparent opacity={0.85} depthWrite={false} />
       </mesh>
       <sprite ref={tag} renderOrder={20}>
         <spriteMaterial transparent depthTest={false} />

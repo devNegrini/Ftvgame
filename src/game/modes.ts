@@ -11,6 +11,9 @@ import { dropBall, endRally } from './engine'
 import { inCourt } from './geom'
 import { bumpStats, miniBest, miniRecord } from './stats'
 import { say } from './narrator'
+import { ALT, type AltState } from './altinha'
+import { TRICKS, TRICK_LIST } from './manobras'
+import { crowdCheer } from './audio'
 import type { Difficulty, Game } from './types'
 
 /* ------------------------------------------------------------------ diálogos */
@@ -344,7 +347,7 @@ export function startTraining(arena?: string) {
 export interface MiniDef { id: string; nome: string; desc: string; como: string; cor: string; icon: string }
 export const MINIGAMES: MiniDef[] = [
   { id: 'saque', nome: 'Saque no Alvo', icon: '🎯', cor: '#ff6f61', desc: '10 saques. Acerte os alvos do outro lado da rede.', como: 'F começa a força, F de novo chuta. Centro = 3 pts · anel = 2 · dentro = 1.' },
-  { id: 'altinha', nome: 'Altinha', icon: '⚽', cor: '#3bd46b', desc: 'Mantenha a bola no ar com o parceiro. 3 vidas: vale a maior sequência.', como: 'Aperte Q quando a bola vier (o parceiro devolve). Bola no chão = perde uma vida.' },
+  { id: 'altinha-roda', nome: 'Altinha', icon: '⚽', cor: '#3bd46b', desc: 'Roda de 4 na beira do mar. 2 minutos de apresentação: não deixe cair e capriche nas manobras.', como: 'K toca · J levanta para um companheiro atacar · I faz manobra (o direcional escolhe). Solte o botão pertinho do toque.' },
   { id: 'ataque', nome: 'Ataque no Alvo', icon: '💥', cor: '#ffd23f', desc: 'O parceiro levanta, você ataca. 10 bolas nos alvos.', como: 'K = ataque forte · J = colocado · I = largada. Centro = 3 · anel = 2 · dentro = 1 · ataque forte +1.' },
 ]
 
@@ -389,7 +392,7 @@ export function startMinigame(id: string) {
   const def = MINIGAMES.find((m) => m.id === id)!
   setPost(null)
   setRestartHook(() => startMinigame(id))
-  miniTarget.on = id !== 'altinha'
+  miniTarget.on = id !== 'altinha-roda'
   miniTarget.hitT = -9
   newTarget()
   const base: Omit<MatchConfig, 'hooks'> = {
@@ -425,43 +428,7 @@ export function startMinigame(id: string) {
     return
   }
 
-  if (id === 'altinha') {
-    let lives = 3, combo = 0, bestRun = 0
-    const cfg: MatchConfig = {
-      ...base,
-      hooks: {
-        start: (g) => {
-          const me = g.players[0], mate = g.players[2]
-          me.x = -4.6; me.z = 1.4; mate.x = -2.6; mate.z = -1.4
-          for (const p of [me, mate]) { p.face = 1; p.vx = p.vz = 0 }
-          combo = 0
-          // a bola cai sobre você: o parceiro já "tocou" (você joga primeiro)
-          dropBall(g, me.x + 0.3, me.z, 0, 0, mate.id, 5.5)
-          return true
-        },
-        hit: (g) => {
-          g.touches[0] = 0 // a altinha não tem limite de toques
-          combo++
-          bestRun = Math.max(bestRun, combo)
-          if (combo % 10 === 0) { banner(`${combo}!`, '#3bff9a', 'Segue o jogo!'); say([`${combo} toques!`, `Já são ${combo}!`], 1) }
-          miniHud(def.nome, combo, `Vidas: ${'❤'.repeat(lives)}`, `${def.como} · melhor nesta: ${bestRun}`, best)
-        },
-        land: (g) => {
-          if (g.phase !== 'play') return true
-          lives--
-          banner('CAIU!', '#ff6b6b', `${combo} toques`)
-          miniHud(def.nome, combo, `Vidas: ${'❤'.repeat(Math.max(0, lives))}`, `${def.como} · melhor nesta: ${bestRun}`, best)
-          const over = lives <= 0
-          endRally(g, 1.6, over)
-          if (over) finishMini(id, def.nome, bestRun, 'toques')
-          return true
-        },
-      },
-    }
-    startMatch(cfg)
-    miniHud(def.nome, 0, 'Vidas: ❤❤❤', def.como, best)
-    return
-  }
+  if (id === 'altinha-roda') { startAltinhaMode(def, best); return }
 
   // ataque no alvo
   const TOTAL = 10
@@ -504,3 +471,53 @@ export function startMinigame(id: string) {
 export const meuNome = () => nomeJogador(0)
 export { ARENAS, arenaById }
 export const sessionMatch = () => session.match
+
+/* ------------------------------------------------------------------ ALTINHA */
+
+const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.ceil(t) % 60).padStart(2, '0')}`
+/** manobras que contam na variedade da apresentação */
+export const ALT_TRICKS = TRICK_LIST.filter((t) => t.pts >= 5)
+
+/** apresentação de altinha: roda de 4, com tempo, nota por manobra e desconto por queda */
+function startAltinhaMode(def: MiniDef, best: number) {
+  // altinha é na areia da praia: num ginásio, vai para Ipanema (a arena escolhida volta depois)
+  const h = useHud.getState()
+  if (arenaById(h.arena).base === 'ginasio') { session.arenaBack = h.arena; h.set({ arena: 'ipanema' }) }
+  const hud = (g: Game) => {
+    const s = g.alt!
+    miniHud(def.nome, s.score, `⏱ ${mmss(s.left)}`, `sequência ${s.streak} · quedas ${s.falls}`, best)
+    useHud.getState().set({ altDone: Object.fromEntries(s.done) })
+  }
+  const g = startMatch({
+    kind: 'mini', mode: 'altinha', diff: 'normal', control: [0, -1, -1, -1], winScore: 0, narrate: false, title: `Minigame · ${def.nome}`,
+    hooks: {
+      alt: (g, what) => {
+        const s = g.alt!
+        hud(g)
+        const l = s.last
+        if (what === 'toque' && l && l.player === 0) {
+          const t = TRICKS[l.trick]
+          if (t.pts >= 10 && l.pts > 0) {
+            banner(`${t.nome.toUpperCase()}!`, l.novo ? '#ffd23f' : '#7fe3ff', `+${l.pts}${l.grade === 'perfect' ? ' · no tempo certo' : ''}${l.novo ? ' · primeira vez' : ''}`)
+            crowdCheer(l.novo ? 0.8 : 0.4)
+            if (l.novo) say([`${t.nome}! Que categoria!`, `Olha a manobra! ${t.nome}!`], 2)
+          }
+        }
+        if (what === 'toque' && s.streak % 10 === 0) say([`${s.streak} toques!`, `Já são ${s.streak}!`], 1)
+        if (what === 'queda') banner('CAIU!', '#ff6b6b', `−${ALT.fall} pontos · maior sequência: ${s.best}`)
+        if (what === 'fim') finishAltinha(def, s)
+      },
+    },
+  })
+  hud(g)
+}
+
+function finishAltinha(def: MiniDef, s: AltState) {
+  finishMini(def.id, def.nome, s.score, 'pontos')
+  const faltam = ALT_TRICKS.filter((t) => !s.done.has(t.id))
+  const dica = s.falls >= 4 ? 'Muita queda, e cada uma custa caro. Escolhe o toque cedo e solta o botão só quando a bola estiver chegando.'
+    : faltam.length ? `Boa roda! Faltou variar: ${faltam.map((t) => t.nome).join(', ')}. Na primeira vez a manobra vale cheio.`
+      : s.falls === 0 ? 'Apresentação completa e sem deixar cair. É altinha de campeonato!' : 'Fez todas as manobras! Agora é repetir sem deixar cair.'
+  const post = useHud.getState().post
+  if (post) setPost({ ...post, sub: `${s.score} pontos · maior sequência ${s.best} · quedas ${s.falls} · manobras ${s.done.size} de ${ALT_TRICKS.length} · recorde ${miniBest(def.id)}`, lines: [{ who: 'tecnica', text: dica }] })
+}

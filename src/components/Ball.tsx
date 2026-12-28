@@ -9,7 +9,7 @@ import { BALL_URL } from '../game/characters'
 import { ModelBoundary } from './PlayerModel'
 
 /** bola do Blender (padrão estrela azul/amarelo com costuras em relevo) */
-function BallModel() {
+export function BallModel() {
   const { scene } = useGLTF(BALL_URL)
   const src = useMemo(() => {
     let m: THREE.Mesh | null = null

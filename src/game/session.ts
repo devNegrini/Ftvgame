@@ -66,6 +66,8 @@ export const session: {
   forward: ((e: GameEvent) => void) | null
   /** online (cliente): o motor não roda aqui, o estado vem do host */
   remote: boolean
+  /** arena escolhida pelo jogador, guardada enquanto a altinha usa uma praia */
+  arenaBack: string | null
 } = {
   g: null as unknown as Game,
   listeners: new Set(),
@@ -81,6 +83,7 @@ export const session: {
   devices: [],
   forward: null,
   remote: false,
+  arenaBack: null,
 }
 
 let bannerId = 0
@@ -215,6 +218,7 @@ export function startMatch(cfg: MatchConfig) {
 
 export function startSession(mode: Mode, diff: Difficulty, demo = false, cfg?: MatchConfig) {
   clearReplay()
+  if (mode !== 'altinha' && session.arenaBack) { useHud.getState().set({ arena: session.arenaBack }); session.arenaBack = null }
   lastFlip = false
   // o Enter/A que confirmou a partida não vira o primeiro toque nem o saque
   if (!demo) resetInput()

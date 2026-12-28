@@ -13,7 +13,7 @@ import { session } from './session'
 import type { Game, Player } from './types'
 
 export type PadAction = 'atk' | 'def' | 'esp'
-export type PadCtx = 'saque' | 'recepcao' | 'ataque' | 'defesa' | 'bloqueio' | 'parceiro' | 'livre'
+export type PadCtx = 'saque' | 'recepcao' | 'ataque' | 'defesa' | 'bloqueio' | 'parceiro' | 'roda' | 'alta' | 'rodaLivre' | 'livre'
 
 interface CtxInfo { map: Partial<Record<PadAction, TouchBtn>>; label: Record<PadAction, string>; hot: PadAction | null }
 export const PAD_CTX: Record<PadCtx, CtxInfo> = {
@@ -23,10 +23,13 @@ export const PAD_CTX: Record<PadCtx, CtxInfo> = {
   defesa: { map: { atk: 'touch', def: 'touch', esp: 'touch' }, label: { atk: 'ATACAR', def: 'DEFENDER', esp: 'LEVANTAR' }, hot: 'def' },
   bloqueio: { map: { def: 'touch', esp: 'place' }, label: { atk: 'ATACAR', def: 'BLOQUEAR', esp: 'SALTAR' }, hot: 'def' },
   parceiro: { map: { atk: 'touch', esp: 'ret' }, label: { atk: 'PEDIR', def: 'DEFENDER', esp: 'MANDAR' }, hot: null },
+  roda: { map: { atk: 'ret', def: 'touch', esp: 'place' }, label: { atk: 'MANOBRA', def: 'TOCAR', esp: 'LEVANTAR' }, hot: 'def' },
+  alta: { map: { atk: 'ret', def: 'touch', esp: 'place' }, label: { atk: 'MANOBRA', def: 'CABEÇA', esp: 'LEVANTAR' }, hot: 'atk' },
+  rodaLivre: { map: {}, label: { atk: 'MANOBRA', def: 'TOCAR', esp: 'LEVANTAR' }, hot: null },
   livre: { map: {}, label: { atk: 'ATACAR', def: 'DEFENDER', esp: 'LEVANTAR' }, hot: null },
 }
 /** em que momentos um botão apertado antes da hora ainda serve */
-const WAITS: Record<PadAction, PadCtx[]> = { atk: ['ataque', 'saque'], def: ['recepcao', 'defesa', 'bloqueio'], esp: ['recepcao', 'ataque'] }
+const WAITS: Record<PadAction, PadCtx[]> = { atk: ['ataque', 'saque', 'roda', 'alta'], def: ['recepcao', 'defesa', 'bloqueio', 'roda', 'alta'], esp: ['recepcao', 'ataque', 'roda', 'alta'] }
 const TAP = 0.45 // s que um toque rápido espera a bola
 const HOLD = 1.6 // s segurando DEFENDER em que ele continua valendo para a próxima bola
 
@@ -37,6 +40,7 @@ export function touchPlayer(g: Game): Player | null {
 }
 
 export function padContext(g: Game, p: Player): PadCtx {
+  if (g.alt) return g.phase === 'play' && g.alt.recv === p.id ? (g.alt.high ? 'alta' : 'roda') : 'rodaLivre'
   if (g.phase === 'ready') return g.serverId === p.id ? 'saque' : 'livre'
   if (g.phase !== 'play') return 'livre'
   const mine = g.recv[p.team] === p.id && canTouch(g, p)
@@ -97,7 +101,7 @@ export function tickPad(): { ctx: PadCtx; ready: boolean; charge: number } {
     const s = st[a]
     if (s.off && t > s.off) lift(s)
     // DEFENDER seguro continua valendo para a próxima bola
-    if (a === 'def' && s.down && !s.wait && !s.sent && s.serial !== g.touchSerial && t - s.at < HOLD) s.wait = true
+    if (a === 'def' && !g.alt && s.down && !s.wait && !s.sent && s.serial !== g.touchSerial && t - s.at < HOLD) s.wait = true
     if (s.wait) {
       const b = PAD_CTX[ctx].map[a]
       const first = t - s.at < 0.02

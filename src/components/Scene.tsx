@@ -12,6 +12,7 @@ import { session } from '../game/session'
 import { teamDir } from '../game/geom'
 import { isFute, stepGame } from '../game/engine'
 import { COURT, FIXED_DT, GAME_SPEED } from '../game/constants'
+import { ALT } from '../game/altinha'
 import { clearEdges, consumeAnyGpEdge, consumeEdge, consumeTouchEdge, GP, readHuman } from '../game/input'
 import { clientTick, hostTick } from '../game/net'
 import { maybeStartReplay, recordFrame, replay, skipReplay, stepReplay } from '../game/replay'
@@ -76,7 +77,7 @@ function GameLoop() {
 /** limites da câmera dentro do ginásio (ver Gym.tsx) */
 const GYM_CAM = { x: 29, zMin: -21, zMax: 31, yMax: 13.5 }
 
-type Shot = 'saque' | 'rally' | 'ponto' | 'fundo' | 'replay' | 'diagonal'
+type Shot = 'roda' | 'saque' | 'rally' | 'ponto' | 'fundo' | 'replay' | 'diagonal'
 
 /** câmera diagonal: alta, de 3/4, mostrando a quadra inteira (giro em volta do eixo Y e inclinação) */
 const DIAG = { orbit: 0.32, el: 0.7 }
@@ -170,6 +171,7 @@ function CameraRig() {
       if (g.phase === 'ready' || (g.phase === 'play' && g.rallyHits === 0)) shot = 'saque'
       else if (g.phase === 'point' && g.phaseT > 0.35) shot = 'ponto'
     }
+    if (g.alt) { shot = 'roda'; const o = ALT.orbit; session.ctrl = { rx: Math.cos(o), rz: -Math.sin(o), fx: -Math.sin(o), fz: -Math.cos(o) } }
     // replay: câmera baixa atrás da linha de fundo do lado onde a bola caiu
     if (replay.active) shot = 'replay'
     if (shot === 'replay' && s.shot !== 'replay') s.cut = true
@@ -203,7 +205,17 @@ function CameraRig() {
     // saque: começa com a câmera aberta (quadra inteira) e vai aproximando em ~1,6 s
     const zin = fute && g.phase === 'ready' && !g.demo ? smoothstep(clamp(g.phaseT / 1.6, 0, 1)) : 1
     const far = 1 - zin
-    if (shot === 'replay') {
+    if (shot === 'roda') {
+      // altinha: baixa e perto da roda, com o mar ao fundo; abre um pouco quando a bola sobe
+      const o = ALT.orbit + Math.sin(t * 0.12) * 0.07, el = 0.27
+      // a subida é prevista pela altura máxima: a câmera abre junto com a levantada, sem correr atrás
+      const up = clamp(((b.vy > 0 ? b.y + (b.vy * b.vy) / (2 * g.gravity) : b.y) - 3.4) / 1.4, 0, 1)
+      const d = Math.max(9.6 + 2 * up, 3.7 / Math.tan(hfov / 2)) * (1 - 0.09 * s.punch * s.punch)
+      const ly = 1.45 + 0.9 * up
+      s.wantLook.set(clamp(b.x, -3, 3) * 0.12, ly, clamp(b.z, -3, 3) * 0.12)
+      s.wantPos.set(Math.sin(o) * Math.cos(el) * d, ly + Math.sin(el) * d, Math.cos(o) * Math.cos(el) * d)
+      lambda = 2.6
+    } else if (shot === 'replay') {
       const side = g.lastLand.x >= 0 ? 1 : -1
       s.wantPos.set(side * (COURT.halfW + 5.5), 1.25, clamp(g.lastLand.z * 0.35, -2.5, 2.5))
       s.wantLook.set(clamp(b.x, -9, 9), Math.max(0.9, Math.min(b.y, 6) * 0.75), clamp(b.z, -5, 5) * 0.8)
@@ -270,7 +282,7 @@ function CameraRig() {
     // corte seco no início de cada ponto (modo TV); nos demais, transição suave
     if (s.cut) {
       s.cut = false
-      if (shot === 'saque' || shot === 'replay' || ((shot === 'diagonal' || shot === 'rally') && g.phase === 'ready')) { s.pos.copy(s.wantPos); s.look.copy(s.wantLook) }
+      if (shot === 'roda' || shot === 'saque' || shot === 'replay' || ((shot === 'diagonal' || shot === 'rally') && g.phase === 'ready')) { s.pos.copy(s.wantPos); s.look.copy(s.wantLook) }
     }
     const k = 1 - Math.exp(-lambda * dt)
     s.pos.lerp(s.wantPos, k)
@@ -295,12 +307,40 @@ function CameraRig() {
 
 function Players() {
   const mode = useHud((h) => h.mode)
-  const n = mode.startsWith('fute') ? 4 : 2
+  const n = mode.startsWith('fute') || mode === 'altinha' ? 4 : 2
   return (
     <>
       {Array.from({ length: n }, (_, i) => <Character key={`${mode}-${i}`} index={i} />)}
     </>
   )
+}
+
+/**
+ * Modo alto com a imagem toda preta (o pós-processamento falha em algumas GPUs, sem erro nenhum): cai para o
+ * leve sozinho. Só montado no alto: um useFrame com prioridade desliga o desenho automático da cena.
+ */
+function BlackGuard() {
+  const st = useRef({ next: 0, black: 0, px: new Uint8Array(4) })
+  useFrame(({ gl, clock }) => {
+    const s = st.current
+    if (clock.elapsedTime < s.next || document.hidden) return
+    s.next = clock.elapsedTime + 1
+    const c = gl.getContext(), w = c.drawingBufferWidth, h = c.drawingBufferHeight
+    if (gl.getRenderTarget()) return
+    let max = 0
+    for (let i = 0; i < 12; i++) {
+      c.readPixels(Math.floor(w * (0.12 + 0.25 * (i % 4))), Math.floor(h * (0.2 + 0.3 * Math.floor(i / 4))), 1, 1, c.RGBA, c.UNSIGNED_BYTE, s.px)
+      max = Math.max(max, s.px[0], s.px[1], s.px[2])
+    }
+    s.black = max < 3 ? s.black + 1 : 0
+    if (s.black >= 3) {
+      console.warn('[gráficos] imagem preta no modo alto: mudando para o leve')
+      useHud.getState().set({ graphics: 'leve' })
+      try { localStorage.setItem('futevolei-3d-graficos', 'leve') } catch { /* ignore */ }
+    }
+    if (max >= 3) s.next = clock.elapsedTime + 5 // está desenhando: confere só de vez em quando
+  }, 2)
+  return null
 }
 
 /** Qualidade gráfica: no modo alto o tone mapping ACES fica no pós-processamento. */
@@ -314,6 +354,8 @@ function Graphics() {
   }, [gl, graphics])
   if (graphics !== 'alto') return null
   return (
+    <>
+    <BlackGuard />
     <EffectComposer multisampling={0} enableNormalPass={false}>
       <N8AO halfRes quality="performance" aoRadius={1.1} distanceFalloff={0.5} intensity={2.2} color={new THREE.Color('#3a2a18')} />
       <Bloom mipmapBlur intensity={0.3} luminanceThreshold={0.9} luminanceSmoothing={0.2} />
@@ -323,18 +365,24 @@ function Graphics() {
       <BrightnessContrast contrast={0.07} />
       <SMAA />
     </EffectComposer>
+    </>
   )
 }
 
-/** GPU integrada / software: fica no modo leve (sem preferência salva). Dedicada: sobe para alto. */
+/**
+ * Sobe para o modo alto só com uma GPU dedicada reconhecida e fora do celular (sem preferência salva). O Brave
+ * e outros navegadores embaralham o nome da GPU: um nome desconhecido fica no leve, que roda em qualquer aparelho.
+ */
 function detectTier(gl: THREE.WebGLRenderer) {
   try {
     if (localStorage.getItem('futevolei-3d-graficos')) return
     const ctx = gl.getContext()
     const ext = ctx.getExtension('WEBGL_debug_renderer_info')
     const name = ext ? String(ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
-    const weak = !name || /intel|mesa|llvmpipe|swiftshader|basic render|mali|adreno|powervr|apple gpu/i.test(name)
-    useHud.getState().set({ graphics: weak ? 'leve' : 'alto' })
+    const strong = /nvidia|geforce|quadro|radeon|\bamd\b|intel.*\barc\b|apple m\d/i.test(name) && !/llvmpipe|swiftshader|basic render/i.test(name)
+    // o alto desenha em ponto flutuante: sem a extensão a imagem sai preta
+    const hdr = !!(ctx.getExtension('EXT_color_buffer_float') || ctx.getExtension('EXT_color_buffer_half_float'))
+    useHud.getState().set({ graphics: strong && hdr && !isTouch ? 'alto' : 'leve' })
   } catch { /* ignore */ }
 }
 

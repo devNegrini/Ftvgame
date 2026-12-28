@@ -3,9 +3,11 @@ import { useHud } from '../game/store'
 import { SERVE, TEAMS } from '../game/constants'
 import { portraitUrl } from '../game/characters'
 import { nomeJogador, nomeTime, restartMatch, session, startSession } from '../game/session'
+import type { Player } from '../game/types'
 import { activeDevice, gamepadsConnected, hintFor, type Device } from '../game/input'
-import { hostBackToLobby, leave, netPause, setNetMenuHook, startOnline, useNet } from '../game/net'
-import { setModesMenuHook } from '../game/modes'
+import { hostBackToLobby, leave, netPause, padOnline, setNetMenuHook, startOnline, useNet } from '../game/net'
+import { ALT_TRICKS, setModesMenuHook } from '../game/modes'
+import { worth } from '../game/altinha'
 import { isTouch } from '../game/touch'
 import { TouchControls } from './TouchControls'
 import { ControlsPage, DialogueBox, OptionsPage } from './Menu'
@@ -29,6 +31,9 @@ function PadKey({ k }: { k: string }) {
   if (!c) return <Key>{k}</Key>
   return <span className="inline-flex h-[1.35rem] w-[1.35rem] items-center justify-center rounded-full text-[11px] font-black text-white shadow" style={{ background: c }}>{k}</span>
 }
+
+/** o jogador é controlado neste aparelho (no online, os outros humanos estão longe) */
+const isLocal = (p?: Player) => !!p && p.pad >= 0 && (session.remote ? p.pad === padOnline(0) || p.pad === padOnline(1) : !!session.devices[p.pad]?.length)
 
 /** aviso rápido ao conectar / desconectar um controle */
 function GamepadToast() {
@@ -92,17 +97,19 @@ function Controls() {
         return (
           <div key={i} className="flex items-center gap-1.5 rounded-xl bg-black/35 px-3 py-1.5 text-[11px] font-semibold backdrop-blur">
             <span className="font-black" style={{ color: PAD_COLOR[i] }}>J{i + 1}{dev.startsWith('gp') ? ' 🎮' : ''}</span>
-            <Key>{k.move}</Key> <PadKey k={k.touch} /> tocar <PadKey k={k.place} /> colocar <PadKey k={k.ret} /> devolver
+            {mode === 'altinha'
+              ? <><Key>{k.move}</Key> para quem vai <PadKey k={k.touch} /> tocar <PadKey k={k.place} /> levantar <PadKey k={k.ret} /> manobra · segure e solte no <b className="text-emerald-300">verde</b></>
+              : <><Key>{k.move}</Key> <PadKey k={k.touch} /> tocar <PadKey k={k.place} /> colocar <PadKey k={k.ret} /> devolver</>}
           </div>
         )
       })}
-      {solo && mode !== 'fute-mini' && !mainDevice(pads[0]?.i ?? 0).startsWith('gp') && (
+      {solo && mode !== 'fute-mini' && mode !== 'altinha' && !mainDevice(pads[0]?.i ?? 0).startsWith('gp') && (
         <div className="flex items-center gap-1.5 rounded-xl bg-black/35 px-3 py-1.5 text-[11px] font-semibold backdrop-blur">
           setas · <Key>SHIFT DIR.</Key> · <Key>ENTER</Key> · controle também funcionam
         </div>
       )}
       <div className="flex items-center gap-1.5 rounded-xl bg-black/35 px-3 py-1.5 text-[11px] font-semibold backdrop-blur">
-        <Key>C</Key> câmera: {CAM_LABEL[camMode]} <Key>P</Key> pausa <Key>M</Key> som
+        {mode !== 'altinha' && <><Key>C</Key> câmera: {CAM_LABEL[camMode]}</>} <Key>P</Key> pausa <Key>M</Key> som
       </div>
     </div>
   )
@@ -124,7 +131,7 @@ function ServeMeter() {
       if (!g) return
       const s = g.serve
       const p = g.players[g.serverId]
-      const on = g.mode.startsWith('fute') && !g.demo && g.phase === 'ready' && !!p && !p.cpu && p.pad >= 0 &&
+      const on = g.mode.startsWith('fute') && !g.demo && g.phase === 'ready' && !!p && !p.cpu && isLocal(p) &&
         (s.stage === 'aim' || s.stage === 'charge' || s.stage === 'runup')
       const key = on ? `${p.pad}:${s.stage}` : ''
       if (key !== last.current) {
@@ -223,7 +230,7 @@ function RulesHint() {
   const k = hintFor(mainDevice(session.devices.findIndex((d) => d.length > 0) >= 0 ? session.devices.findIndex((d) => d.length > 0) : 0))
   const pad = k.move === 'ANALÓG.'
   const treino = session.match.kind === 'treino'
-  if (mode === 'fute-mini' || (!treino && scores[0] + scores[1] > 2)) return null
+  if (mode === 'fute-mini' || mode === 'altinha' || (!treino && scores[0] + scores[1] > 2)) return null
   // com 3+ jogadores a barra de teclas ocupa duas linhas
   const many = session.devices.filter((d) => d.length).length > 2
   return (
@@ -256,9 +263,37 @@ function MiniBoard() {
   )
 }
 
+/** altinha: manobras da apresentação, como fazer cada uma e quais já valeram cheio */
+const ALT_HOW: Record<string, [string, string]> = {
+  letra: ['', 'bola baixa'], corte: ['touch', 'bola alta'], shark: ['↑', 'bola alta'], bike: ['', 'bola alta'], voleio: ['← →', ''], escorpiao: ['↓', ''],
+}
+function AltPanel() {
+  useActiveDevices()
+  const done = useHud((h) => h.altDone)
+  const k = hintFor(mainDevice(0))
+  if (isTouch) return null
+  return (
+    <div className="pointer-events-none absolute right-4 top-24 w-60 rounded-2xl bg-black/40 p-3 text-white backdrop-blur">
+      <div className="mb-1.5 text-[11px] font-black tracking-widest text-yellow-300">MANOBRAS {Object.keys(done).length}/{ALT_TRICKS.length}</div>
+      {ALT_TRICKS.map((t) => {
+        const ok = !!done[t.id], [how, when] = ALT_HOW[t.id] ?? ['', '']
+        return (
+          <div key={t.id} className={`flex items-center gap-1.5 py-[3px] text-xs font-bold ${ok ? 'text-emerald-300' : 'text-white/90'}`}>
+            <span className="w-3.5 text-center">{ok ? '✓' : ''}</span>
+            <span className="flex-1 leading-tight">{t.nome}{when && <span className="block text-[9px] font-semibold text-white/60">{when}</span>}</span>
+            {how && how !== 'touch' && <Key>{how}</Key>}
+            <PadKey k={how === 'touch' ? k.touch : k.ret} />
+            <span className="w-5 text-right tabular-nums text-white/70">{worth(t.id, done[t.id] ?? 0)}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function Scoreboard() {
   const { scores, server, serverId, mode, diff, phase, chars } = useHud()
-  if (mode === 'fute-mini') return <MiniBoard />
+  if (mode === 'fute-mini' || mode === 'altinha') return <><MiniBoard />{mode === 'altinha' && <AltPanel />}</>
   const cpuTeam1 = !session.g?.players.some((p) => p.team === 1 && p.pad >= 0)
   const names = [nomeTime(0), nomeTime(1) + (cpuTeam1 ? ` · CPU ${({ easy: 'FÁCIL', normal: 'NORMAL', hard: 'DIFÍCIL' } as const)[diff]}` : '')]
   const ws = session.g?.winScore ?? 12
@@ -275,7 +310,7 @@ function Scoreboard() {
             </div>
           ))}
         </div>
-        {phase === 'ready' && (session.g?.players[serverId]?.pad ?? -1) < 0 && <div className="mt-0.5 text-center text-[9px] font-bold text-white/85 drop-shadow">{session.match.title ? `${session.match.title} · ` : ''}{ws > 0 ? `até ${ws} · ` : ''}saque {nomeJogador(serverId)}</div>}
+        {phase === 'ready' && !isLocal(session.g?.players[serverId]) && <div className="mt-0.5 text-center text-[9px] font-bold text-white/85 drop-shadow">{session.match.title ? `${session.match.title} · ` : ''}{ws > 0 ? `até ${ws} · ` : ''}saque {nomeJogador(serverId)}</div>}
       </div>
     )
   }
