@@ -95,10 +95,10 @@ export function resetPad() {
 }
 
 /** chamado a cada quadro: resolve o momento, solta o que está esperando e devolve o contexto */
-export function tickPad(): { ctx: PadCtx; ready: boolean; charge: number } {
+export function tickPad(): { ctx: PadCtx; ready: boolean; charge: number; short: boolean } {
   const g = session.g
   const p = g && !g.demo ? touchPlayer(g) : null
-  if (!g || !p) return { ctx: 'livre', ready: false, charge: 0 }
+  if (!g || !p) return { ctx: 'livre', ready: false, charge: 0, short: false }
   const ctx = padContext(g, p)
   const t = now()
   for (const a of ['atk', 'def', 'esp'] as const) {
@@ -122,5 +122,5 @@ export function tickPad(): { ctx: PadCtx; ready: boolean; charge: number } {
     if (s.sent && s.ctx === 'bloqueio' && s.down && !s.off && blockNow(g, p)) lift(s)
     if (s.sent && s.ctx === 'bloqueio' && ctx !== 'bloqueio') lift(s)
   }
-  return { ctx, ready: ctx === 'defesa' && p.assist === 2, charge: p.charging || p.charge > 0 ? p.charge : 0 }
+  return { ctx, ready: ctx === 'defesa' && p.assist === 2, charge: p.charging || p.charge > 0 ? p.charge : 0, short: p.short }
 }

@@ -180,6 +180,21 @@ const DIVES = [0, 1].map((k) => {
         setLeg(q, k, -0.9, 0.2, 0.1, 1.9, 0.3); setLeg(q, o, -0.15, 0.12, 0, 0.35, 0.3)
         for (let i = 0; i < 2; i++) setArm(q, i, -1.35, 0.3, 0, -0.25) }, true, true),
     },
+    // de peito: salta baixo com o peito aberto na bola, braços para trás, e escorrega de barriga
+    peito: {
+      go: pose((q) => { q.hipsY = -0.34; q.hipsX = 0.75; q.spineX = -0.2; q.chestX = -0.1; q.neckX = -0.55; q.headX = -0.1
+        setLeg(q, k, 0.2, 0.08, 0, 0.3, 0.6); setLeg(q, o, -0.75, 0.1, 0, 1.05, 0.4)
+        for (let i = 0; i < 2; i++) setArm(q, i, 0.35, 0.8, 0.3, -0.35) }),
+      hit: pose((q) => { q.hipsY = 0.4 - HIPS_Y; q.hipsX = 1.3; q.spineX = -0.42; q.chestX = -0.25; q.neckX = -0.45; q.headX = -0.2
+        setLeg(q, k, 0.25, 0.12, 0, 0.35, 0.7); setLeg(q, o, 0.12, 0.18, 0, 0.7, 0.7)
+        for (let i = 0; i < 2; i++) setArm(q, i, 0.25, 1.25, 0.5, -0.3) }),
+      lie: pose((q) => { q.hipsY = 0.2 - HIPS_Y; q.hipsX = 1.47; q.spineX = -0.26; q.chestX = -0.14; q.neckX = -0.5; q.headX = -0.1
+        setLeg(q, k, 0.1, 0.16, 0.1, 0.3, 0.6); setLeg(q, o, 0.05, 0.2, 0.1, 0.8, 0.6)
+        for (let i = 0; i < 2; i++) setArm(q, i, -0.75, 1.0, 0, -1.4) }),
+      push: pose((q) => { q.hipsX = 1.28; q.spineX = 0.02; q.neckX = -0.75
+        setLeg(q, k, -0.9, 0.2, 0.1, 1.9, 0.3); setLeg(q, o, -0.15, 0.12, 0, 0.35, 0.3)
+        for (let i = 0; i < 2; i++) setArm(q, i, -1.35, 0.3, 0, -0.25) }, true, true),
+    },
     // de lado: perna da bola esticada rente à areia, corpo deitado para o outro lado, apoiado no braço
     lado: {
       go: pose((q) => { q.hipsY = -0.34; q.hipsZ = s * 0.4; q.spineZ = -s * 0.12; q.spineX = 0.15; q.neckX = -0.15
@@ -224,7 +239,7 @@ function divePose(out: Pose, d: Player['dive'], from: Pose) {
     if (u < 0.35) lerpPose(out, from, D.go, smooth(u / 0.35)); else lerpPose(out, D.go, D.hit, smooth(clamp((u - 0.35) / 0.45, 0, 1)))
     return 1
   }
-  const t = d.t - d.tc, fall = 0.16, stay = fall + d.up * (back ? 0.3 : d.kind === 'peixinho' ? 0.2 : 0.06) // tempo caído, sem reação
+  const t = d.t - d.tc, fall = 0.16, stay = fall + d.up * (back ? 0.3 : d.kind === 'peixinho' ? 0.2 : d.kind === 'peito' ? 0.14 : 0.06) // tempo caído, sem reação
   if (t < stay) { lerpPose(out, D.hit, D.lie, smooth(clamp(t / fall, 0, 1))); return 1 }
   // levanta por etapas; de costas ainda precisa sentar antes de apoiar o joelho
   const u = (t - stay) / (d.up - stay), K = d.kind !== 'carrinho' ? [D.lie, D.push, G.three, G.up] : [D.lie, D.push, G.up]
@@ -507,7 +522,7 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   const busy = seated || (p.attackT < 0 && p.hitT > TOUCH.hit - a.touch.tin - a.touch.tout - 0.16)
   // no mergulho o corpo não gira; no peixinho e no carrinho só acerta o rumo na saída
   const dv = p.dive, diving = dv.t >= 0
-  const tgt = diving ? (dv.t < dv.tc && (dv.kind === 'peixinho' || dv.kind === 'carrinho') ? dv.dir : a.ang) : busy ? a.ang : a.over.yaw ?? desiredYaw(g, p, a.ang) // no chão o corpo não gira
+  const tgt = diving ? (dv.t < dv.tc && (dv.kind === 'peito' || dv.kind === 'peixinho' || dv.kind === 'carrinho') ? dv.dir : a.ang) : busy ? a.ang : a.over.yaw ?? desiredYaw(g, p, a.ang) // no chão o corpo não gira
   {
     // giro com a mesma mola da pose: vira arrancando e parando aos poucos
     const w = 21, e = Math.exp(-w * dt), d = -angDiff(tgt, a.ang), j = (a.angV + w * d) * dt

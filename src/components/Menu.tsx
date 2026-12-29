@@ -963,7 +963,7 @@ export function OptionsPage({ inGame = false, onControls }: { inGame?: boolean; 
 }
 
 export function ControlsPage() {
-  // teclado (J1) e controle lado a lado: os mesmos 3 botões nos dois
+  // teclado (J1) e controle lado a lado: os mesmos botões nos dois
   const K = ({ k, pad }: { k: string; pad: string }) => (
     <span className="inline-flex items-center gap-1 whitespace-nowrap align-middle">
       <Kbd>{k}</Kbd><span className="text-[10px] text-white/40">ou</span><Kbd>{pad}</Kbd>
@@ -973,6 +973,7 @@ export function ControlsPage() {
     { k: 'K', pad: 'A / ✕', cells: ['Passe, no 1º ou no 2º toque (não levanta)', 'Ataque forte (Shark perto da rede)', 'Forte', 'Bloqueio rápido (Shark)'] },
     { k: 'J', pad: 'X / □', cells: ['Levanta para o parceiro cortar: só este botão levanta', 'Ataque colocado (cabeçada)', 'Viagem: rasante e difícil', 'Bloqueio alto (salto)'] },
     { k: 'I', pad: 'Y / △', cells: ['Manda direto para o outro lado', 'Largada: curtinha na rede, passa por cima do bloqueio', 'Fraco e preciso', '—'] },
+    { k: 'L', pad: 'B / ○', cells: ['—', 'Ataque curto: aperte antes e depois K (Shark) ou J (cabeçada)', '—', '—'] },
   ]
   const others: [string, Device][] = [['Teclado J2', 'kb2'], ['Teclado J3', 'kb3']]
   return (
@@ -1016,10 +1017,11 @@ export function ControlsPage() {
         <div className="mt-3 space-y-2 text-sm text-white/85">
           <p><b>Bloqueio:</b> quando o <span className="text-sky-300">círculo azul</span> aparecer na rede, segure <K k="K" pad="A" /> ou <K k="J" pad="X" /> para correr até lá e <b>solte na hora em que o rival bater na bola</b>. <b>O bloqueio não conta como toque:</b> se a bola espirrar para o seu campo, o próximo toque é o 1º (pode ser até de quem bloqueou).</p>
           <p><b>Alvo:</b> nos ataques e nas bolas para o outro lado aparece uma mira na quadra adversária. Enquanto você segura o botão, <K k="WASD" pad="analógico" /> move a mira; com mais força ela anda mais devagar. A bola cai ali (com um pouco de erro, maior com muita força).</p>
+          <p><b>Ataque curto:</b> aperte <K k="L" pad="B" /> (no celular, <b>CURTO</b>) antes do ataque e depois escolha: <K k="K" pad="A" /> para o Shark ou <K k="J" pad="X" /> para a cabeçada. A bola cai logo atrás da rede, longe de quem defende no fundo, e passa por cima do bloqueio. Apertar de novo desliga.</p>
           <p><b>Largada:</b> com a bola levantada para você e um rival subindo para bloquear, aperte <K k="I" pad="Y" />: a bola sai curtinha por cima do bloqueio e morre logo atrás da rede.</p>
           <p><b>Bicicleta:</b> com a bola levantada a uns dois metros da rede, segure <K k="K" pad="A" /> até a força máxima. Sai mais rápida que os outros ataques, mas você cai na areia e demora a levantar.</p>
           <p><b>Pedir a bola:</b> quando a bola é do parceiro, aperte <K k="K" pad="A" /> para ele levantar perto da rede, <K k="J" pad="X" /> para levantar mais atrás, ou <K k="I" pad="Y" /> para mandar direto. Se o ataque é dele, o botão escolhe o golpe e a mira escolhe o lado.</p>
-          <p><b>Salvar no chão:</b> escolha o toque mesmo com a bola longe: se não der para chegar correndo, o atleta se joga na areia. O jeito da queda conta: de carrinho ele levanta logo, de lado um pouco depois, de peixinho demora mais, e de costas é o que mais demora.</p>
+          <p><b>Salvar no chão:</b> escolha o toque mesmo que pareça que não dá: se ele for chegar atrasado, longe ou perto, o atleta se joga na areia. O jeito da queda conta: de carrinho ele levanta logo, de lado ou de peito um pouco depois, de peixinho demora mais, e de costas é o que mais demora.</p>
           <p><b>Defesa:</b> contra um ataque o atleta corre sozinho; aperte qualquer botão quando o anel ficar <span className="text-emerald-300">verde</span>.</p>
           <p>O aviso <span className="text-emerald-300">▼ ATACAR</span> piscando mostra que a bola foi levantada para você atacar. O círculo laranja mostra onde a bola vai cair. Anel <span className="text-red-400">vermelho</span> = não pode tocar de novo.</p>
           <p>As duplas <b>viram a quadra a cada terço do set</b>, e o jogo avisa antes. No saque, <b>viagem</b> é rasante e difícil de receber, mas pode parar na rede.</p>

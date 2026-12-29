@@ -5,16 +5,17 @@ const held = new Set<string>()
 const edge = new Set<string>()
 
 /**
- * Dispositivos de entrada. Três botões (o mesmo desenho no teclado e no controle):
+ * Dispositivos de entrada. Três botões de jogada e um que muda o ataque (o mesmo desenho no teclado e no controle):
  *  - TOCAR (K · A/✕): passe → ataque forte · saque forte · bloqueio rápido (Shark)
  *  - COLOCAR (J · X/□): levantada para o parceiro → ataque colocado · saque viagem · bloqueio alto
  *  - DEVOLVER (I · Y/△): manda direto → largada · saque fraco e preciso
+ *  - CURTO (L · B/○): aperta uma vez antes do ataque; o próximo Shark ou cabeçada cai logo atrás da rede (de novo: desliga)
  * Segure para ganhar força e solte antes de a bola chegar: o atleta corre e executa.
- *  - kb1: WASD + K/Espaço (tocar) + J (colocar) + I (devolver)
- *  - kb2: setas + Shift dir./Ctrl dir./Enter (tocar) + . (colocar) + ; (devolver)
- *  - kb3: Numpad 8 4 5 6 + Numpad 2 (tocar) + Numpad 1 (colocar) + Numpad 3 (devolver)
- *  - toque: analógico virtual e três botões na tela do celular (TouchControls)
- *  - gp0..gp3: analógico/direcional move · A/✕ (ou RB/RT) tocar · X/□ (ou LB) colocar · Y/△ (ou B/○, LT) devolver
+ *  - kb1: WASD + K/Espaço (tocar) + J (colocar) + I (devolver) + L (curto)
+ *  - kb2: setas + Shift dir./Ctrl dir./Enter (tocar) + . (colocar) + ; (devolver) + , (curto)
+ *  - kb3: Numpad 8 4 5 6 + Numpad 2 (tocar) + Numpad 1 (colocar) + Numpad 3 (devolver) + Numpad 0 (curto)
+ *  - toque: analógico virtual, três botões e o CURTO na tela do celular (TouchControls)
+ *  - gp0..gp3: analógico/direcional move · A/✕ (ou RB/RT) tocar · X/□ (ou LB) colocar · Y/△ (ou LT) devolver · B/○ curto
  */
 export type Device = 'toque' | 'kb1' | 'kb2' | 'kb3' | 'gp0' | 'gp1' | 'gp2' | 'gp3'
 export const DEVICES: Device[] = ['kb1', 'kb2', 'kb3', 'gp0', 'gp1', 'gp2', 'gp3']
@@ -24,30 +25,30 @@ export const DEVICE_LABEL: Record<Device, string> = {
   gp0: 'Controle 1', gp1: 'Controle 2', gp2: 'Controle 3', gp3: 'Controle 4',
 }
 
-type Keys = { left: string[]; right: string[]; up: string[]; down: string[]; touch: string[]; place: string[]; ret: string[] }
+type Keys = { left: string[]; right: string[]; up: string[]; down: string[]; touch: string[]; place: string[]; ret: string[]; short: string[] }
 export const KEYMAPS: Record<'kb1' | 'kb2' | 'kb3', Keys> = {
   kb1: {
-    left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], touch: ['KeyK', 'Space'], place: ['KeyJ'], ret: ['KeyI'],
+    left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], touch: ['KeyK', 'Space'], place: ['KeyJ'], ret: ['KeyI'], short: ['KeyL'],
   },
   kb2: {
     left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
-    touch: ['ShiftRight', 'ControlRight', 'Enter'], place: ['Period'], ret: ['Semicolon', 'Slash', 'IntlRo'],
+    touch: ['ShiftRight', 'ControlRight', 'Enter'], place: ['Period'], ret: ['Semicolon', 'Slash', 'IntlRo'], short: ['Comma'],
   },
   kb3: {
     left: ['Numpad4'], right: ['Numpad6'], up: ['Numpad8'], down: ['Numpad5'],
-    touch: ['Numpad2', 'NumpadEnter'], place: ['Numpad1'], ret: ['Numpad3'],
+    touch: ['Numpad2', 'NumpadEnter'], place: ['Numpad1'], ret: ['Numpad3'], short: ['Numpad0'],
   },
 }
 /** nome curto das teclas de cada ação (HUD e tela de controles) */
-export const KEY_HINT: Record<Device, { move: string; touch: string; place: string; ret: string }> = {
-  toque: { move: 'ANALÓG.', touch: 'ATACAR', place: 'LEVANTAR', ret: 'MANDAR' },
-  kb1: { move: 'WASD', touch: 'K', place: 'J', ret: 'I' },
-  kb2: { move: 'SETAS', touch: 'SHIFT DIR.', place: '.', ret: ';' },
-  kb3: { move: 'NUM 8456', touch: 'NUM 2', place: 'NUM 1', ret: 'NUM 3' },
-  gp0: { move: 'ANALÓG.', touch: 'A', place: 'X', ret: 'Y' },
-  gp1: { move: 'ANALÓG.', touch: 'A', place: 'X', ret: 'Y' },
-  gp2: { move: 'ANALÓG.', touch: 'A', place: 'X', ret: 'Y' },
-  gp3: { move: 'ANALÓG.', touch: 'A', place: 'X', ret: 'Y' },
+export const KEY_HINT: Record<Device, { move: string; touch: string; place: string; ret: string; short: string }> = {
+  toque: { move: 'ANALÓG.', touch: 'ATACAR', place: 'LEVANTAR', ret: 'MANDAR', short: 'CURTO' },
+  kb1: { move: 'WASD', touch: 'K', place: 'J', ret: 'I', short: 'L' },
+  kb2: { move: 'SETAS', touch: 'SHIFT DIR.', place: '.', ret: ';', short: ',' },
+  kb3: { move: 'NUM 8456', touch: 'NUM 2', place: 'NUM 1', ret: 'NUM 3', short: 'NUM 0' },
+  gp0: { move: 'ANALÓG.', touch: 'A', place: 'X', ret: 'Y', short: 'B' },
+  gp1: { move: 'ANALÓG.', touch: 'A', place: 'X', ret: 'Y', short: 'B' },
+  gp2: { move: 'ANALÓG.', touch: 'A', place: 'X', ret: 'Y', short: 'B' },
+  gp3: { move: 'ANALÓG.', touch: 'A', place: 'X', ret: 'Y', short: 'B' },
 }
 const BLOCK = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Enter']
 
@@ -122,7 +123,7 @@ const lastAct: Record<string, number> = {}
 function markKey(code: string) {
   for (const d of ['kb1', 'kb2', 'kb3'] as const) {
     const k = KEYMAPS[d]
-    if ([k.left, k.right, k.up, k.down, k.touch, k.place, k.ret].some((l) => l.includes(code))) { lastAct[d] = performance.now(); return }
+    if ([k.left, k.right, k.up, k.down, k.touch, k.place, k.ret, k.short].some((l) => l.includes(code))) { lastAct[d] = performance.now(); return }
   }
 }
 /**
@@ -145,7 +146,7 @@ export function activeDevice(devs: Device[]): Device {
 }
 /** nomes dos botões de um dispositivo (controle PlayStation usa ✕ □ △) */
 export function hintFor(d: Device) {
-  if (d.startsWith('gp') && pads[+d.slice(2)]?.kind === 'ps') return { move: 'ANALÓG.', touch: '✕', place: '□', ret: '△' }
+  if (d.startsWith('gp') && pads[+d.slice(2)]?.kind === 'ps') return { move: 'ANALÓG.', touch: '✕', place: '□', ret: '△', short: '○' }
   return KEY_HINT[d]
 }
 export const isPadDevice = (d: Device) => d.startsWith('gp')
@@ -158,7 +159,7 @@ export const gpAxes = (i: number) => pads[i]?.axes ?? [0, 0]
 
 /* ------------------------------------------------------------------ toque na tela (celular) */
 
-export type TouchBtn = 'touch' | 'place' | 'ret'
+export type TouchBtn = 'touch' | 'place' | 'ret' | 'short'
 const tela = { x: 0, y: 0, held: new Set<TouchBtn>(), edges: new Set<TouchBtn>() }
 /** analógico virtual: x para a direita, y para cima (-1..1) */
 export function touchStick(x: number, y: number) {
@@ -176,7 +177,7 @@ export const consumeTouchEdge = () => { const had = tela.edges.size > 0; tela.ed
 /* ------------------------------------------------------------------ leitura por dispositivo */
 
 /** estado cru de um dispositivo: direcional na tela (sx direita, sy para cima) e botões */
-interface Raw { sx: number; sy: number; jump: boolean; attack: boolean; pass: boolean; send: boolean; hold: boolean }
+interface Raw { sx: number; sy: number; jump: boolean; attack: boolean; pass: boolean; send: boolean; short: boolean; hold: boolean }
 
 function readDevice(d: Device, r: Raw) {
   if (d === 'toque') {
@@ -186,6 +187,7 @@ function readDevice(d: Device, r: Raw) {
     r.attack ||= tela.edges.has('touch')
     r.pass ||= tela.edges.has('place')
     r.send ||= tela.edges.has('ret')
+    r.short ||= tela.edges.has('short')
     r.hold ||= tela.held.has('place') || tela.held.has('ret')
     return
   }
@@ -197,6 +199,7 @@ function readDevice(d: Device, r: Raw) {
     r.attack ||= anyEdge(k.touch)
     r.pass ||= anyEdge(k.place)
     r.send ||= anyEdge(k.ret)
+    r.short ||= anyEdge(k.short)
     r.hold ||= any(k.place) || any(k.ret)
     return
   }
@@ -209,8 +212,9 @@ function readDevice(d: Device, r: Raw) {
   r.jump ||= !!(b[GP.A] || b[GP.RB] || b[GP.RT])
   r.attack ||= s.edges.has(GP.A) || s.edges.has(GP.RB) || s.edges.has(GP.RT)
   r.pass ||= s.edges.has(GP.X) || s.edges.has(GP.LB)
-  r.send ||= s.edges.has(GP.Y) || s.edges.has(GP.B) || s.edges.has(GP.LT)
-  r.hold ||= !!(b[GP.X] || b[GP.LB] || b[GP.Y] || b[GP.B] || b[GP.LT])
+  r.send ||= s.edges.has(GP.Y) || s.edges.has(GP.LT)
+  r.short ||= s.edges.has(GP.B)
+  r.hold ||= !!(b[GP.X] || b[GP.LB] || b[GP.Y] || b[GP.LT])
 }
 
 /** base da câmera de controle no plano da quadra: direita e "para cima da tela" */
@@ -222,7 +226,7 @@ export interface CtrlBasis { rx: number; rz: number; fx: number; fz: number }
  * As bordas (Shark, levantar, mandar) são acumuladas: o motor as consome.
  */
 export function readHuman(inp: Input, devices: Device[], basis: CtrlBasis) {
-  const r: Raw = { sx: 0, sy: 0, jump: false, attack: false, pass: false, send: false, hold: false }
+  const r: Raw = { sx: 0, sy: 0, jump: false, attack: false, pass: false, send: false, short: false, hold: false }
   for (const d of devices) readDevice(d, r)
   const sx = Math.max(-1, Math.min(1, r.sx)), sy = Math.max(-1, Math.min(1, r.sy))
   let mx = basis.rx * sx + basis.fx * sy
@@ -236,6 +240,7 @@ export function readHuman(inp: Input, devices: Device[], basis: CtrlBasis) {
   if (r.attack) inp.attack = true
   if (r.pass) inp.pass = true
   if (r.send) inp.send = true
+  if (r.short) inp.short = true
 }
 
 /** Consome pressionamentos de borda de teclas globais. */

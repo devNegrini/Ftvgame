@@ -4,7 +4,7 @@
  */
 import { Icon } from './Icons'
 import { useEffect, useRef, useState, type PointerEvent as RPE, type RefObject } from 'react'
-import { touchStick } from '../game/input'
+import { touchButton, touchStick } from '../game/input'
 import { PAD_CTX, padDown, padUp, resetPad, tickPad, type PadAction, type PadCtx } from '../game/touchPad'
 import { useHud, CAM_KEY, CAM_MODES, savePref } from '../game/store'
 import { session } from '../game/session'
@@ -129,17 +129,32 @@ function Btn({ a, label, hot, ready, size, pos, ring }: {
   )
 }
 
+/** CURTO: um toque arma, outro desarma; aceso enquanto o próximo ataque vai sair curto */
+function ShortBtn({ on, hot, size, pos }: { on: boolean; hot: boolean; size: number; pos: { right: number; bottom: number } }) {
+  const pad = 6
+  return (
+    <div role="button" aria-label="Ataque curto" aria-pressed={on} onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={() => { touchButton('short', true); touchButton('short', false); navigator.vibrate?.(8) }}
+      className="pointer-events-auto absolute" style={{ width: size + pad * 2, height: size + pad * 2, right: `calc(${pos.right - pad}px + env(safe-area-inset-right))`, bottom: pos.bottom - pad, touchAction: 'none' }}>
+      <div className="absolute flex items-center justify-center rounded-full border-2 font-black active:scale-90"
+        style={{ inset: pad, background: on ? '#fde047' : '#475569', color: on ? '#111' : '#fff', opacity: on || hot ? 0.95 : 0.5, borderColor: on ? '#fff' : 'rgba(255,255,255,.45)', fontSize: Math.max(8, size * 0.2), boxShadow: on ? '0 0 14px #fde047' : 'none' }}>
+        CURTO
+      </div>
+    </div>
+  )
+}
+
 /** botões da partida: leem o momento do jogo a cada quadro e só redesenham quando ele muda */
 function Pad({ h }: { h: number }) {
-  const [v, setV] = useState<{ ctx: PadCtx; ready: boolean }>({ ctx: 'livre', ready: false })
+  const [v, setV] = useState<{ ctx: PadCtx; ready: boolean; short: boolean }>({ ctx: 'livre', ready: false, short: false })
   const ring = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let raf = 0, key = ''
     const loop = () => {
       raf = requestAnimationFrame(loop)
       const s = tickPad()
-      const k = s.ctx + s.ready
-      if (k !== key) { key = k; setV({ ctx: s.ctx, ready: s.ready }) }
+      const k = s.ctx + s.ready + s.short
+      if (k !== key) { key = k; setV({ ctx: s.ctx, ready: s.ready, short: s.short }) }
       if (ring.current) {
         ring.current.style.opacity = s.charge > 0.02 ? '1' : '0'
         ring.current.style.background = `conic-gradient(${s.charge > 0.85 ? '#f87171' : '#fde047'} ${s.charge * 360}deg, rgba(0,0,0,.35) 0)`
@@ -159,6 +174,7 @@ function Pad({ h }: { h: number }) {
       <Btn a="atk" label={old && v.ctx === 'recepcao' ? 'PASSAR' : c.label.atk} hot={c.hot === 'atk'} size={big} pos={{ right: 12, bottom: low }} ring={ring} />
       <Btn a="def" label={c.label.def} hot={c.hot === 'def'} ready={v.ready} size={u} pos={{ right: 12 + big + 14, bottom: low }} />
       <Btn a="esp" label={c.label.esp} hot={false} size={u * 0.8} pos={{ right: 12 + big * 0.16, bottom: low + big + 14 }} />
+      {!session.g?.alt && <ShortBtn on={v.short} hot={v.ctx === 'ataque' || v.ctx === 'segunda' || v.ctx === 'parceiro'} size={u * 0.72} pos={{ right: 12 + big + 14 + u * 0.14, bottom: low + u + 16 }} />}
     </>
   )
 }

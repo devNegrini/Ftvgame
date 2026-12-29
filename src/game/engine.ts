@@ -12,9 +12,9 @@
  */
 import {
   VIAGEM, ATTACK_CD, ATTACK_DUR, ATTACK_WIN, SHARK_JUMP_V, SHARK_R, BALL_DRAG, BALL_HIT_R, BALL_R, BLOCK, BUFFER, COURT, DEFENSE, GRAVITY, HEADER, HIT_CD,
-  CHARGE, CLOSE_CALL, FALL, FIXED_DT, STRIKE, DIVE, WINDOW, JUMP_V, MATE_GAP, POINT_DUR, PLAYER_G, RELEASE, RUN_ACC, RUN_OUT, RUN_V, SERVE, SHARK_STRIKE_T, SHARK_Y, WIN_SCORE, NET_GAP, TOUCH, RULES, ULTIMATE, type Rules, type SetSpec,
+  CHARGE, CLOSE_CALL, FALL, FIXED_DT, STRIKE, DIVE, SHORT, WINDOW, JUMP_V, MATE_GAP, POINT_DUR, PLAYER_G, RELEASE, RUN_ACC, RUN_OUT, RUN_V, SERVE, SHARK_STRIKE_T, SHARK_Y, WIN_SCORE, NET_GAP, TOUCH, RULES, ULTIMATE, type Rules, type SetSpec,
 } from './constants'
-import { assistHuman, runAI } from './ai'
+import { STYLE_Y, assistHuman, runAI } from './ai'
 import { createAnim, updateAnim } from './pose'
 import { SIZE } from './rig'
 import { startAltinha, stepAltBall, stepAltinha } from './altinha'
@@ -26,7 +26,7 @@ export const isFute = isFuteMode
 /** chance de a CPU reagir a tempo a um Shark Attack */
 const DEFEND_CHANCE: Record<Difficulty, number> = { easy: 0.22, normal: 0.38, hard: 0.55, ultimate: 0.72 }
 
-const newInput = (): Input => ({ mx: 0, mz: 0, jump: false, attack: false, pass: false, send: false, hold: false })
+const newInput = (): Input => ({ mx: 0, mz: 0, jump: false, attack: false, pass: false, send: false, short: false, hold: false })
 
 function newPlayer(id: number, team: 0 | 1, slot: number): Player {
   return {
@@ -34,7 +34,7 @@ function newPlayer(id: number, team: 0 | 1, slot: number): Player {
     face: teamDir(team) as 1 | -1, attackT: -1, attackCd: 0, attackBuf: 0, hitCd: 0,
     hitT: 0, hitKind: 'body', speedMul: 1, serveT: -1, jumpT: -1, defT: 0, assist: 0, intent: 'none', intentSerial: -1, intentAt: -9, near: { serial: -1, gap: 9, t: 0 }, dive: { t: -1, kind: 'lado', dir: 0, tc: 0, up: 0, lead: 0 },
     holdOn: false, releaseAt: -1, defPress: -9, attackDelay: 0, aimX: 0, aimZ: 0,
-    blockMode: 'none', blockHigh: false, charge: 0, charging: false, call: 'none', callSerial: -1, callAimZ: 0, bike: false, downT: 0, tgtX: 0, tgtZ: 0, tgtSerial: -1, tgtKey: '',
+    blockMode: 'none', blockHigh: false, charge: 0, charging: false, call: 'none', callSerial: -1, callAimZ: 0, bike: false, short: false, downT: 0, tgtX: 0, tgtZ: 0, tgtSerial: -1, tgtKey: '',
     input: newInput(),
     ai: {
       timer: 0, targetX: 0, targetZ: 0, err: 0, plan: 'send', planLand: 0, planLandZ: 0,
@@ -167,7 +167,7 @@ export function startServe(g: Game) {
     p.y = 0; p.vx = 0; p.vy = 0; p.vz = 0; p.onGround = true
     p.attackT = -1; p.attackCd = 0; p.attackBuf = 0; p.hitCd = 0; p.hitT = 0; p.serveT = -1
     p.jumpT = -1; p.defT = 0; p.assist = 0; p.defPress = -9; p.attackDelay = 0; p.intent = 'none'
-    p.blockMode = 'none'; p.blockHigh = false; p.charge = 0; p.charging = false; p.call = 'none'; p.bike = false; p.downT = 0; p.dive.t = -1
+    p.blockMode = 'none'; p.blockHigh = false; p.charge = 0; p.charging = false; p.call = 'none'; p.bike = false; p.downT = 0; p.dive.t = -1; p.short = false
     p.ai.planSerial = -1; p.ai.mine = false; p.ai.block = false; p.ai.blockSerial = -1
     p.anim.landT = 0; p.anim.action = 'none'; p.anim.actW = 0
     p.anim.falling = false; p.anim.fall = -1; p.anim.def.t = -1; p.anim.split = 0
@@ -390,7 +390,7 @@ function updateReceivers(g: Game) {
     let best = -1, bestD = Infinity
     for (const q of cands) {
       // quem está no chão ainda vai se levantar: a bola é do outro, se ele também puder
-      const d = Math.hypot(q.x - land.x, q.z - land.z) - (q.id === keep ? 1.2 : 0) + (q.downT > 0 || (q.dive.t >= 0 && q.id !== keep) ? 3 : 0)
+      const d = Math.hypot(q.x - land.x, q.z - land.z) - (q.id === keep ? 1.2 : 0) + (q.downT > 0 || (q.dive.t >= 0 && q.id !== keep) || q.hitCd > land.t ? 3 : 0)
       if (d < bestD) { bestD = d; best = q.id }
     }
     g.recv[t] = best
@@ -470,7 +470,12 @@ function feedPads(g: Game, dt: number) {
     const touch = pad.attack, place = pad.pass, ret = pad.send
     const any = touch || place || ret
     const choice: HumanChoice = touch ? 'touch' : place ? 'place' : ret ? 'send' : 'none'
-    pad.attack = pad.pass = pad.send = false
+    // CURTO: aperta uma vez para armar, de novo para desarmar; fica valendo até o próximo ataque dele
+    if (pad.short) {
+      p.short = !p.short
+      if (p.ai.plan === 'send') p.ai.planSerial = -1 // a bola mandada vira largada (ou volta a ser funda)
+    }
+    pad.attack = pad.pass = pad.send = pad.short = false
     const held = pad.hold || pad.jump
     p.aimX = pad.mx
     p.aimZ = pad.mz
@@ -584,7 +589,7 @@ function feedPads(g: Game, dt: number) {
         mx = p.input.mx; mz = p.input.mz
         jump = p.input.jump; attack = p.input.attack
         // bicicleta: Shark com força máxima e a bola a uns dois metros da rede
-        if (attack && p.ai.plan === 'smash' && p.charge >= CHARGE.bike && Math.abs(g.ball.x) < 3) p.bike = true
+        if (attack && p.ai.plan === 'smash' && !p.short && p.charge >= CHARGE.bike && Math.abs(g.ball.x) < 3) p.bike = true
         // ALVO: golpe para o outro lado → o direcional move o ponto onde a bola vai cair
         // (mais força, alvo mais lento: dá para mirar menos)
         if (p.ai.plan !== 'set') steerAim(g, p, dt)
@@ -643,6 +648,7 @@ function sharkLead(g: Game, p: Player) {
 /** faixa de profundidade do alvo (m depois da rede) e ponto inicial, por golpe */
 function aimRange(p: Player): [number, number, number] {
   const a = p.ai, e = COURT.halfW - 8
+  if (p.short && (a.plan === 'smash' || a.plan === 'header')) return SHORT.depth
   if (a.plan === 'smash') return [2, 7 + e, 5 + e * 0.6]
   if (a.plan === 'header') return [1.5, 7 + e, 5 + e * 0.6]
   if (a.shot === 'soft') return [0.7, 3.2, 1.2]
@@ -653,12 +659,12 @@ function aimRange(p: Player): [number, number, number] {
 function steerAim(g: Game, p: Player, dt: number) {
   const dir = teamDir(p.team)
   const [d0, d1, dd] = aimRange(p)
-  const key = p.ai.plan + p.ai.shot
+  const key = p.ai.plan + p.ai.shot + (p.short ? 'curto' : '')
   if (p.tgtSerial !== g.touchSerial || p.tgtKey !== key) {
     // começa no ponto padrão do golpe, já puxado para onde o direcional aponta
     p.tgtSerial = g.touchSerial
     p.tgtKey = key
-    p.tgtX = dir * clamp(dd + p.aimX * dir * 1.5, d0, d1)
+    p.tgtX = dir * clamp(dd + p.aimX * dir * (p.short ? 0.6 : 1.5), d0, d1)
     p.tgtZ = clamp(p.aimZ * 2.5, -COURT.halfD + 0.3, COURT.halfD - 0.3)
   }
   const sp = CHARGE.aimSpeed * (1 - CHARGE.aimLoss * p.charge)
@@ -679,7 +685,7 @@ function releaseGrade(g: Game, p: Player): ReleaseGrade {
  * relação ao corpo, e é ele que diz quanto tempo ele fica no chão (DIVE.up).
  */
 function tryDive(g: Game, p: Player) {
-  if (!isFute(g) || g.phase !== 'play' || !p.onGround || p.dive.t >= 0 || p.downT > 0 || p.attackT >= 0 || p.anim.fall >= 0 || p.hitT > 0) return
+  if (!isFute(g) || g.phase !== 'play' || !p.onGround || p.dive.t >= 0 || p.downT > 0 || p.attackT >= 0 || p.anim.fall >= 0 || p.hitT > 0 || p.hitCd > DIVE.win[1]) return
   if (g.recv[p.team] !== p.id || !canTouch(g, p) || g.ball.hold) return
   const b = g.ball, fast = b.power > 0.3 && g.lastTouch !== p.team
   if (p.cpu ? !p.ai.mine || (fast && !p.ai.canDefend) : !humanArmed(g, p)) return
@@ -687,13 +693,18 @@ function tryDive(g: Game, p: Player) {
   if (!f || f.t < DIVE.win[0] || f.t > DIVE.win[1] || f.x * teamDir(p.team) > -0.2) return
   const dx = f.x - p.x, dz = f.z - p.z, D = Math.hypot(dx, dz)
   // o que ele ainda anda até lá, na velocidade e no rumo em que já está
-  const go = clamp((p.vx * dx + p.vz * dz) / (D || 1), 0, RUN_V) * f.t + 0.5 * RUN_ACC * 0.12 * f.t * f.t
-  if (D - DIVE.reach <= go) return
+  const run = (x: number, z: number, t: number) => {
+    const l = Math.hypot(x, z)
+    return l - clamp((p.vx * x + p.vz * z) / (l || 1), 0, RUN_V) * t - 0.5 * RUN_ACC * 0.12 * t * t
+  }
+  const c = p.ai.planSerial === g.touchSerial && !fast ? predict(b, g.gravity, STYLE_Y[p.ai.style]) : null
+  const late = c && c.t > 0 ? run(p.ai.targetX - p.x, p.ai.targetZ - p.z, c.t) > DIVE.late : false
+  if (!late && run(dx, dz, f.t) <= (fast ? DIVE.reach - 0.2 : DIVE.reach)) return
   const rel = angDiff(Math.atan2(dx, dz), p.anim.ang), a = Math.abs(rel)
-  // com tempo ele vira e vai de peixinho; em cima da hora cai do jeito que está. Perto e na frente, carrinho
-  const kind: DiveKind = a > 2.1 && f.t < DIVE.turn ? 'costas' : a > 0.8 && (f.t < DIVE.turn || D < 2.5) ? 'lado' : D < 2.7 && a < 1 && Math.random() < 0.65 ? 'carrinho' : 'peixinho'
+  // com tempo ele vira e vai de frente; em cima da hora cai do jeito que está. Na frente: de peito, de carrinho ou, longe, de peixinho
+  const kind: DiveKind = a > 2.1 && f.t < DIVE.turn ? 'costas' : a > 0.8 && (f.t < DIVE.turn || (D < 2.2 && Math.random() < 0.3)) ? 'lado' : D < 2.5 && a < 1.4 && Math.random() < 0.3 ? 'carrinho' : D < 3 || Math.random() < 0.5 ? 'peito' : 'peixinho'
   const need = (D - DIVE.off[kind]) / f.t
-  if (need < DIVE.min + (kind === 'costas' ? 0.6 : 0) || need > DIVE.v + DIVE.far / f.t) return // pertinho a passada resolve
+  if (need < DIVE.min + (kind === 'costas' ? 2.1 : 0) || need > DIVE.v + DIVE.far / f.t) return // pertinho a passada resolve
   const v = Math.min(need, DIVE.v), q = p.dive
   q.t = 0; q.kind = kind; q.dir = Math.atan2(dx, dz); q.tc = f.t; q.up = DIVE.up[kind]; q.lead = rel > 0 ? 0 : 1
   p.vx = (dx / D) * v; p.vz = (dz / D) * v
@@ -923,6 +934,7 @@ function playerCollide(g: Game, p: Player) {
     const q = p.dive
     if (q.t > q.tc + 0.12) return
     if (q.kind === 'peixinho') { probe(b, c.head, c.head, 0.34, 'head', false, 0.1); probe(b, c.chest, c.neck, 0.3, 'body', false, 0.1) }
+    else if (q.kind === 'peito') probe(b, c.chest, c.neck, 0.4, 'body', false, 0.06)
     else if (q.kind === 'costas') probe(b, c.head, c.head, 0.36, 'head', false, 0.1)
     else { probe(b, c.instep[k], c.toe[k], 0.36, 'foot', false); probe(b, c.knee[k], c.toe[k], 0.26, 'foot', false) }
     if (bestPen > 0 && ripe(g, p, q.tc + 0.12 - q.t)) hitBall(g, p, best)
@@ -935,6 +947,12 @@ function playerCollide(g: Game, p: Player) {
     probe(b, c.prevToe, c.toe[k], SHARK_R.toe + wall, 'foot', true)
     probe(b, c.knee[k], c.toe[k], SHARK_R.shin, 'foot', true)
     if (bestPen > 0) { if (ripe(g, p, ATTACK_WIN[1] - p.attackT - FIXED_DT)) hitBall(g, p, best); return }
+  }
+  // cabeçada de ataque no ar: quem toca é a testa (o peito, mais largo, pegava a bola antes e ela saía mansa)
+  if (fute && p.jumpT >= 0 && p.attackT < 0 && !p.onGround && p.ai.plan === 'header' && g.lastTouch === p.team) {
+    probe(b, c.head, c.head, 0.42, 'head', false, 0.1)
+    if (bestPen > 0 && ripe(g, p, STRIKE.header.t + 0.02 - p.jumpT)) hitBall(g, p, best) // no instante do golpe, sem deixar a bola escorregar para o peito
+    return
   }
   // tesoura subindo (antes do chicote): a perna de ataque ainda não golpeia
   const legsOn = p.attackT < 0 || p.attackT > ATTACK_WIN[1]
@@ -1124,6 +1142,10 @@ function hitBall(g: Game, p: Player, c: Contact, spill = false) {
     p.jumpT >= HEADER.win[0] && p.jumpT <= HEADER.win[1] && Math.abs(p.x) < HEADER.netDist && b.y > 2.3 &&
     p.ai.plan === 'header'
 
+  // ataque curto: passa por cima de quem subiu para bloquear e morre atrás dele
+  const short = human && p.short && (smash || headerAtk) && !block
+  const upNet = short ? g.players.filter((q) => q.team !== p.team && !q.out && Math.abs(q.x) < BLOCK.netDist + 0.4 && (!q.onGround || q.attackT >= 0 || q.blockMode !== 'none' || q.ai.block)) : []
+
   // Ultimate: o rival lê o bloqueio na hora do golpe e ataca por cima dele, no fundo da quadra
   const ult = g.diff === 'ultimate' && p.cpu && !teamHuman(g, p.team)
   let over = false
@@ -1227,7 +1249,7 @@ function hitBall(g: Game, p: Player, c: Contact, spill = false) {
     // Ultimate: o rival ataca mais forte e mais certeiro no buraco da quadra
     vx = dir * (ult ? ULTIMATE.speed : 0) + dir * (bike ? CHARGE.bikeSpeed : smash ? (human ? 14.5 + 4.5 * pw : 15.5) : (human ? HEADER.speed - (p.ai.shot === 'strong' ? 0 : 2) + 3.5 * pw : HEADER.speed))
     const spread = p.cpu ? (smash ? 3 : 2.4) : (smash ? 1.4 : 1.0) * (0.6 + 0.6 * pw)
-    const depth = clamp((tgt ? tgt.x * dir : (over ? 6.2 : smash ? 5 : 5.2) + (COURT.halfW - 8) * 0.7 + kx * dir * 1.8) + (Math.random() - 0.5) * spread, 1.8, COURT.halfW - 0.9)
+    const depth = short ? clamp((tgt ? tgt.x * dir : SHORT.depth[2]) + (Math.random() - 0.5) * SHORT.spread, upNet.length ? SHORT.over : SHORT.depth[0], SHORT.depth[1]) : clamp((tgt ? tgt.x * dir : (over ? 6.2 : smash ? 5 : 5.2) + (COURT.halfW - 8) * 0.7 + kx * dir * 1.8) + (Math.random() - 0.5) * spread, 1.8, COURT.halfW - 0.9)
     const tzWant = p.cpu ? p.ai.planLandZ : tgt ? tgt.z : kz * 3.4
     const tz = clamp(tzWant + (Math.random() - 0.5) * (ult ? ULTIMATE.spreadZ : p.cpu ? 1.6 : 0.8 * (0.6 + 0.6 * pw)), -COURT.halfD + 0.3, COURT.halfD - 0.3)
     const T = Math.max(0.12, (dir * depth - b.x) / vx)
@@ -1238,13 +1260,23 @@ function hitBall(g: Game, p: Player, c: Contact, spill = false) {
       // humano com alvo: a bola cai onde ele marcou. Sai na maior velocidade que ainda passa
       // a rede e chega no alvo (alvo no fundo = pancada; alvo curto = bola mais colocada)
       const top = Math.abs(vx)
-      for (let sp = top; sp >= 5; sp -= 0.5) {
+      for (let sp = top; sp >= (short ? SHORT.min : 5); sp -= short ? 0.25 : 0.5) {
         const TT = Math.max(0.12, (dir * depth - b.x) / (dir * sp))
         const vyy = (BALL_HIT_R - b.y + 0.5 * G * TT * TT) / TT
         const tc = dxn / sp
         const yc = b.y + vyy * tc - 0.5 * G * tc * tc
         vx = dir * sp; vy = vyy; vz = clamp((tz - b.z) / TT, -9, 9)
-        if (yc > COURT.netH + BALL_R + 0.1 && vyy < 5) break
+        // curto desce íngreme: confere também a saída da rede, senão a bola raspa na fita na descida
+        const t2 = tc + 0.25 / sp, out = short ? b.y + vyy * t2 - 0.5 * G * t2 * t2 : yc
+        if (Math.min(yc, out) > COURT.netH + BALL_R + 0.1 && vyy < 5) break
+      }
+      if (upNet.length) {
+        // com bloqueio na frente: por cima do pé e da cabeça de quem subiu, caindo atrás dele. Quem saltou está
+        // batido: só volta a jogar depois que a bola passou; quem pode salvar é o companheiro do fundo
+        const q = clearNet(b, G, dir * depth, tz, 2, BALL_HIT_R, COURT.netH + SHORT.lob)
+        vx = q.vx; vy = q.vy; vz = q.vz
+        const T2 = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * G * (b.y - BALL_R)))) / G
+        for (const u of upNet) u.hitCd = T2 + 0.15
       }
     }
   } else {
@@ -1322,7 +1354,8 @@ function hitBall(g: Game, p: Player, c: Contact, spill = false) {
         }
       }
       // passe e levantada mais baixos: a jogada anda mais rápido
-      let vy0 = set ? 7.9 : 6.6
+      // (levantada um pouco mais alta: o toque agora é rente ao corpo, mais baixo, e o atacante precisa do mesmo tempo para correr e saltar)
+      let vy0 = set ? 9 : 6.6
       if (c.kind === 'body') vy0 += 0.25
       // segurou até o contato: levantada mais baixa e menos aproveitável
       if (grade === 'held') vy0 -= 0.5
@@ -1339,11 +1372,12 @@ function hitBall(g: Game, p: Player, c: Contact, spill = false) {
   b.vx = vx
   b.vy = vy
   b.vz = vz
-  const atkPower = block ? BLOCK.power : smash ? 1 : headerAtk ? HEADER.power : 0
+  const atkPower = block ? BLOCK.power : short ? SHORT.power : smash ? 1 : headerAtk ? HEADER.power : 0
   b.power = atkPower
   b.spin.y = (Math.random() < 0.5 ? -1 : 1) * (smash ? 14 : 4 + Math.random() * 4)
   b.spin.x = (Math.random() - 0.5) * (smash ? 12 : 5)
 
+  if (short || (human && !smash && !block && vx * dir > 0 && p.ai.plan === 'send')) p.short = false // usado
   if (intent !== 'none') g.emit({ type: 'release', player: p.id, grade })
 
   // animação do jogador: o tipo vem do osso que tocou na bola
@@ -1359,7 +1393,8 @@ function hitBall(g: Game, p: Player, c: Contact, spill = false) {
     if (bike) { p.downT = CHARGE.downT; p.bike = false; p.anim.landT = 0.26; g.highlight = true }
     // a CPU adversária consegue (ou não) reagir a este ataque (cabeçada é mais lenta)
     // (sem Shark, a cabeçada é o ataque da época: sem o bônus de defesa, senão o rali não acaba)
-    const bonus = headerAtk && g.rules.shark ? 0.3 : 0
+    // (o curto surpreende: sem o bônus da cabeçada, e com um deles na rede o do fundo lê menos ainda)
+    const bonus = short ? (upNet.length ? -SHORT.fool : 0) : headerAtk && g.rules.shark ? 0.3 : 0
     // o parceiro CPU do humano defende melhor (é seu companheiro de time)
     for (const q of g.players) if (q.team !== p.team) {
       // (no Ultimate o parceiro do humano defende como no Difícil: só os rivais melhoram)
@@ -1496,7 +1531,7 @@ function stepBall(g: Game, dt: number) {
   if (Math.abs(b.z) > 40) { b.z = Math.sign(b.z) * 40; b.vz = 0 }
 
   // (o saque viagem segura a força até o primeiro toque: a recepção é difícil)
-  if (!(g.rallyHits === 1 && g.serve.kind === 'viagem')) b.power = Math.max(0, b.power - dt * (Math.hypot(b.vx, b.vy, b.vz) < 6 ? 2.5 : 0.5))
+  if (!(g.rallyHits === 1 && g.serve.kind === 'viagem')) b.power = Math.max(0, b.power - dt * (g.lastAttack === 'none' && Math.hypot(b.vx, b.vy, b.vz) < 6 ? 2.5 : 0.5)) // o ataque curto é lento, mas continua sendo ataque até alguém tocar
   b.spin.y *= Math.exp(-1.2 * dt)
   b.spin.x *= Math.exp(-1.2 * dt)
 }

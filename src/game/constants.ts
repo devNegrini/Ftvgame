@@ -120,12 +120,12 @@ export const RELEASE = { perfect: 0.4, good: 0.8, err: { perfect: 0.2, good: 0.6
 export const VIAGEM = { recv: { easy: 0.62, normal: 0.75, hard: 0.86, ultimate: 0.95 }, netRisk: [0.05, 0.15] as [number, number] }
 /**
  * Janelas de tempo dos botões, medidas no jogo de referência (Summer Heat, 60 quadros/s):
- *  - attackLead: o ataque (Shark/cabeçada) só sai se o botão vier ≥ 0,58 s antes do golpe
- *    (35 quadros: tempo de correr e saltar); mais tarde o atleta devolve de manchete
+ *  - attackLead: o ataque (Shark/cabeçada) só sai se o botão vier ≥ 0,48 s antes do golpe (tempo de correr e saltar;
+ *    no jogo de referência são 0,58 s); mais tarde o atleta devolve de manchete
  *  - lateLead: passe/levantada apertados a menos de 0,17 s do contato saem ruins (10 quadros)
  *  - earlyLead: apertar com mais de 0,6 s de antecedência faz chegar antes e tocar mais limpo
  */
-export const WINDOW = { attackLead: 0.58, lateLead: 0.17, earlyLead: 0.6 }
+export const WINDOW = { attackLead: 0.48, lateLead: 0.17, earlyLead: 0.6 }
 export const CHARGE = { aimSpeed: 7.5, time: 0.85, aimLoss: 0.55, bike: 0.97, bikeSpeed: 24, downT: 1.2 }
 export const ATTACK_CD = 1
 export const HIT_CD = 0.16
@@ -154,8 +154,9 @@ export const HEADER = { win: [0.12, 0.6] as [number, number], speed: 12.5, netDi
 /** soft: chance de o bloqueio espirrar para cima no próprio campo (amortecido) */
 export const BLOCK = { soft: 0.25, netDist: 1.7, reach: 0.6, jump: [0.17, 0.24] as [number, number], foot: 0.14, speed: 9, power: 0.6, chance: { easy: 0.1, normal: 0.2, hard: 0.3, ultimate: 0.5 }, mate: 0.3 }
 /**
- * Salvar a bola se jogando na areia, quando correndo não dá mais tempo.
+ * Salvar a bola se jogando na areia, quando correndo ele chegaria atrasado no toque (mesmo com ela perto).
  *  - h: altura em que ele tenta pegar a bola · reach: o que a passada normal já alcança (m)
+ *  - late: quanto faltaria para o lugar certo do toque na hora em que a bola chega (m); mais que isso, ele se joga
  *  - win: com quanta antecedência sai do chão (s) · v: velocidade do voo · far: até onde vale tentar mesmo sem chance (m)
  *  - turn: com menos tempo que isso não dá para virar o corpo · min: velocidade em que vale se jogar (m/s)
  *  - off: distância do corpo à parte que toca (pé ou cabeça) em cada queda · up: tempo para ficar de pé de novo (s).
@@ -163,10 +164,18 @@ export const BLOCK = { soft: 0.25, netDist: 1.7, reach: 0.6, jump: [0.17, 0.24] 
  *  - slip: quanto escorrega (atrito, 1/s) · err: o passe sai menos certeiro
  */
 export const DIVE = {
-  h: 0.5, reach: 0.95, win: [0.17, 0.44] as [number, number], turn: 0.26, min: 2.9, v: 8.5, far: 0.8, slip: 5, err: 1.7,
-  off: { carrinho: 1.0, lado: 0.9, peixinho: 0.95, costas: 0.85 },
-  up: { carrinho: 0.6, lado: 0.9, peixinho: 1.2, costas: 1.7 },
+  h: 0.5, reach: 0.95, late: 0.25, win: [0.17, 0.44] as [number, number], turn: 0.26, min: 1.4, v: 8.5, far: 0.8, slip: 5, err: 1.7,
+  off: { carrinho: 1.0, lado: 0.9, peito: 0.48, peixinho: 0.88, costas: 0.85 },
+  up: { carrinho: 0.6, lado: 0.9, peito: 1.0, peixinho: 1.2, costas: 1.7 },
 }
+/**
+ * Ataque curto (botão CURTO + Shark ou cabeçada): a bola cai logo atrás da rede, longe de quem defende no fundo.
+ *  - depth: faixa de profundidade depois da rede e ponto inicial da mira (m) · spread: erro na profundidade (m)
+ *  - min: velocidade mínima (m/s; sai o mais rápido que ainda passa a fita) · over: com bloqueio na frente, fundura
+ *    mínima para cair atrás de quem subiu, e lob: quanto passa acima da fita (m) ·
+ *    fool: quanto cai a chance de o companheiro dele ler a jogada · power: força para a regra de defesa (mais lenta que a pancada)
+ */
+export const SHORT = { depth: [0.9, 3, 1.9] as [number, number, number], spread: 0.45, min: 3, over: 2.4, lob: 1.15, fool: 0.15, power: 0.75 }
 /** queda depois do Shark (como na final do CFB): parado no chão `still` s, de pé de novo em `up` s */
 export const FALL = { still: 0.34, up: 0.95 }
 export const DEFENSE = { window: 0.44, dur: 0.6, scale: 1.5, diveMax: 12, assistSpeed: 1.15, humanFast: 0.85, lunge: 0.62, lungeQ: 0.5 }

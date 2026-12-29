@@ -28,6 +28,8 @@ export interface Input {
   pass: boolean
   /** humano: borda do DEVOLVER (○): bola para o outro lado de primeira / de segunda */
   send: boolean
+  /** humano: borda do CURTO: liga/desliga o ataque curto (vale para o próximo Shark, cabeçada ou bola mandada) */
+  short: boolean
   /** algum botão de ação seguro (segurar e soltar: a qualidade vem da hora de soltar) */
   hold: boolean
 }
@@ -128,8 +130,8 @@ export interface Anim {
   }
 }
 
-/** carrinho (pés na frente) · de lado · peixinho (de bruços) · de costas */
-export type DiveKind = 'carrinho' | 'lado' | 'peixinho' | 'costas'
+/** carrinho (pés na frente) · de lado · de peito · peixinho (de cabeça) · de costas */
+export type DiveKind = 'carrinho' | 'lado' | 'peito' | 'peixinho' | 'costas'
 
 export interface Player {
   /** índice em game.players */
@@ -195,6 +197,8 @@ export interface Player {
   callAimZ: number
   /** bicicleta: Shark com força máxima perto da rede (mais rápido, cai na areia) */
   bike: boolean
+  /** ataque curto armado: o próximo Shark ou cabeçada cai logo atrás da rede */
+  short: boolean
   /** alvo do golpe na quadra adversária (move com o direcional enquanto carrega) */
   tgtX: number
   tgtZ: number

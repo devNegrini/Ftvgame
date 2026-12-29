@@ -29,7 +29,7 @@ const CFG: Record<Difficulty, Cfg> = {
 const MATE_CFG: Cfg = { speed: 0.97, react: 0.07, err: 0.18, smash: 0.7, set: 0.92 }
 
 /** altura (centro da bola) em que a CPU quer encontrar a bola para cada fundamento */
-const STYLE_Y = { head: 1.15 * SIZE, chest: 1.3 * SIZE, foot: 0.72 * SIZE }
+export const STYLE_Y = { head: 1.15 * SIZE, chest: 1.3 * SIZE, foot: 0.72 * SIZE }
 /** quanto à frente do corpo fica o osso de contato (testa / tórax / peito do pé) */
 const STYLE_OFF = { head: 0.15, chest: 0.2, foot: 0.74 }
 /** ataque de cabeça: bola no centro ≈ 2,9 m quando a cabeça chega perto do ápice (≈0,3 s após o pulo) */
@@ -322,11 +322,12 @@ export function assistHuman(g: Game, p: Player, choice: HumanChoice) {
     // janela do jogo de referência: o ataque precisa do botão ≥ 0,58 s antes do golpe (correr
     // e saltar); mais tarde o atleta não sobe e devolve de manchete
     const late = atk && choice !== 'send' && !!high && high.t < WINDOW.attackLead
-    if (late) { ai.plan = 'send'; ai.shot = 'normal' }
+    if (late) { ai.plan = 'send'; ai.shot = p.short ? 'soft' : 'normal' }
     else if (atk) {
       if (choice === 'touch') { ai.plan = nearNet ? (g.rules.shark ? 'smash' : 'header') : 'send'; ai.shot = 'strong' }
       else if (choice === 'place') { ai.plan = nearNet ? 'header' : 'send'; ai.shot = 'placed' }
       else { ai.plan = 'send'; ai.shot = 'soft' }
+      if (p.short && ai.plan === 'send') ai.shot = 'soft' // longe da rede ou tarde demais para saltar: curto vira largada
     } else {
       const pass = choice === 'send' && (tc + 1 >= g.rules.minTouches || !mate)
       ai.plan = pass ? 'send' : 'set'

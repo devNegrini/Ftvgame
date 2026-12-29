@@ -116,9 +116,11 @@ Ginásio do Circuito, Arena do Planalto e Ginásio das Gerais (`src/game/arenas.
   quando a bola é sua e está chegando. Durante a comemoração do ponto e o replay o jogador não se mexe. Se o parceiro recebe, ele levanta para você; se você levanta para
   ele no 2º toque, ele ataca. O 3º toque sempre vai para o outro lado (direcional escolhe profundidade e faixa).
   **Só o botão de levantar (`J`) levanta**, no 1º ou no 2º toque; `K` é passe (mais baixo e longe da rede) ou ataque.
-- **Salvar no chão** (`tryDive` em `engine.ts`, `DIVE` em `constants.ts`, poses em `DIVES`, `pose.ts`): com a bola quase na
-  areia e longe demais para chegar correndo, o jogador se joga. A queda vem de onde a bola está em relação ao corpo e define
-  o tempo até ficar de pé: carrinho 0,6 s, de lado 0,9 s, peixinho 1,2 s, de costas 1,7 s. O que ele aperta enquanto se
+- **Ataque curto:** `L` (controle `B/○`, celular `CURTO`) arma; o próximo Shark (`K`) ou cabeçada (`J`) cai logo atrás da rede
+  e passa por cima do bloqueio (`SHORT` em `constants.ts`). Apertar de novo desarma.
+- **Salvar no chão** (`tryDive` em `engine.ts`, `DIVE` em `constants.ts`, poses em `DIVES`, `pose.ts`): quando
+  chegaria atrasado no toque, mesmo com a bola perto, o jogador se joga. A queda vem de onde a bola está em relação ao corpo e define
+  o tempo até ficar de pé: carrinho 0,6 s, de lado 0,9 s, de peito 1,0 s, peixinho 1,2 s, de costas 1,7 s. O que ele aperta enquanto se
   levanta já vale para a próxima bola.
 - **Contato com a bola:** a hitbox só diz quem alcança; a bola segue no próprio voo até encostar no corpo (`ripe`) e sai rente
   à pele. No ataque o salto é guiado para o pé ou a testa encontrar a bola (`guideStrike`, `STRIKE`).

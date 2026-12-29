@@ -202,7 +202,7 @@ function humanInput(g: Game, s: AltState, p: Player, dt: number) {
   const pad = g.pads[p.pad]
   const touch = pad.attack, place = pad.pass, trick = pad.send
   const any = touch || place || trick
-  pad.attack = pad.pass = pad.send = false
+  pad.attack = pad.pass = pad.send = pad.short = false
   const held = pad.hold || pad.jump
   p.aimX = pad.mx; p.aimZ = pad.mz
   if (any) { p.charge = 0; p.charging = true; p.releaseAt = -1 }

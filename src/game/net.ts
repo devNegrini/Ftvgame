@@ -297,6 +297,7 @@ function onGuest(peer: number, m: Record<string, any>) { // eslint-disable-line 
     if (m.a) inp.attack = true
     if (m.p) inp.pass = true
     if (m.s) inp.send = true
+    if (m.c) inp.short = true
   }
 }
 
@@ -343,7 +344,7 @@ export function hostTick(dt: number) {
     sk: g.shake, rp: useHud.getState().replay, ws: g.winScore,
     se: [s.stage, s.t, s.aimZ, s.power, s.moundX, s.moundZ, s.startX, s.startZ],
     P: g.players.map((p) => [p.vx, p.vz, p.onGround ? 1 : 0, p.assist, p.intent, p.intentSerial, p.cpu ? 1 : 0, p.pad,
-      p.anim.action, p.anim.actW, p.anim.kick, p.anim.phase, p.attackT, p.jumpT, p.hitT, p.hitKind, p.defT, p.serveT, p.face, p.vy]),
+      p.anim.action, p.anim.actW, p.anim.kick, p.anim.phase, p.attackT, p.jumpT, p.hitT, p.hitKind, p.defT, p.serveT, p.face, p.vy, p.short ? 1 : 0]),
     bs: [g.ball.spin.x, g.ball.spin.y, g.ball.spin.z],
     wd: [g.wind.level, g.wind.dir],
   }
@@ -432,7 +433,7 @@ function applyMeta(m: any) { // eslint-disable-line @typescript-eslint/no-explic
     ;[p.vx, p.vz] = q
     p.onGround = !!q[2]; p.assist = q[3]; p.intent = q[4]; p.intentSerial = q[5]; p.cpu = !!q[6]; p.pad = q[7]
     p.anim.action = q[8]; p.anim.actW = q[9]; p.anim.kick = q[10]; p.anim.phase = q[11]
-    p.attackT = q[12]; p.jumpT = q[13]; p.hitT = q[14]; p.hitKind = q[15]; p.defT = q[16]; p.serveT = q[17]; p.face = q[18]; p.vy = q[19]
+    p.attackT = q[12]; p.jumpT = q[13]; p.hitT = q[14]; p.hitKind = q[15]; p.defT = q[16]; p.serveT = q[17]; p.face = q[18]; p.vy = q[19]; p.short = !!q[20]
   })
   const h = useHud.getState()
   if (h.scores[0] !== g.score[0] || h.scores[1] !== g.score[1] || h.phase !== g.phase || h.serverId !== g.serverId ||
@@ -446,7 +447,7 @@ function applyMeta(m: any) { // eslint-disable-line @typescript-eslint/no-explic
 
 /* ------------------------------------------------------------------ entrada local do convidado */
 
-const scratch: Input[] = [0, 1].map(() => ({ mx: 0, mz: 0, jump: false, attack: false, pass: false, send: false, hold: false }))
+const scratch: Input[] = [0, 1].map(() => ({ mx: 0, mz: 0, jump: false, attack: false, pass: false, send: false, short: false, hold: false }))
 const lastSent: string[] = ['', '']
 let lastSentAt = 0
 
@@ -457,14 +458,14 @@ function sendLocalInput() {
     if (myPads[l] === undefined) continue
     const inp = scratch[l]
     readHuman(inp, localDevices(l, myLocals), myPads[l] === session.servePad && session.serveCtrl ? session.serveCtrl : session.ctrl)
-    const msg = { t: 'in', l, mx: +inp.mx.toFixed(3), mz: +inp.mz.toFixed(3), j: inp.jump ? 1 : 0, a: inp.attack ? 1 : 0, p: inp.pass ? 1 : 0, s: inp.send ? 1 : 0, h: inp.hold ? 1 : 0 }
+    const msg = { t: 'in', l, mx: +inp.mx.toFixed(3), mz: +inp.mz.toFixed(3), j: inp.jump ? 1 : 0, a: inp.attack ? 1 : 0, p: inp.pass ? 1 : 0, s: inp.send ? 1 : 0, c: inp.short ? 1 : 0, h: inp.hold ? 1 : 0 }
     const sig = JSON.stringify(msg)
     // manda quando muda, quando tem botão de borda e de tempos em tempos (para não travar)
-    if (sig !== lastSent[l] || inp.attack || inp.pass || inp.send || now - lastSentAt > 120) {
+    if (sig !== lastSent[l] || inp.attack || inp.pass || inp.send || inp.short || now - lastSentAt > 120) {
       sendRaw(msg)
       lastSent[l] = sig
       lastSentAt = now
     }
-    inp.attack = inp.pass = inp.send = false
+    inp.attack = inp.pass = inp.send = inp.short = false
   }
 }

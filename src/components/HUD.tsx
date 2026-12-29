@@ -95,7 +95,7 @@ function Controls() {
   if (replay) return null // a repetição fica com a tela livre
   return (
     <div className="pointer-events-none absolute bottom-3 left-0 right-0 flex flex-wrap justify-center gap-2 px-3 text-white/90">
-      {net === 'client' && <div className="flex items-center gap-1.5 rounded-xl bg-black/35 px-3 py-1.5 text-[11px] font-semibold backdrop-blur">Online · <Key>WASD</Key>/<Key>SETAS</Key>/controle · <Key>K</Key>/<Key>A</Key> tocar <Key>J</Key>/<Key>X</Key> colocar <Key>I</Key>/<Key>Y</Key> devolver</div>}
+      {net === 'client' && <div className="flex items-center gap-1.5 rounded-xl bg-black/35 px-3 py-1.5 text-[11px] font-semibold backdrop-blur">Online · <Key>WASD</Key>/<Key>SETAS</Key>/controle · <Key>K</Key>/<Key>A</Key> tocar <Key>J</Key>/<Key>X</Key> colocar <Key>I</Key>/<Key>Y</Key> devolver <Key>L</Key>/<Key>B</Key> curto</div>}
       {pads.map(({ i }) => {
         const dev = mainDevice(i)
         const k = hintFor(dev)
@@ -104,7 +104,7 @@ function Controls() {
             <span className="font-black" style={{ color: PAD_COLOR[i] }}>J{i + 1}{dev.startsWith('gp') && <> <PadPhoto /></>}</span>
             {mode === 'altinha'
               ? <><Key>{k.move}</Key> para quem vai <PadKey k={k.touch} /> tocar <PadKey k={k.place} /> levantar <PadKey k={k.ret} /> manobra · segure e solte no <b className="text-emerald-300">verde</b></>
-              : <><Key>{k.move}</Key> <PadKey k={k.touch} /> tocar <PadKey k={k.place} /> colocar <PadKey k={k.ret} /> devolver</>}
+              : <><Key>{k.move}</Key> <PadKey k={k.touch} /> tocar <PadKey k={k.place} /> colocar <PadKey k={k.ret} /> devolver <PadKey k={k.short} /> curto</>}
           </div>
         )
       })}
@@ -149,7 +149,7 @@ function ServeMeter() {
     return () => cancelAnimationFrame(raf)
   }, [])
   if (!vis) return null
-  const hk = session.remote ? { touch: 'K / A', place: 'J / X', ret: 'I / Y' } : hintFor(mainDevice(vis.pad))
+  const hk = session.remote ? { touch: 'K / A', place: 'J / X', ret: 'I / Y', short: 'L / B' } : hintFor(mainDevice(vis.pad))
   const kick = hk.touch
   const [g0, g1] = SERVE.good
   return (
@@ -241,7 +241,7 @@ function RulesHint() {
   return (
     <div className={`pointer-events-none absolute left-0 right-0 flex justify-center ${many ? 'bottom-[5.5rem]' : 'bottom-12'}`}>
       <div className="rounded-xl bg-black/40 px-4 py-1.5 text-center text-[11px] font-semibold text-white/90 backdrop-blur">
-        <b>Segure</b> para encher a <b>barra de força</b> (<b>{pad ? 'o analógico' : k.move}</b> move a mira na quadra deles) e <b>solte antes da bola chegar</b>: o atleta corre e executa. <PadKey k={k.touch} /> passe · ataque forte · <PadKey k={k.place} /> levanta · colocado · <PadKey k={k.ret} /> manda direto · largada<br />
+        <b>Segure</b> para encher a <b>barra de força</b> (<b>{pad ? 'o analógico' : k.move}</b> move a mira na quadra deles) e <b>solte antes da bola chegar</b>: o atleta corre e executa. <PadKey k={k.touch} /> passe · ataque forte · <PadKey k={k.place} /> levanta · colocado · <PadKey k={k.ret} /> manda direto · largada · <PadKey k={k.short} /> antes de <PadKey k={k.touch} /> ou <PadKey k={k.place} /> = <b>ataque curto</b><br />
         <span className="text-sky-300">Círculo azul</span> na rede: segure <PadKey k={k.touch} /> ou <PadKey k={k.place} /> e solte quando o rival bater = <b>bloqueio</b> · Defesa no anel <span className="text-emerald-300">verde</span> · Bola do parceiro: aperte para <b>pedir</b>{session.g?.rules.shark !== false ? <> · <PadKey k={k.touch} /> no máximo perto da rede = <b>bicicleta</b></> : session.g.rules.minTouches > 1 ? <> · a primeira bola <b>não volta direto</b></> : null}
       </div>
     </div>

@@ -114,8 +114,10 @@ export function Character({ index }: { index: number }) {
     plan: {
       passe: badge('PASSE', '#3bff7a', 46), levanta: badge('LEVANTA', '#3bff7a', 40), shark: badge('SHARK', '#ff4d4d', 46),
       cabeca: badge('CABEÇA', '#ff9a3c', 42), manda: badge('MANDA', '#ff9a3c', 50), curta: badge('LARGADA', '#ffd23f', 40),
+      sharkCurto: badge('SHARK CURTO', '#ffd23f', 28), cabecaCurta: badge('CABEÇA CURTA', '#ffd23f', 26),
     },
     // a bola é sua e você ainda não escolheu: sem botão ela passa
+    curto: badge('CURTO', '#ffd23f', 46),
     prompt: { pass: badge(isTouch ? 'RECEBER!' : 'TOCAR!', '#ffd23f', isTouch ? 36 : 44), atk: badge('▼ ATACAR', '#3bff7a', 40) },
   }), [])
 
@@ -274,15 +276,15 @@ export function Character({ index }: { index: number }) {
           const ready = a.planSerial === g.touchSerial && a.choice === choice
           const plan = ready ? a.plan : choice === 'send' ? 'send' : 'set'
           const tc = g.lastTouch === p.team ? g.touches[p.team] : 0
-          planTex = plan === 'smash' ? tex.plan.shark : plan === 'header' ? tex.plan.cabeca
-            : plan === 'send' ? (choice === 'place' ? tex.plan.curta : tex.plan.manda)
+          planTex = plan === 'smash' ? (p.short ? tex.plan.sharkCurto : tex.plan.shark) : plan === 'header' ? (p.short ? tex.plan.cabecaCurta : tex.plan.cabeca)
+            : plan === 'send' ? (choice === 'place' || a.shot === 'soft' ? tex.plan.curta : tex.plan.manda)
             : choice === 'place' ? tex.plan.levanta : tex.plan.passe
         }
-        const t = planTex ?? prompt ?? tex.pad[Math.max(0, Math.min(3, p.pad))]
+        const t = planTex ?? (p.short && !(prompt && Math.sin(g.time * 10) > 0) ? tex.curto : null) ?? prompt ?? tex.pad[Math.max(0, Math.min(3, p.pad))]
         if (mat.map !== t) { mat.map = t; mat.needsUpdate = true }
         const up = (tag.current?.visible ? 2.95 : 2.5) * SIZE
         who.current.position.set(p.x, p.y + up + Math.sin(g.time * 5) * 0.05, z)
-        const big = choice !== 'none' || !!prompt
+        const big = choice !== 'none' || !!prompt || p.short
         const pulse = prompt ? 1 + 0.12 * Math.abs(Math.sin(g.time * 10)) : 1
         who.current.scale.set((big ? 1.5 : 0.9) * pulse, (big ? 0.75 : 0.45) * pulse, 1)
         mat.opacity = prompt === tex.prompt.atk && Math.sin(g.time * 18) < 0 ? 0.25 : 1
