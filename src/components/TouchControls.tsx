@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPE, type RefObject }
 import { touchStick } from '../game/input'
 import { PAD_CTX, padDown, padUp, resetPad, tickPad, type PadAction, type PadCtx } from '../game/touchPad'
 import { useHud, CAM_KEY, CAM_MODES, savePref } from '../game/store'
+import { session } from '../game/session'
 import { enterLandscape, isTouch } from '../game/touch'
 import { togglePause } from './HUD'
 
@@ -148,12 +149,14 @@ function Pad({ h }: { h: number }) {
     return () => cancelAnimationFrame(raf)
   }, [])
   const c = PAD_CTX[v.ctx]
+  // carreira antes de 1992: a recepção não pode voltar direto, o botão vira passe
+  const old = (session.g?.rules.minTouches ?? 1) > 1
   // tudo proporcional à altura útil: no Safari deitado sobram uns 270 px com a barra de abas
   const u = Math.max(58, Math.min(90, h * 0.235))
   const big = u * 1.14, low = Math.max(8, h * 0.035)
   return (
     <>
-      <Btn a="atk" label={c.label.atk} hot={c.hot === 'atk'} size={big} pos={{ right: 12, bottom: low }} ring={ring} />
+      <Btn a="atk" label={old && v.ctx === 'recepcao' ? 'PASSAR' : c.label.atk} hot={c.hot === 'atk'} size={big} pos={{ right: 12, bottom: low }} ring={ring} />
       <Btn a="def" label={c.label.def} hot={c.hot === 'def'} ready={v.ready} size={u} pos={{ right: 12 + big + 14, bottom: low }} />
       <Btn a="esp" label={c.label.esp} hot={false} size={u * 0.8} pos={{ right: 12 + big * 0.16, bottom: low + big + 14 }} />
     </>

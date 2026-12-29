@@ -20,7 +20,9 @@
  */
 import * as THREE from 'three'
 
-export const RIG_SCALE = 0.88
+export const RIG_SCALE = 1.0
+/** tamanho em relação à escala 0,88, em que as alturas de contato foram calibradas */
+export const SIZE = RIG_SCALE / 0.88
 export const HIPS_Y = 1.083
 export const S = [1, -1] as const
 
@@ -133,10 +135,18 @@ export function lerpPose(dst: Pose, a: Pose, b: Pose, t: number) {
   for (const k of POSE_KEYS) dst[k] = a[k] + (b[k] - a[k]) * t
   return dst
 }
-/** Suavização exponencial independente do frame-rate (equivalente a MathUtils.damp). */
-export function dampPose(cur: Pose, target: Pose, lambda: number, dt: number) {
-  const t = 1 - Math.exp(-lambda * dt)
-  for (const k of POSE_KEYS) cur[k] += (target[k] - cur[k]) * t
+
+/**
+ * Mola com amortecimento crítico (solução exata, estável em qualquer passo): mesmo atraso médio de
+ * um damp exponencial com esse lambda, mas a velocidade é contínua — nenhum gesto começa ou muda de repente.
+ */
+export function springPose(cur: Pose, vel: Pose, target: Pose, lambda: number, dt: number) {
+  const w = 2 * lambda, e = Math.exp(-w * dt)
+  for (const k of POSE_KEYS) {
+    const d = cur[k] - target[k], j = (vel[k] + w * d) * dt
+    cur[k] = target[k] + (d + j) * e
+    vel[k] = (vel[k] - w * j) * e
+  }
 }
 
 /** Aplica a pose (ângulos) aos pivôs do rig. */

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Difficulty, Mode, Phase } from './types'
 import { loadChars, type Chars4 } from './characters'
 import { migrateArena } from './arenas'
+import { RULES } from './constants'
 import type { PostMatch } from './modes'
 
 export interface Banner { id: number; text: string; sub?: string; color: string }
@@ -42,6 +43,21 @@ interface Hud {
   spotifyPlaying: boolean
   /** cena de diálogo do modo história sobre a partida */
   dialog: boolean
+  /** carreira: jogadores 4 em diante dos times maiores e o reserva da trinca */
+  extras: { id: string; nome: string }[]
+  reserva: string | null
+  /** metade do comprimento da quadra, sets vencidos e placar dos sets encerrados */
+  halfW: number
+  /** jogadores de cada lado nesta partida */
+  side: number
+  sets: [number, number]
+  setLog: [number, number][]
+  /** carreira: temporada aberta na tela (índice), ou null = linha do tempo */
+  careerAno: number | null
+  /** altura da rede desta partida (muda com a época na carreira) */
+  netH: number
+  /** o Shark já existe na época desta partida */
+  shark: boolean
   /** resultado do minigame atual (placar próprio) */
   mini: MiniHud | null
   /** altinha: quantas vezes o jogador fez cada manobra nesta apresentação */
@@ -89,6 +105,15 @@ export const useHud = create<Hud>((set) => ({
   spotify: false,
   spotifyPlaying: false,
   dialog: false,
+  careerAno: null,
+  netH: RULES.netH,
+  halfW: RULES.halfW,
+  side: RULES.side,
+  extras: [],
+  reserva: null,
+  sets: [0, 0],
+  setLog: [],
+  shark: true,
   mini: null,
   altDone: {},
   net: 'off',

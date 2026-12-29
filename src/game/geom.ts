@@ -36,18 +36,30 @@ export const WIND_K = 0.45
 /** deslocamento horizontal em t segundos com arrasto e vento */
 export const windDist = (v: number, a: number, t: number) => dragDist(v - a / BALL_DRAG, t) + (a / BALL_DRAG) * t
 
+/** de onde a bola sai voando e em quanto tempo (encostada num jogador, ela ainda vai sair) */
+const free = { x: 0, y: 0, z: 0, left: 0 }
+function origin(b: Ball) {
+  const h = b.hold
+  free.x = h ? h.x1 : b.x; free.y = h ? h.y1 : b.y; free.z = h ? h.z1 : b.z
+  free.left = h ? Math.max(0, h.tin + h.tout - h.t) : 0
+  return free
+}
+
 /** Instante e posição (X/Z) em que a bola, descendo, alcança a altura `y`. */
 export function predict(b: Ball, G: number, y: number): { t: number; x: number; z: number } | null {
-  const disc = b.vy * b.vy + 2 * G * (b.y - y)
+  const o = origin(b)
+  const disc = b.vy * b.vy + 2 * G * (o.y - y)
   if (disc < 0) return null
   const t = (b.vy + Math.sqrt(disc)) / G
   if (t < 0) return null
-  return { t, x: b.x + windDist(b.vx, WIND.ax, t), z: b.z + windDist(b.vz, WIND.az, t) }
+  return { t: t + o.left, x: o.x + windDist(b.vx, WIND.ax, t), z: o.z + windDist(b.vz, WIND.az, t) }
 }
 
 /** posição da bola daqui a t segundos (sem colisões) */
 export function ballAt(b: Ball, G: number, t: number) {
-  return { x: b.x + windDist(b.vx, WIND.ax, t), y: b.y + b.vy * t - 0.5 * G * t * t, z: b.z + windDist(b.vz, WIND.az, t) }
+  const o = origin(b)
+  t = Math.max(0, t - o.left)
+  return { x: o.x + windDist(b.vx, WIND.ax, t), y: o.y + b.vy * t - 0.5 * G * t * t, z: o.z + windDist(b.vz, WIND.az, t) }
 }
 
 /**
@@ -66,8 +78,32 @@ export function inCourt(x: number, z: number, margin?: number) {
 
 /** parceiro (futevôlei) ou o outro jogador (altinha) */
 export function partnerOf(g: Game, p: Player): Player | null {
-  if (isFuteMode(g)) return g.players.find((q) => q.team === p.team && q.id !== p.id) ?? null
+  if (isFuteMode(g)) return g.rules.side > 2 ? nextMate(g, p) : g.players.find((q) => q.team === p.team && q.id !== p.id) ?? null
   return g.players.find((q) => q.id !== p.id) ?? null
+}
+
+/**
+ * Times maiores: para quem p joga a próxima bola. A levantada (2º toque) procura o humano, que
+ * assim ataca bastante mesmo com cinco companheiros; o passe vai para quem está mais perto do meio.
+ */
+function nextMate(g: Game, p: Player): Player | null {
+  const tc = g.lastTouch === p.team ? g.touches[p.team] : 0
+  const x = -teamDir(p.team) * (tc === 1 ? 2.4 : 4.3)
+  let best: Player | null = null, bestD = Infinity
+  for (const q of g.players) {
+    if (q.team !== p.team || q.id === p.id || q.out) continue
+    const d = Math.hypot(q.x - x, q.z * 0.5) + (q.pad >= 0 ? (tc === 1 ? -9 : 9) : 0)
+    if (d < bestD) { bestD = d; best = q }
+  }
+  return best
+}
+
+/** lugar de cada um na formação dos times de 4: dois na rede, dois no fundo */
+export function formation(g: Game, p: Player) {
+  const k = COURT.halfW / 8, dir = teamDir(p.team)
+  const F = [[2.9, 2.2], [5.9, -2.2], [2.9, -2.2], [5.9, 2.2]]
+  const [x, z] = F[p.slot] ?? F[0]
+  return { x: -dir * x * k, z: z * dir }
 }
 
 export const teamPlayers = (g: Game, team: number) => g.players.filter((q) => q.team === team)
@@ -105,7 +141,9 @@ export function desiredYaw(g: Game, p: Player, cur: number): number {
     const coming = !fute || b.x * p.face < 0.3 || b.vx * p.face < 0
     if (coming) {
       const hs = Math.hypot(b.vx, b.vz)
-      let y = hs > 1.2 ? Math.atan2(-b.vx, -b.vz) : dist > 0.4 ? Math.atan2(dx, dz) : cur
+      // a bola que ele mesmo tocou está indo embora: acompanha com o corpo
+      const mine = fute && g.lastPlayer === p.id && g.lastTouch === p.team
+      let y = hs > 1.2 && !mine ? Math.atan2(-b.vx, -b.vz) : dist > 0.4 ? Math.atan2(dx, dz) : cur
       if (fute) y = around(y, netYaw, 1.2)
       return y
     }

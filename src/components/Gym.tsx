@@ -230,7 +230,8 @@ const ADS = [
 function LedBoards() {
   // a placa da casa mostra o nome do ginásio atual (antes dizia "ARENA COPACABANA" em todos)
   const nome = arenaById(useHud((s) => s.arena)).nome.toUpperCase()
-  const tex = useMemo(() => makeLedBoard(ADS.map((a) => (a.text === 'ARENA COPACABANA' ? { ...a, text: nome } : a))), [nome])
+  const shark = useHud((s) => s.shark) // carreira antes de 2002: o golpe da placa ainda não existe
+  const tex = useMemo(() => makeLedBoard(ADS.map((a) => (a.text === 'ARENA COPACABANA' ? { ...a, text: nome } : a.text === 'SHARK ATTACK' && !shark ? { ...a, text: 'PEITO E CABEÇA' } : a))), [nome, shark])
   const boards = useMemo(() => {
     const zb = -SAND.d / 2 - 1.6, xs = SAND.w / 2 + 1.6
     return [
@@ -358,7 +359,7 @@ export function Gym() {
   const gt = arena.gym ?? ARENAS.find((a) => a.gym)!.gym!
   const { x0, x1, z0, z1, h } = GYM
   const W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2
-  const { halfW, halfD } = COURT
+  const halfW = useHud((s) => s.halfW), { halfD } = COURT
   const t = useMemo(() => {
     const floor = makeParquet(4)
     for (const k of [floor.map, floor.normalMap, floor.roughnessMap!]) { k.wrapS = k.wrapT = THREE.RepeatWrapping; k.repeat.set(W / 4, D / 4) }
@@ -423,10 +424,10 @@ export function Gym() {
       {paint([0, -0.005, SAND.d / 2 + 4.5], [6, 0.08], '#ffd23f')}
 
       {/* caixa de areia com borda acolchoada */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
+      <mesh key={halfW} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
         <planeGeometry args={[SAND.w, SAND.d]} />
         <meshStandardMaterial map={t.sand.map} normalMap={t.sand.normalMap} normalScale={new THREE.Vector2(1.5, 1.5)} roughness={0.97} envMapIntensity={0.3}
-          onUpdate={(m: THREE.MeshStandardMaterial) => { if (!m.userData.areia) { m.userData.areia = true; addSandDetail(m, { x: COURT.halfW, z: COURT.halfD }); m.needsUpdate = true } }} />
+          onUpdate={(m: THREE.MeshStandardMaterial) => { if (!m.userData.areia) { m.userData.areia = true; addSandDetail(m, { x: halfW, z: halfD }); m.needsUpdate = true } }} />
       </mesh>
       {[[0, SAND.d / 2, SAND.w + 0.5, 0.3, 0], [0, -SAND.d / 2, SAND.w + 0.5, 0.3, Math.PI], [SAND.w / 2, 0, SAND.d, 0.3, -Math.PI / 2], [-SAND.w / 2, 0, SAND.d, 0.3, Math.PI / 2]].map(([x, z, w, d, r], i) => (
         <group key={i} position={[x, 0.14, z]} rotation={[0, r, 0]}>

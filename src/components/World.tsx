@@ -216,7 +216,7 @@ export function Sand() {
   const th = useArena()
   const mode = useHud((s) => s.mode)
   const fute = mode.startsWith('fute')
-  const { halfW, halfD } = COURT
+  const halfW = useHud((s) => s.halfW), { halfD } = COURT
   const sets = useMemo(() => ({
     dunes: makeSand({ size: 1024, ripples: true, base: '#e8cf98', tile: 4, seed: 3 }),
     court: makeSand({ size: 512, ripples: false, base: '#dcc08c', tile: 3, seed: 8 }),
@@ -266,7 +266,7 @@ export function Sand() {
         <meshStandardMaterial color="#8f7448" roughness={0.25} metalness={0.05} transparent opacity={0.6} alphaMap={sets.wet} depthWrite={false} />
       </mesh>
       {/* quadra: areia pisoteada (fofa) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} receiveShadow>
+      <mesh key={halfW} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} receiveShadow>
         <planeGeometry args={[halfW * 2 + 5, halfD * 2 + 5]} />
         <meshStandardMaterial map={sets.court.map} normalMap={sets.court.normalMap} normalScale={new THREE.Vector2(1.6, 1.6)}
           alphaMap={sets.edge} transparent depthWrite={false} roughness={0.97} polygonOffset polygonOffsetFactor={-1} color={th.sand}
@@ -294,7 +294,7 @@ export function Sand() {
 /* -------------------------------- rede -------------------------------- */
 export function Net() {
   const mode = useHud((s) => s.mode)
-  const { netHalfD: hd, netH } = COURT
+  const hd = COURT.netHalfD, netH = useHud((s) => s.netH)
   const NET_TOP = netH - 0.04
   const NET_H = 0.95
   const tex = useMemo(() => {

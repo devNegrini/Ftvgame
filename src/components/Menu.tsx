@@ -6,7 +6,7 @@
  *  - Páginas de cada modo (carreira com capítulos e diálogos, campeonatos, lobby online…).
  *  - Seleção de duplas: os 4 personagens em 3D na beira da quadra (Lineup) e o elenco embaixo.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useHud, ARENA_KEY, CAM_KEY, savePref, type CamMode, type Page } from '../game/store'
 import { session, startMatch, type MatchConfig, type MatchKind } from '../game/session'
 import { ensureAudio, setSfxVolume } from '../game/audio'
@@ -19,9 +19,10 @@ import { enterLandscape, isTouch } from '../game/touch'
 import { ARENAS, arenaById } from '../game/arenas'
 import { DEVICE_LABEL, KEY_HINT, gamepadsConnected, type Device } from '../game/input'
 import {
-  CHAPTERS, CUPS, KING_GAMES, KING_POINTS, MINIGAMES, ROUNDS, SPEAKERS, chapterCtx, loadCareer, playChapter, saveCareer,
+  CUPS, KING_GAMES, KING_POINTS, MINIGAMES, ROUNDS, SPEAKERS,
   speakerName, startCup, startKing, startMinigame, startTraining, type Line,
 } from '../game/modes'
+import { NIVEIS, SEASONS, faseAtual, nivelById, setsLabel, sideLabel, loadCareer, oldPair, playSeason, rivals, rulesFor, saveCareer, seasonCtx, trophyUrl, type Career, type Season } from '../game/carreira'
 import { loadStats, miniBest } from '../game/stats'
 import { setMusic } from '../game/music'
 import { GAME_VOICE, narratorVoiceName, narratorVoices, setNarrator, setNarratorVoice, say } from '../game/narrator'
@@ -202,7 +203,7 @@ function homeItems(): HomeItem[] {
   const set = useHud.getState().set
   const page = (p: Page) => () => set({ page: p })
   return [
-    { id: 'carreira', label: 'Carreira', sub: 'Modo história: do montinho à final do circuito', go: page('carreira') },
+    { id: 'carreira', label: 'Carreira', sub: 'A história do futevôlei, de 1965 a hoje: um campeonato por ano', go: page('carreira') },
     { id: 'campeonato', label: 'Campeonatos', sub: 'Quartas, semi e final valendo taça', go: page('campeonato') },
     { id: 'rei', label: 'Rei da Praia', sub: '3 jogos trocando de dupla: quem soma mais é o rei', go: page('rei') },
     { id: 'exibicao', label: 'Exibição', sub: 'Partida rápida contra a CPU', go: () => launch('fute-cpu') },
@@ -283,6 +284,7 @@ function SubPage({ page }: { page: Page }) {
   const back = useMemo(() => () => {
     const h = useHud.getState()
     if (page === 'arena') h.set({ page: 'opcoes' })
+    else if (page === 'carreira' && h.careerAno !== null) h.set({ careerAno: null })
     else h.set({ page: 'home' })
   }, [page])
   usePageKeys(back)
@@ -396,68 +398,172 @@ export function DialogueBox({ line, footer }: { line: Line; footer?: React.React
   )
 }
 
+/** troféu do ano (ou do torneio, com `nome`); ainda não conquistado, aparece só a silhueta */
+function Trophy({ ano, won, nome, className = '' }: { ano: number | string; won: boolean; nome?: string; className?: string }) {
+  return (
+    <img src={trophyUrl(ano)} alt={won ? `Troféu: ${nome ?? ano}` : ''} draggable={false} loading="lazy" className={`object-contain ${className}`}
+      style={won ? { filter: 'drop-shadow(0 10px 14px rgba(0,0,0,.55))' } : { filter: 'brightness(0) invert(1)', opacity: 0.16 }} />
+  )
+}
+
+/** regras da época, em etiquetas */
+function EraRules({ ano }: { ano: number }) {
+  const r = rulesFor(ano)
+  const tag = (t: string, on: boolean) => <span className={`rounded-md px-2 py-1 text-xs font-black ${on ? 'bg-yellow-300 text-slate-900' : 'bg-white/10 text-white/85'}`}>{t}</span>
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {tag(sideLabel(r), false)}
+      {tag('Quadra de 18 × 9 m', false)}
+      {tag(r.sets[0].sideOut ? 'Vantagem: só pontua quem saca' : 'Todo rali vale ponto', false)}
+      {tag(`Rede a ${r.netH.toFixed(2).replace('.', ',')} m`, false)}
+      {tag(r.minTouches > 1 ? '2 ou 3 toques obrigatórios' : 'Vale devolver de primeira', false)}
+      {tag(r.shark ? 'Com Shark Attack' : 'Shark ainda não existe', r.shark)}
+    </div>
+  )
+}
+
+/** nível dos rivais na carreira, do Fácil ao Ultimate */
+function NivelPicker({ value, onPick }: { value: Difficulty; onPick: (n: Difficulty) => void }) {
+  return (
+    <div>
+      <div className="grid grid-cols-4 gap-2 empe:grid-cols-2" role="radiogroup" aria-label="Nível">
+        {NIVEIS.map((n) => {
+          const on = n.id === value
+          return (
+            <button key={n.id} role="radio" aria-checked={on} onClick={() => onPick(n.id)}
+              className={`rounded-lg px-3 py-2 text-center text-sm font-black transition ${on ? 'text-slate-900' : 'bg-[#0a1428]/85 text-white ring-1 ring-white/15 hover:ring-white/50'}`}
+              style={on ? { background: n.cor } : undefined}>{n.nome}</button>
+          )
+        })}
+      </div>
+      <p className="mt-1.5 text-xs font-semibold text-white/80">{nivelById(value).desc}</p>
+    </div>
+  )
+}
+
 function CareerPage() {
   const [career, setCareer] = useState(loadCareer)
-  const [eu, setEu] = useState(career?.eu ?? 'bruninho')
-  const [par, setPar] = useState(career?.par ?? 'zeca')
-  const [intro, setIntro] = useState<number | null>(null)
+  const aberta = useHud((h) => h.careerAno)
+  const old = useMemo(oldPair, [])
+  const [eu, setEu] = useState(old?.eu ?? 'bruninho')
+  const [par, setPar] = useState(old?.par ?? 'zeca')
+  const [nivel, setNivel] = useState<Difficulty>('normal')
+  const abrir = (s: number | null) => useHud.getState().set({ careerAno: s })
+  // vale a partir da próxima partida
+  const mudaNivel = (n: Difficulty) => { const c = loadCareer(); if (!c) return; c.nivel = n; saveCareer(c); setCareer(c) }
 
   if (!career) {
     return (
-      <div className={`${panel} max-w-4xl`}>
-        <div className="fv-title text-2xl italic">NOVA CARREIRA</div>
-        <p className="mb-4 text-sm text-white/70">Oito capítulos, de uma praia pequena em Florianópolis até a grande final do circuito em São Paulo. A Treinadora Rita vai guiar você.</p>
-        <div className="flex flex-col gap-4">
-          <CharPicker label="SEU JOGADOR" value={eu} onPick={(id) => { setEu(id); if (id === par) setPar(CHARACTERS.find((c) => c.id !== id)!.id) }} />
-          <CharPicker label="SUA DUPLA (CPU)" value={par} exclude={[eu]} onPick={setPar} />
+      <div className={`${panel} max-w-5xl`}>
+        <div className="flex gap-6">
+          <div className="min-w-0 flex-1">
+            <div className="fv-title text-2xl italic">NOVA CARREIRA</div>
+            <p className="mb-4 text-sm text-white/75">
+              Jogue a história do futevôlei no Brasil, de 1965 até hoje. São {SEASONS.length} campeonatos, cada um com quartas, semi e final, as regras da época e o seu próprio troféu.
+              Mudam o número de jogadores, a pontuação e a rede, e o Shark só aparece em 2002.
+            </p>
+            <div className="flex flex-col gap-4">
+              <CharPicker label="SEU JOGADOR" value={eu} onPick={(id) => { setEu(id); if (id === par) setPar(CHARACTERS.find((c) => c.id !== id)!.id) }} />
+              <CharPicker label="SUA DUPLA (CPU)" value={par} exclude={[eu]} onPick={setPar} />
+            </div>
+            <div className="mb-1.5 mt-4 text-[10px] font-black tracking-[0.3em] text-white/60">NÍVEL</div>
+            <NivelPicker value={nivel} onPick={setNivel} />
+            <button className={`${bigBtn} mt-5`} onClick={() => { const c: Career = { eu, par, aberta: 0, titulos: [], run: null, nivel, niveis: {} }; saveCareer(c); setCareer(c); abrir(0) }}>COMEÇAR EM 1965</button>
+          </div>
+          <Trophy ano={2026} won className="hidden h-[380px] self-center md:block baixa:!hidden" />
         </div>
-        <button className={`${bigBtn} mt-5`} onClick={() => { const c = { eu, par, cap: 0, feitos: [] }; saveCareer(c); setCareer(c); setIntro(0) }}>COMEÇAR CARREIRA</button>
       </div>
     )
   }
 
-  if (intro !== null) {
-    const ch = CHAPTERS[intro]
-    const ctx = chapterCtx(career, intro)
-    return (
-      <div className="mx-auto flex h-full max-w-4xl flex-col justify-end pb-8">
-        <div className="mb-3 text-center">
-          <div className="text-xs font-black tracking-[0.4em] text-yellow-300">CAPÍTULO {intro + 1}</div>
-          <div className="fv-title text-5xl italic text-white">{ch.titulo.toUpperCase()}</div>
-          <div className="text-sm font-bold text-white/70">{arenaById(ch.arena).nome} · até {ch.pontos} · CPU {DIFFS.find((d) => d[0] === ch.diff)![1]}</div>
-        </div>
-        <Dialogue lines={ch.intro(ctx)} doneLabel="JOGAR ▸" onDone={() => playChapter(intro)} />
-      </div>
-    )
-  }
+  if (aberta !== null && SEASONS[aberta] && aberta <= career.aberta) return <SeasonView key={aberta} career={career} s={aberta} onNivel={mudaNivel} />
 
+  const prox = career.run?.s ?? career.aberta
   return (
-    <div className="max-w-5xl">
-      <div className="mb-3 flex items-center gap-3">
+    <div className="max-w-6xl pb-6">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <img src={portraitUrl(career.eu)} alt="" className="h-12 w-12 rounded-full object-cover object-top ring-2 ring-yellow-300" />
         <img src={portraitUrl(career.par)} alt="" className="-ml-5 h-12 w-12 rounded-full object-cover object-top ring-2 ring-white/50" />
-        <div>
+        <div className="mr-auto">
           <div className="fv-title text-xl italic text-white">{charById(career.eu).nome} & {charById(career.par).nome}</div>
-          <div className="text-xs font-bold text-white/60">{career.feitos.length}/{CHAPTERS.length} capítulos concluídos</div>
+          <div className="text-xs font-bold text-white/70"><Icon n="taca" /> {career.titulos.length} de {SEASONS.length} troféus</div>
         </div>
-        <button className={`${softBtn} ml-auto`} onClick={() => { if (confirm('Apagar a carreira atual e começar outra?')) { saveCareer(null); setCareer(null) } }}>Nova carreira</button>
+        <button className={softBtn} onClick={() => { if (confirm('Apagar a carreira atual, com os troféus, e começar outra?')) { saveCareer(null); setCareer(null); abrir(null) } }}>Nova carreira</button>
+        <button className={`${bigBtn} !px-6 !py-2 !text-base`} onClick={() => abrir(prox)}>{career.run ? `CONTINUAR ${SEASONS[prox].ano}` : `JOGAR ${SEASONS[prox].ano}`}</button>
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {CHAPTERS.map((ch, i) => {
-          const open = i <= career.cap
-          const done = career.feitos.includes(i)
-          const a = arenaById(ch.arena)
+      <div className="mb-4 max-w-2xl"><NivelPicker value={career.nivel} onPick={mudaNivel} /></div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5 baixa:grid-cols-5 empe:grid-cols-2">
+        {SEASONS.map((S, i) => {
+          const open = i <= career.aberta, won = career.titulos.includes(S.ano), now = i === prox
           return (
-            <button key={i} disabled={!open} onClick={() => setIntro(i)}
-              className={`relative min-h-[120px] overflow-hidden rounded-xl p-3 text-left ring-1 ring-white/15 transition hover:ring-yellow-300 disabled:opacity-40 ${i === career.cap && !done ? 'ring-2 ring-yellow-300' : ''}`}
-              style={{ background: `linear-gradient(150deg, ${a.cor}bb, #0a1428 70%)` }}>
-              <div className="text-[10px] font-black tracking-widest text-white/80">CAP. {i + 1} {done ? <>· <Icon n="certo" /> CONCLUÍDO</> : !open ? <>· <Icon n="cadeado" /></> : ''}</div>
-              <div className="fv-title text-xl italic leading-tight text-white">{ch.titulo}</div>
-              <div className="mt-1 text-[11px] font-semibold text-white/75">{a.nome}</div>
-              <div className="text-[11px] text-white/55">até {ch.pontos} · {DIFFS.find((d) => d[0] === ch.diff)![1]}</div>
+            <button key={S.ano} disabled={!open} onClick={() => abrir(i)}
+              className={`relative flex flex-col items-center rounded-xl p-3 text-center transition ${now ? 'ring-2 ring-yellow-300' : 'ring-1 ring-white/15'} ${open ? 'hover:ring-yellow-300' : ''}`}
+              style={{ background: won ? 'radial-gradient(circle at 50% 38%, #3d5fa8, #0f1d3d 72%)' : 'linear-gradient(180deg, #14213d, #0a1428)' }}>
+              <div className={`fv-title text-2xl italic leading-none ${open ? 'text-white' : 'text-white/60'}`}>{S.ano}</div>
+              <Trophy ano={S.ano} won={won} className="my-2 h-36 baixa:h-24" />
+              <div className={`text-xs font-black leading-tight ${open ? 'text-white' : 'text-white/60'}`}>{S.torneio}</div>
+              <div className="mt-0.5 text-[11px] font-semibold text-white/60">
+                {won ? <span className="text-yellow-300"><Icon n="certo" /> Campeão{career.niveis[S.ano] && <span style={{ color: nivelById(career.niveis[S.ano]).cor }}> · {nivelById(career.niveis[S.ano]).nome}</span>}</span> : !open ? <><Icon n="cadeado" /> Vença {SEASONS[i - 1].ano}</> : career.run?.s === i ? ROUNDS[career.run.fase] : 'Em aberto'}
+              </div>
             </button>
           )
         })}
+      </div>
+    </div>
+  )
+}
+
+/** uma temporada: o que aconteceu no ano, as regras, a tabela e a conversa antes do jogo */
+function SeasonView({ career, s, onNivel }: { career: Career; s: number; onNivel: (n: Difficulty) => void }) {
+  const S: Season = SEASONS[s]
+  const fase = faseAtual(career, s)
+  const jogar = () => { ensureAudio(); playSeason(s) }
+  // abre no topo (a linha do tempo podia estar rolada) e com o foco no botão, sem rolar até ele
+  const topo = useRef<HTMLDivElement>(null), botao = useRef<HTMLButtonElement>(null)
+  useEffect(() => { topo.current?.scrollIntoView({ block: 'start' }); botao.current?.focus({ preventScroll: true }) }, [])
+  return (
+    <div ref={topo} className="mx-auto max-w-5xl pb-6">
+      <div className="flex gap-5 baixa:gap-3 empe:flex-col empe:items-center">
+        <Trophy ano={S.ano} won className="h-[340px] shrink-0 baixa:h-[210px] empe:h-[200px]" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-4">
+            <span className="fv-title text-6xl italic leading-none text-yellow-300 baixa:text-4xl">{S.ano}</span>
+            <span className="fv-title text-3xl italic text-white baixa:text-xl">{S.torneio}</span>
+          </div>
+          <div className="mb-3 mt-1 text-sm font-bold text-white/70 baixa:mb-2">{S.cidade}</div>
+          <div className={`${panel} !p-4 baixa:!p-3`}>
+            <div className="mb-1 text-xs font-black text-yellow-300">Aconteceu de verdade</div>
+            <p className="mb-3 text-[15px] font-medium leading-snug text-white/90 baixa:text-sm">{S.fato}</p>
+            <EraRules ano={S.ano} />
+          </div>
+          {S.novidade && (
+            <div className="mt-3 rounded-2xl bg-gradient-to-r from-yellow-300 to-amber-400 p-4 text-slate-900 baixa:p-3">
+              <div className="text-lg font-black leading-tight">{S.novidade.titulo}</div>
+              <p className="mt-1 text-sm font-semibold leading-snug">{S.novidade.texto}</p>
+            </div>
+          )}
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {S.fases.map((F, i) => {
+              const [a, b] = rivals(career, s, i), feito = i < fase, agora = i === fase
+              return (
+                <div key={i} className={`rounded-xl p-2.5 text-white ${agora ? 'bg-[#1a2b52]/95 ring-2 ring-yellow-300' : 'bg-[#0a1428]/85 ring-1 ring-white/10'} ${feito ? 'opacity-60' : ''}`}>
+                  <div className="text-xs font-black text-yellow-300">{ROUNDS[i]} {feito && <Icon n="certo" />}</div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="flex shrink-0 empe:hidden">{[a, b].map((id, k) => <img key={id} src={portraitUrl(id)} alt="" className={`h-9 w-9 rounded-full object-cover object-top ring-1 ring-white/40 ${k ? '-ml-3' : ''}`} />)}</span>
+                    <span className="min-w-0 text-xs font-bold leading-tight">{charById(a).nome} e {charById(b).nome}</span>
+                  </div>
+                  <div className="mt-1 text-[11px] font-semibold text-white/65">{F.local} · {setsLabel(rulesFor(S.ano, i).sets)}</div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+      <div className="ml-auto mt-3 max-w-2xl"><NivelPicker value={career.nivel} onPick={onNivel} /></div>
+      <div className="mt-4">
+        {fase === 0
+          ? <Dialogue lines={S.intro(seasonCtx(career))} doneLabel="JOGAR ▸" onDone={jogar} />
+          : <div className="flex justify-end"><button ref={botao} className={bigBtn} onClick={jogar}>JOGAR A {ROUNDS[fase].toUpperCase()} ▸</button></div>}
       </div>
     </div>
   )
@@ -470,20 +576,26 @@ function CupPage() {
   const [eu, setEu] = useState(useHud.getState().chars[0])
   const [par, setPar] = useState(useHud.getState().chars[2])
   const c = CUPS.find((x) => x.id === cup)!
+  const tacas = useMemo(() => loadStats().tacas, [])
+  const vezes = tacas[c.id] ?? 0
   return (
-    <div className="flex max-w-6xl flex-col gap-4">
+    <div className="flex max-w-6xl flex-col gap-4 p-1">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {CUPS.map((x) => (
           <button key={x.id} onClick={() => setCup(x.id)}
-            className={`rounded-xl p-4 text-left transition ${cup === x.id ? 'ring-4 ring-yellow-300' : 'ring-1 ring-white/15 hover:ring-white/50'}`}
+            className={`flex items-center gap-2 rounded-xl p-3 text-left transition ${cup === x.id ? 'ring-4 ring-yellow-300' : 'ring-1 ring-white/15 hover:ring-white/50'}`}
             style={{ background: `linear-gradient(150deg, ${x.cor}cc, #0a1428 75%)` }}>
-            <div className="text-3xl"><Icon n="taca" size="full" /></div>
-            <div className="fv-title text-xl italic text-white">{x.nome}</div>
-            <div className="text-[11px] font-semibold text-white/75">{x.desc}</div>
+            <div className="min-w-0 flex-1">
+              <div className="fv-title text-xl italic leading-tight text-white baixa:text-base">{x.nome}</div>
+              <div className="mt-1 text-[11px] font-semibold text-white/75 baixa:hidden empe:hidden">{x.desc}</div>
+              {!!tacas[x.id] && <div className="mt-1 text-xs font-black text-yellow-300"><Icon n="certo" /> Campeão{tacas[x.id] > 1 && ` ${tacas[x.id]}×`}</div>}
+            </div>
+            <Trophy ano={x.id} nome={x.nome} won={!!tacas[x.id]} className="h-28 shrink-0 baixa:h-16 empe:h-20" />
           </button>
         ))}
       </div>
-      <div className={panel}>
+      <div className={`${panel} flex items-center gap-6 baixa:items-start baixa:gap-3 empe:flex-col`}>
+        <div className="min-w-0 flex-1">
         <div className="mb-3 grid grid-cols-3 gap-2">
           {ROUNDS.map((r, i) => (
             <div key={r} className="rounded-lg bg-white/5 p-2 text-sm">
@@ -497,7 +609,14 @@ function CupPage() {
           <CharPicker label="SEU JOGADOR" value={eu} onPick={(id) => { setEu(id); if (id === par) setPar(CHARACTERS.find((q) => q.id !== id)!.id) }} />
           <CharPicker label="SUA DUPLA (CPU)" value={par} exclude={[eu]} onPick={setPar} />
         </div>
-        <button className={`${bigBtn} mt-4`} onClick={() => { ensureAudio(); startCup(cup, eu, par) }}>DISPUTAR A {c.nome.toUpperCase()}</button>
+        <button className={`${bigBtn} mt-4`} onClick={() => { ensureAudio(); startCup(cup, eu, par) }}>DISPUTAR {c.art.toUpperCase()} {c.nome.toUpperCase()}</button>
+        </div>
+        <div className="flex w-[270px] shrink-0 flex-col items-center text-center baixa:w-[150px] empe:order-first empe:w-full">
+          <Trophy key={c.id} ano={c.id} nome={c.nome} won className="menu-in h-[370px] baixa:h-[210px] empe:h-[180px]" />
+          <div className={`mt-2 text-sm font-black ${vezes ? 'text-yellow-300' : 'text-white/75'}`}>
+            {vezes ? <><Icon n="certo" /> {vezes > 1 ? `Campeão ${vezes} vezes` : 'Este troféu é seu'}</> : 'Vença a final e leve este troféu'}
+          </div>
+        </div>
       </div>
     </div>
   )
@@ -763,7 +882,8 @@ function StatsPage() {
         <img src={portraitUrl(career?.eu ?? useHud.getState().chars[0])} alt="" className="h-20 w-20 rounded-xl object-cover object-top ring-2 ring-yellow-300" />
         <div>
           <div className="fv-title text-3xl italic">{charById(career?.eu ?? useHud.getState().chars[0]).nome}</div>
-          <div className="text-sm text-white/70">Carreira: {career ? `${career.feitos.length}/${CHAPTERS.length} capítulos` : 'não começada'}</div>
+          <div className="text-sm text-white/70">Carreira: {career ? `${career.titulos.length}/${SEASONS.length} troféus` : 'não começada'}</div>
+          <div className="text-sm text-white/70">Campeonatos: {CUPS.filter((c) => s.tacas[c.id]).length}/{CUPS.length} troféus</div>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -850,8 +970,8 @@ export function ControlsPage() {
     </span>
   )
   const rows: { k: string; pad: string; cells: string[] }[] = [
-    { k: 'K', pad: 'A / ✕', cells: ['Passe, para jogar em 3 toques', 'Ataque forte (Shark perto da rede)', 'Forte', 'Bloqueio rápido (Shark)'] },
-    { k: 'J', pad: 'X / □', cells: ['Levanta para o parceiro cortar', 'Ataque colocado (cabeçada)', 'Viagem: rasante e difícil', 'Bloqueio alto (salto)'] },
+    { k: 'K', pad: 'A / ✕', cells: ['Passe, no 1º ou no 2º toque (não levanta)', 'Ataque forte (Shark perto da rede)', 'Forte', 'Bloqueio rápido (Shark)'] },
+    { k: 'J', pad: 'X / □', cells: ['Levanta para o parceiro cortar: só este botão levanta', 'Ataque colocado (cabeçada)', 'Viagem: rasante e difícil', 'Bloqueio alto (salto)'] },
     { k: 'I', pad: 'Y / △', cells: ['Manda direto para o outro lado', 'Largada: curtinha na rede, passa por cima do bloqueio', 'Fraco e preciso', '—'] },
   ]
   const others: [string, Device][] = [['Teclado J2', 'kb2'], ['Teclado J3', 'kb3']]
@@ -899,6 +1019,7 @@ export function ControlsPage() {
           <p><b>Largada:</b> com a bola levantada para você e um rival subindo para bloquear, aperte <K k="I" pad="Y" />: a bola sai curtinha por cima do bloqueio e morre logo atrás da rede.</p>
           <p><b>Bicicleta:</b> com a bola levantada a uns dois metros da rede, segure <K k="K" pad="A" /> até a força máxima. Sai mais rápida que os outros ataques, mas você cai na areia e demora a levantar.</p>
           <p><b>Pedir a bola:</b> quando a bola é do parceiro, aperte <K k="K" pad="A" /> para ele levantar perto da rede, <K k="J" pad="X" /> para levantar mais atrás, ou <K k="I" pad="Y" /> para mandar direto. Se o ataque é dele, o botão escolhe o golpe e a mira escolhe o lado.</p>
+          <p><b>Salvar no chão:</b> escolha o toque mesmo com a bola longe: se não der para chegar correndo, o atleta se joga na areia. O jeito da queda conta: de carrinho ele levanta logo, de lado um pouco depois, de peixinho demora mais, e de costas é o que mais demora.</p>
           <p><b>Defesa:</b> contra um ataque o atleta corre sozinho; aperte qualquer botão quando o anel ficar <span className="text-emerald-300">verde</span>.</p>
           <p>O aviso <span className="text-emerald-300">▼ ATACAR</span> piscando mostra que a bola foi levantada para você atacar. O círculo laranja mostra onde a bola vai cair. Anel <span className="text-red-400">vermelho</span> = não pode tocar de novo.</p>
           <p>As duplas <b>viram a quadra a cada terço do set</b>, e o jogo avisa antes. No saque, <b>viagem</b> é rasante e difícil de receber, mas pode parar na rede.</p>

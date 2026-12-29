@@ -6,7 +6,7 @@ import { humanArmed, isFute } from '../game/engine'
 import { predict, teamDir } from '../game/geom'
 import { isTouch } from '../game/touch'
 import { replay } from '../game/replay'
-import { BONE, HIPS_Y, RIG_SCALE, S, boneList } from '../game/rig'
+import { BONE, HIPS_Y, RIG_SCALE, S, SIZE, boneList } from '../game/rig'
 import { useHud } from '../game/store'
 import { CHARGE, TEAMS } from '../game/constants'
 import { matchChars } from '../game/characters'
@@ -92,7 +92,7 @@ export function Character({ index }: { index: number }) {
   const ring = useRef<THREE.Mesh>(null)
   const tag = useRef<THREE.Sprite>(null)
   const who = useRef<THREE.Sprite>(null)
-  const charId = useHud((h) => matchChars(h.chars, h.mode.startsWith('fute') || h.mode === 'altinha' ? 4 : 2)[index])
+  const charId = useHud((h) => (index >= 4 ? h.extras[index - 4]?.id : undefined) ?? matchChars(h.chars, h.mode.startsWith('fute') || h.mode === 'altinha' ? 4 : 2)[index % 4])
   // enquanto o .glb carrega (ou se falhar) o boneco procedural continua visível
   const onReady = useCallback((ok: boolean) => { if (root.current) root.current.visible = !ok }, [root])
 
@@ -186,7 +186,7 @@ export function Character({ index }: { index: number }) {
       // deitado (bicicleta, escorpião) a sombra acompanha o corpo, não os pés
       const pel = p.anim.c.pelvis, low = clamp(1 - (pel.y - p.y) / 0.75, 0, 1)
       shadow.current.position.x += (pel.x - p.x) * low; shadow.current.position.z += (pel.z - z) * low
-      shadow.current.scale.set(1.5 * kk, 1.5 * kk, 1)
+      shadow.current.scale.set(1.5 * SIZE * kk, 1.5 * SIZE * kk, 1)
       ;(shadow.current.material as THREE.MeshBasicMaterial).opacity = 0.5 * kk
     }
     for (let i = 0; i < 2; i++) {
@@ -250,7 +250,7 @@ export function Character({ index }: { index: number }) {
       s.pop = Math.max(0, s.pop - dt * 5)
       const sc = (1 + s.pop * 0.35) * (isTouch ? 0.6 : 0.66) // pequeno: não pode tapar a bola
       tag.current.scale.set(1.5 * sc, 0.75 * sc, 1)
-      tag.current.position.set(p.x, p.y + 2.4 + Math.sin(g.time * 4) * 0.04, z)
+      tag.current.position.set(p.x, p.y + 2.4 * SIZE + Math.sin(g.time * 4) * 0.04, z)
     }
     // J1 / J2 sobre o jogador controlado
     if (who.current) {
@@ -276,11 +276,11 @@ export function Character({ index }: { index: number }) {
           const tc = g.lastTouch === p.team ? g.touches[p.team] : 0
           planTex = plan === 'smash' ? tex.plan.shark : plan === 'header' ? tex.plan.cabeca
             : plan === 'send' ? (choice === 'place' ? tex.plan.curta : tex.plan.manda)
-            : tc === 1 || choice === 'place' ? tex.plan.levanta : tex.plan.passe
+            : choice === 'place' ? tex.plan.levanta : tex.plan.passe
         }
         const t = planTex ?? prompt ?? tex.pad[Math.max(0, Math.min(3, p.pad))]
         if (mat.map !== t) { mat.map = t; mat.needsUpdate = true }
-        const up = tag.current?.visible ? 2.95 : 2.5
+        const up = (tag.current?.visible ? 2.95 : 2.5) * SIZE
         who.current.position.set(p.x, p.y + up + Math.sin(g.time * 5) * 0.05, z)
         const big = choice !== 'none' || !!prompt
         const pulse = prompt ? 1 + 0.12 * Math.abs(Math.sin(g.time * 10)) : 1
@@ -322,7 +322,7 @@ export function Character({ index }: { index: number }) {
     if (barBg.current && barFill.current) {
       barBg.current.visible = barFill.current.visible = active
       if (active) {
-        const W = 1.1, H = 0.14, y = p.y + 2.25
+        const W = 1.1, H = 0.14, y = p.y + 2.25 * SIZE
         const c = p.charge
         camRight.set(1, 0, 0).applyQuaternion(state.camera.quaternion)
         barBg.current.position.set(p.x, y, z)
@@ -468,7 +468,7 @@ export function Character({ index }: { index: number }) {
       {/* personagem escolhido (modelo do Blender) dirigido pelo mesmo rig */}
       <ModelBoundary key={charId}>
         <Suspense fallback={null}>
-          <PlayerModel index={index} id={charId} onReady={onReady} />
+          <PlayerModel index={index} id={charId} onReady={onReady} shadow={!isTouch || index < 4} />
         </Suspense>
       </ModelBoundary>
 

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useHud } from '../game/store'
 import { SERVE, TEAMS } from '../game/constants'
-import { portraitUrl } from '../game/characters'
-import { nomeJogador, nomeTime, restartMatch, session, startSession } from '../game/session'
+import { charById, portraitUrl } from '../game/characters'
+import { banner, nomeJogador, nomeTime, restartMatch, session, startSession } from '../game/session'
 import type { Player } from '../game/types'
 import { activeDevice, gamepadsConnected, hintFor, type Device } from '../game/input'
 import { hostBackToLobby, leave, netPause, padOnline, setNetMenuHook, startOnline, useNet } from '../game/net'
 import { ALT_TRICKS, setModesMenuHook } from '../game/modes'
+import { trophyUrl } from '../game/carreira'
 import { worth } from '../game/altinha'
 import { isTouch } from '../game/touch'
 import { TouchControls } from './TouchControls'
@@ -241,7 +242,7 @@ function RulesHint() {
     <div className={`pointer-events-none absolute left-0 right-0 flex justify-center ${many ? 'bottom-[5.5rem]' : 'bottom-12'}`}>
       <div className="rounded-xl bg-black/40 px-4 py-1.5 text-center text-[11px] font-semibold text-white/90 backdrop-blur">
         <b>Segure</b> para encher a <b>barra de força</b> (<b>{pad ? 'o analógico' : k.move}</b> move a mira na quadra deles) e <b>solte antes da bola chegar</b>: o atleta corre e executa. <PadKey k={k.touch} /> passe · ataque forte · <PadKey k={k.place} /> levanta · colocado · <PadKey k={k.ret} /> manda direto · largada<br />
-        <span className="text-sky-300">Círculo azul</span> na rede: segure <PadKey k={k.touch} /> ou <PadKey k={k.place} /> e solte quando o rival bater = <b>bloqueio</b> · Defesa no anel <span className="text-emerald-300">verde</span> · Bola do parceiro: aperte para <b>pedir</b> · <PadKey k={k.touch} /> no máximo perto da rede = <b>bicicleta</b>
+        <span className="text-sky-300">Círculo azul</span> na rede: segure <PadKey k={k.touch} /> ou <PadKey k={k.place} /> e solte quando o rival bater = <b>bloqueio</b> · Defesa no anel <span className="text-emerald-300">verde</span> · Bola do parceiro: aperte para <b>pedir</b>{session.g?.rules.shark !== false ? <> · <PadKey k={k.touch} /> no máximo perto da rede = <b>bicicleta</b></> : session.g.rules.minTouches > 1 ? <> · a primeira bola <b>não volta direto</b></> : null}
       </div>
     </div>
   )
@@ -296,11 +297,13 @@ function AltPanel() {
 }
 
 function Scoreboard() {
-  const { scores, server, serverId, mode, diff, phase, chars } = useHud()
+  const { scores, server, serverId, mode, diff, phase, chars, sets, setLog } = useHud()
   if (mode === 'fute-mini' || mode === 'altinha') return <><MiniBoard />{mode === 'altinha' && <AltPanel />}</>
   const cpuTeam1 = !session.g?.players.some((p) => p.team === 1 && p.pad >= 0)
-  const names = [nomeTime(0), nomeTime(1) + (cpuTeam1 ? ` · CPU ${({ easy: 'FÁCIL', normal: 'NORMAL', hard: 'DIFÍCIL' } as const)[diff]}` : '')]
+  const names = [nomeTime(0), nomeTime(1) + (cpuTeam1 ? ` · CPU ${({ easy: 'FÁCIL', normal: 'NORMAL', hard: 'DIFÍCIL', ultimate: 'ULTIMATE' } as const)[diff]}` : '')]
   const ws = session.g?.winScore ?? 12
+  const spec = session.g?.rules.sets[session.g.setNo], best3 = (session.g?.rules.sets.length ?? 0) > 1
+  const regra = `${best3 ? `${session.g!.setNo + 1}º set · ` : ''}até ${ws}${spec?.sideOut ? ' com vantagem' : ''}`
   // celular: uma faixa fina no topo, só nomes e pontos (a quadra é que precisa da tela)
   if (isTouch) {
     return (
@@ -311,10 +314,11 @@ function Scoreboard() {
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${server === i ? 'bg-yellow-300' : 'bg-transparent'}`} />
               <span className="truncate text-[10px] font-extrabold tracking-wide text-white">{nomeTime(i as 0 | 1).replace(/MESTRE /g, '')}</span>
               <span key={scores[i]} className="bump min-w-[1.1rem] text-center text-lg font-black leading-none text-white tabular-nums">{scores[i]}</span>
+              {best3 && <span className="rounded bg-black/35 px-1 text-[10px] font-black text-yellow-300">{sets[i]}</span>}
             </div>
           ))}
         </div>
-        {phase === 'ready' && !isLocal(session.g?.players[serverId]) && <div className="mt-0.5 text-center text-[9px] font-bold text-white/85 drop-shadow">{session.match.title ? `${session.match.title} · ` : ''}{ws > 0 ? `até ${ws} · ` : ''}saque {nomeJogador(serverId)}</div>}
+        {phase === 'ready' && !isLocal(session.g?.players[serverId]) && <div className="mt-0.5 text-center text-[9px] font-bold text-white/85 drop-shadow">{session.match.title ? `${session.match.title} · ` : ''}{ws > 0 ? `${regra} · ` : ''}saque {nomeJogador(serverId)}</div>}
       </div>
     )
   }
@@ -329,12 +333,13 @@ function Scoreboard() {
               <span className={`h-1.5 w-1.5 rounded-full ${server === i ? 'bg-yellow-300 shadow-[0_0_8px_#ffe066]' : 'bg-transparent'}`} />
             </div>
             <span key={scores[i]} className="arcade-text bump text-5xl leading-none text-white">{scores[i]}</span>
+            {best3 && <span className="rounded-md bg-black/30 px-2 py-0.5 text-center text-lg font-black leading-tight text-yellow-300">{sets[i]}<span className="block text-[9px] leading-none text-white/80">sets</span></span>}
           </div>
         ))}
       </div>
       <div className="mt-1 text-center text-[11px] font-bold tracking-wider text-white/85 drop-shadow">
         {session.match.title && <span className="mr-2 text-yellow-300">{session.match.title} ·</span>}
-        {ws > 0 ? <>Até {ws} · diferença de 2</> : 'Sem placar final'} {phase === 'ready' && <span className="ml-2 text-yellow-200">● saque {nomeJogador(serverId)}</span>}
+        {ws <= 0 ? 'Sem placar final' : spec ? <>{regra}{setLog.length > 0 && best3 && <span className="ml-2 text-white">({setLog.map(([a, b]) => `${a}-${b}`).join(' · ')})</span>}</> : <>Até {ws} · diferença de 2</>} {phase === 'ready' && <span className="ml-2 text-yellow-200">● saque {nomeJogador(serverId)}</span>}
       </div>
     </div>
   )
@@ -391,7 +396,7 @@ export function togglePause() {
 function PostPanel() {
   const post = useHud((h) => h.post)!
   const [i, setI] = useState(0)
-  const scores = useHud((h) => h.scores)
+  const scores = useHud((h) => h.scores), setLog = useHud((h) => h.setLog)
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.code !== 'Enter' && e.code !== 'Space') return
@@ -405,11 +410,18 @@ function PostPanel() {
   const line = post.lines[Math.min(i, post.lines.length - 1)]
   return (
     <div className="pointer-events-auto absolute inset-0 flex overflow-y-auto bg-black/50 p-3 backdrop-blur-sm">
-      <div className="menu-in m-auto w-[min(860px,94vw)]">
+      <div className={`menu-in m-auto ${post.trofeu ? 'flex w-[min(1100px,96vw)] items-center gap-6 empe:flex-col empe:gap-2' : 'w-[min(860px,94vw)]'}`}>
+        {post.trofeu && (
+          <div className="trofeu relative shrink-0">
+            <div className="trofeu-luz absolute inset-0" />
+            <img src={trophyUrl(post.trofeu)} alt={`Troféu: ${post.sub ?? post.trofeu}`} draggable={false} className="relative h-[min(72vh,620px)] object-contain empe:h-[38vh]" />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
         <div className="mb-4 text-center">
           <div className="fv-title text-6xl italic baixa:text-4xl" style={{ color: post.color, WebkitTextStroke: '2px rgba(0,0,0,.35)' }}>{post.title}</div>
           {post.sub && <div className="mt-1 text-base font-bold text-white/85">{post.sub}</div>}
-          {session.match.kind !== 'mini' && <div className="fv-title mt-1 text-4xl text-white">{scores[0]} × {scores[1]}</div>}
+          {session.match.kind !== 'mini' && <div className="fv-title mt-1 text-4xl text-white">{setLog.length > 1 ? setLog.map(([a, b]) => `${a} × ${b}`).join('  ·  ') : `${scores[0]} × ${scores[1]}`}</div>}
         </div>
         {line && <DialogueBox line={line} footer={post.lines.length > 1 && i < post.lines.length - 1 ? <button className="rounded-md bg-white/10 px-4 py-2 text-sm font-black text-white hover:bg-white/20" onClick={() => setI(i + 1)}>Continuar ▸</button> : undefined} />}
         {(i >= post.lines.length - 1) && (
@@ -419,6 +431,7 @@ function PostPanel() {
             ))}
           </div>
         )}
+        </div>
       </div>
     </div>
   )
@@ -452,6 +465,17 @@ function PausePanel({ page, setPage }: { page: PanelPage; setPage: (p: PanelPage
   )
 }
 
+/** trinca: o reserva entra no lugar do parceiro (dá para destrocar) */
+function trocaReserva() {
+  const h = useHud.getState()
+  if (!h.reserva) return
+  const chars = [...h.chars] as typeof h.chars, sai = chars[2]
+  chars[2] = h.reserva
+  h.set({ chars, reserva: sai })
+  togglePause()
+  banner('SUBSTITUIÇÃO', '#7fe3ff', `entra ${charById(chars[2]).nome}, sai ${charById(sai).nome}`)
+}
+
 /** linha do menu de pausa: ícone, nome e a tecla de atalho */
 function PauseItem({ icon, label, k, main, onClick }: { icon: ReactNode; label: string; k?: string; main?: boolean; onClick: () => void }) {
   return (
@@ -465,7 +489,7 @@ function PauseItem({ icon, label, k, main, onClick }: { icon: ReactNode; label: 
 }
 
 function Overlay() {
-  const { paused, phase, mode, matchWinner, post, net } = useHud()
+  const { paused, phase, mode, matchWinner, post, net, reserva, chars } = useHud()
   const [panelPage, setPanelPage] = useState<PanelPage>('none')
   useEffect(() => { if (!paused) setPanelPage('none') }, [paused])
   const kind = session.match.kind
@@ -514,6 +538,7 @@ function Overlay() {
           <div className="flex flex-col gap-2 baixa:grid baixa:grid-cols-2">
             {net !== 'client' && <PauseItem main icon={<Icon n="play" size="md" />} label="Continuar" k="P" onClick={togglePause} />}
             {net !== 'client' && <PauseItem icon={<Icon n="reiniciar" size="md" />} label="Reiniciar" k="R" onClick={restart} />}
+            {session.g?.rules.reserve && reserva && <PauseItem icon={<img src={portraitUrl(reserva)} alt="" className="h-9 w-9 rounded-full object-cover object-top" />} label={`Entra ${charById(reserva).nome}, sai ${charById(chars[2]).nome}`} onClick={trocaReserva} />}
             <PauseItem icon={<Gear size="lg" />} label="Opções" onClick={() => setPanelPage('opcoes')} />
             <PauseItem icon={<PadPhoto size="lg" />} label="Como jogar" onClick={() => setPanelPage('controles')} />
             <PauseItem icon={<SpotifyLogo size="lg" />} label="Spotify" onClick={() => useHud.getState().set({ spotify: true })} />
