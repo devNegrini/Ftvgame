@@ -11,6 +11,8 @@ import { session } from '../game/session'
 import { BALL_R, TEAMS } from '../game/constants'
 import { ballAt, inCourt, isFuteMode, predict, teamDir } from '../game/geom'
 import { blockSpot } from '../game/engine'
+import { padOnline } from '../game/net'
+import type { Game } from '../game/types'
 import { ALT } from '../game/altinha'
 
 const ORANGE = new THREE.Color('#ff8a2a')
@@ -80,8 +82,8 @@ export function LandingMarker() {
       <SandTrail />
       <LandingRing />
       <TimingRing />
-      <BlockRing />
-      <AimTarget />
+      {[0, 1, 2, 3].map((n) => <BlockRing key={n} n={n} />)}
+      {[0, 1, 2, 3].map((n) => <AimTarget key={n} n={n} />)}
       <AttackPath />
     </>
   )
@@ -156,11 +158,22 @@ function TimingRing() {
   )
 }
 
+/** n-ésimo humano que joga nesta tela (no online o alvo e o círculo do adversário não aparecem para você) */
+function localHuman(g: Game, n: number) {
+  let k = 0
+  for (const p of g.players) {
+    if (p.cpu || p.pad < 0) continue
+    if (session.remote ? p.pad !== padOnline(0) && p.pad !== padOnline(1) : !session.devices[p.pad]?.length) continue
+    if (k++ === n) return p
+  }
+  return null
+}
+
 /**
  * Círculo azul do bloqueio: aparece colado na rede, na frente de onde sai o ataque
  * adversário, para o humano que pode bloquear. Segurando K/J ele fica mais forte.
  */
-function BlockRing() {
+function BlockRing({ n }: { n: number }) {
   const ring = useRef<THREE.Mesh>(null)
   const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#3fa9ff', transparent: true, opacity: 0.8, depthWrite: false }), [])
   useFrame(() => {
@@ -169,18 +182,14 @@ function BlockRing() {
     if (!m) return
     m.visible = false
     if (!g || g.demo) return
-    for (const p of g.players) {
-      if (p.cpu || p.pad < 0) continue
-      const sp = blockSpot(g, p)
-      if (!sp) continue
-      const on = p.blockMode !== 'none'
-      m.visible = true
-      m.position.set(sp.x, 0.04, sp.z)
-      const k = on ? 1.15 : 1 + Math.sin(g.time * 9) * 0.08
-      m.scale.set(k, k, 1)
-      mat.opacity = on ? 0.95 : 0.65
-      break
-    }
+    const p = localHuman(g, n), sp = p && blockSpot(g, p)
+    if (!p || !sp) return
+    const on = p.blockMode !== 'none'
+    m.visible = true
+    m.position.set(sp.x, 0.04, sp.z)
+    const k = on ? 1.15 : 1 + Math.sin(g.time * 9) * 0.08
+    m.scale.set(k, k, 1)
+    mat.opacity = on ? 0.95 : 0.65
   })
   return (
     <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4} visible={false} material={mat}>
@@ -193,7 +202,7 @@ function BlockRing() {
  * Alvo do golpe: onde o humano está mandando a bola (move com o direcional enquanto
  * carrega a força). Cor da força: amarelo → vermelho.
  */
-function AimTarget() {
+function AimTarget({ n }: { n: number }) {
   const grp = useRef<THREE.Group>(null)
   const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.95, depthWrite: false, depthTest: false }), [])
   const yel = useMemo(() => new THREE.Color('#ffd23f'), [])
@@ -204,15 +213,13 @@ function AimTarget() {
     if (!m) return
     m.visible = false
     if (!g || g.demo || g.phase !== 'play') return
-    for (const p of g.players) {
-      if (p.cpu || p.pad < 0 || p.tgtSerial !== g.touchSerial || p.intent === 'none' || p.intentSerial !== g.touchSerial) continue
-      m.visible = true
-      m.position.set(p.tgtX, 0.05, p.tgtZ)
-      const k = 1 + Math.sin(g.time * 10) * 0.06
-      m.scale.set(k, 1, k)
-      mat.color.copy(yel).lerp(red, p.charge)
-      break
-    }
+    const p = localHuman(g, n)
+    if (!p || p.tgtSerial !== g.touchSerial || p.intent === 'none' || p.intentSerial !== g.touchSerial) return
+    m.visible = true
+    m.position.set(p.tgtX, 0.05, p.tgtZ)
+    const k = 1 + Math.sin(g.time * 10) * 0.06
+    m.scale.set(k, 1, k)
+    mat.color.copy(yel).lerp(red, p.charge)
   })
   return (
     <group ref={grp} visible={false}>

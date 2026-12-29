@@ -1,3 +1,5 @@
+import type { Gait } from './gait'
+import type { MoveStyle } from './pose'
 import type { Pose, Rig } from './rig'
 import type { Rules } from './constants'
 import type { AltState } from './altinha'
@@ -108,6 +110,19 @@ export interface Anim {
   split: number
   air: number
   landT: number
+  /** pés plantados na areia (gait.ts) */
+  gait: Gait
+  /** 0..1: armada do Shark · saltinho de comemoração (as pernas seguem a pose) */
+  gather: number
+  /** jeito de cada um se mexer (pose.ts › STYLES) */
+  style: MoveStyle
+  /** 0..1: mãos apoiadas nos joelhos */
+  knees: number
+  /** quanto falta para saltar (s; 9 = nenhum salto à vista) */
+  load: number
+  /** pé indo até a bola no passe de chapa: peso e ponto (x/z em relação ao jogador) */
+  pass: { w: number; x: number; y: number; z: number }
+  hop: number
   action: Action
   actW: number
   /** 0..1: quanto a perna da chapa sobe para alcançar a bola */
@@ -279,6 +294,8 @@ export interface ServeState {
   /** CPU: quando saca e com que força */
   cpuAt: number
   cpuPower: number
+  /** faixa da quadra (z) que a CPU escolheu: a mira anda até lá à vista de todos */
+  cpuZ: number
 }
 
 export type GameEvent =

@@ -7,6 +7,7 @@ import { resetInput, type CtrlBasis, type Device } from './input'
 import { clearReplay, onPointForReplay, replay } from './replay'
 import { N, say, stopNarrator } from './narrator'
 import { arenaById } from './arenas'
+import { STYLES } from './pose'
 import { bumpStats } from './stats'
 import type { Difficulty, Game, GameEvent, Mode } from './types'
 
@@ -262,6 +263,11 @@ export function startSession(mode: Mode, diff: Difficulty, demo = false, cfg?: M
   const g = createGame(mode, diff, demo ? { demo, emit: handleEvent, wind } : { wind, ...m, demo: false, emit: handleEvent })
   booting = false
   session.g = g
+  // cada personagem com o seu jeito de se mexer
+  {
+    const h = useHud.getState(), cs = matchChars(h.chars, g.players.length)
+    for (const p of g.players) p.anim.style = STYLES[(p.id >= 4 ? h.extras[p.id - 4]?.id : undefined) ?? cs[p.id % cs.length]] ?? p.anim.style
+  }
   session.devices = demo ? [] : m.devices ?? defaultDevices(g.players.map((p) => p.pad), mode)
   streak = { team: -1, n: 0 }
   ended = false

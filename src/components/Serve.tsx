@@ -1,7 +1,7 @@
 /**
  * Saque no montinho — visual provisório (estrutura; a arte final fica com a parte gráfica):
  *  - montinho de areia onde a bola fica, que se desmancha com o chute;
- *  - alvo no campo adversário enquanto o humano mira/carrega a força
+ *  - alvo no campo adversário enquanto quem saca (jogador ou CPU) mira/carrega a força
  *    (mostra onde a força atual leva a bola: vermelho = rede ou fora).
  */
 import { useMemo, useRef } from 'react'
@@ -41,9 +41,9 @@ export function ServeMound() {
       m.scale.set((1 + f * 0.8) * wide, (SERVE.mound / 0.42) * Math.max(0.05, 1 - f), (1 + f * 0.8) * wide)
     }
 
-    // alvo da mira (só para humano sacando)
+    // alvo da mira: do jogador e da CPU (na demonstração do menu não aparece)
     const srv = g.players[g.serverId]
-    const show = waiting && !!srv && !srv.cpu && srv.pad >= 0 && (s.stage === 'aim' || s.stage === 'charge' || s.stage === 'runup')
+    const show = waiting && !!srv && !g.demo && (s.stage === 'aim' || s.stage === 'charge' || s.stage === 'runup')
     a.visible = show
     if (!show) return
     const dir = teamDir(srv.team)

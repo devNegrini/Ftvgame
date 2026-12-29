@@ -3,9 +3,10 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { COURT } from '../game/constants'
 import { useHud } from '../game/store'
+import { Parasol } from './BeachProps'
 import { session } from '../game/session'
 import type { GameEvent } from '../game/types'
-import { addSandDetail } from '../game/sandDetail'
+import { addSandDetail, cloudShade } from '../game/sandDetail'
 import { arenaById } from '../game/arenas'
 
 /** tema da arena atual */
@@ -164,7 +165,7 @@ export function Sea() {
             col += uSpec * spec;
             // espuma da arrebentação e linhas de onda chegando
             float edge = vShore + 0.012 * sin(vW.x * 0.6 + uTime * 1.3) + 0.008 * sin(vW.x * 1.7 - uTime * 0.9);
-            float foam = smoothstep(0.955, 0.99, edge);
+            float foam = smoothstep(0.962 + 0.012 * sin(vW.x * 0.23 + uTime * 0.35) + 0.008 * sin(vW.x * 0.9 - uTime * 0.6), 0.993, edge);
             float lines = smoothstep(0.93, 1.0, sin(vShore * 60.0 - uTime * 1.6 + sin(vW.x * 0.3) * 1.5) * 0.5 + 0.5) * smoothstep(0.8, 0.95, vShore);
             col = mix(col, vec3(0.94, 0.97, 1.0) * uFoam, clamp(foam * 0.9 + lines * 0.28, 0.0, 1.0));
             gl_FragColor = vec4(col, 1.0);
@@ -190,6 +191,75 @@ export function Sea() {
   }, [mat, th])
   useFrame((s) => { mat.uniforms.uTime.value = s.clock.elapsedTime })
   return <mesh geometry={geo} material={mat} position={[0, -0.12, -93]} />
+}
+
+/**
+ * Espraiado: a lâmina de água que sobe a areia e recua. A frente ondula e cada trecho da praia tem o seu tempo;
+ * a areia que ela molhou fica escura e brilhante e vai secando.
+ */
+function Swash() {
+  const th = useArena()
+  const mat = useMemo(() => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -3,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      uTime: { value: 0 }, uWater: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uFoam: { value: 1 }, uWet: { value: new THREE.Color('#5d4526') },
+    }]),
+    vertexShader: `varying vec3 vW;
+      #include <fog_pars_vertex>
+      void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `uniform float uTime; uniform vec3 uWater; uniform vec3 uSky; uniform float uFoam; uniform vec3 uWet; varying vec3 vW;
+      #include <fog_pars_fragment>
+      float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+      // até onde a água chega em x no instante t (z do mundo): sobe rápido e volta devagar
+      float front(float x, float t){
+        float c = fract(t * 0.14 + n2(vec2(x * 0.045, 3.0)) * 0.9);
+        float up = c < 0.35 ? sin(c / 0.35 * 1.5708) : 0.5 + 0.5 * cos((c - 0.35) / 0.65 * 3.1416);
+        return -18.2 + up * (2.1 + 1.0 * n2(vec2(x * 0.11, 9.0))) + 0.35 * (n2(vec2(x * 0.5, t * 0.15)) - 0.5) + 0.12 * (n2(vec2(x * 1.9, t * 0.4)) - 0.5);
+      }
+      void main(){
+        float f = front(vW.x, uTime), d = f - vW.z;               // > 0 dentro da água
+        float topo = -18.2 + 2.1 + 1.0 * n2(vec2(vW.x * 0.11, 9.0)); // marca mais alta que a onda alcança
+        float wet = smoothstep(topo + 0.25, topo - 0.5, vW.z) * 0.42;
+        float inside = smoothstep(0.0, 0.05, d);
+        float lace = n2(vW.xz * 5.5 + vec2(0.0, uTime * 0.25)) * 0.6 + n2(vW.xz * 13.0) * 0.4;
+        float edge = exp(-pow((d - 0.1) / 0.13, 2.0));
+        float foam = clamp(edge * (0.55 + 0.6 * lace) + inside * smoothstep(0.62, 0.78, lace) * exp(-d * 0.9) * 0.8, 0.0, 1.0);
+        vec3 V = normalize(cameraPosition - vW);
+        float F = 0.04 + 0.7 * pow(1.0 - max(V.y, 0.0), 4.0);
+        float depth = clamp(d * 0.28, 0.0, 0.75);
+        vec3 film = mix(uWater, uSky, F);
+        vec3 col = mix(mix(uWet, uSky, F * 0.55), film, inside);
+        float a = mix(wet, 0.3 + depth * 0.7, inside);
+        // perto do mar ela se funde com a espuma da arrebentação (mesma cor do fim do mar), sem linha reta
+        float sea = smoothstep(-17.1 + 0.9 * n2(vec2(vW.x * 0.35, uTime * 0.12)), -18.0, vW.z) * inside;
+        foam = max(foam, sea * (0.72 + 0.2 * smoothstep(-18.0, -18.5, vW.z)) + sea * lace * 0.12);
+        col = mix(col, vec3(0.94, 0.97, 1.0) * uFoam, foam); a = max(a, max(foam * 0.95, sea));
+        a *= smoothstep(-19.0, -18.5, vW.z);
+        gl_FragColor = vec4(col, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  }), [])
+  useEffect(() => {
+    const k = THREE.MathUtils.clamp(th.light.sun / 3, 0, 1.15)
+    mat.uniforms.uWater.value.set(th.sea.shallow); mat.uniforms.uSky.value.set(th.sea.sky)
+    mat.uniforms.uFoam.value = THREE.MathUtils.clamp(0.16 + k * 0.84, 0.16, 1)
+    mat.uniforms.uWet.value.set('#5d4526').multiplyScalar(0.25 + 0.75 * Math.min(1, k))
+    // sombra de nuvem só com sol; céu sem nuvens ou noite: nada
+    cloudShade.value.y = th.light.sun > 1.2 && !th.flood ? 0.17 * THREE.MathUtils.clamp(th.sky.clouds, 0, 1) : 0
+    return () => { cloudShade.value.y = 0 }
+  }, [mat, th])
+  useFrame((s) => { mat.uniforms.uTime.value = s.clock.elapsedTime; cloudShade.value.x = s.clock.elapsedTime })
+  return (
+    <mesh material={mat} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, -16.4]}>
+      <planeGeometry args={[400, 5.2]} />
+    </mesh>
+  )
 }
 
 /* ------------------------------- areia ------------------------------- */
@@ -257,9 +327,11 @@ export function Sand() {
   return (
     <group>
       <mesh geometry={terrain} receiveShadow>
-        <meshStandardMaterial map={sets.dunes.map} normalMap={sets.dunes.normalMap} normalScale={new THREE.Vector2(1.1, 1.1)}
-          vertexColors roughness={0.96} color={th.sand} />
+        <meshStandardMaterial map={sets.dunes.map} normalMap={sets.dunes.normalMap} normalScale={new THREE.Vector2(0.9, 0.9)}
+          vertexColors roughness={0.96} color={th.sand}
+          onUpdate={(m: THREE.MeshStandardMaterial) => { if (!m.userData.areia) { m.userData.areia = true; addSandDetail(m, { x: 1, z: 1 }, 0); m.needsUpdate = true } }} />
       </mesh>
+      <Swash />
       {/* areia molhada brilhante na beira d'água */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, -16.6]}>
         <planeGeometry args={[400, 2.6]} />
@@ -509,40 +581,19 @@ function Palm({ position, scale = 1, rotY = 0, lean = 0.08 }: { position: [numbe
   )
 }
 
-function Umbrella({ position, colors }: { position: [number, number, number]; colors: [string, string] }) {
-  const stripes = useMemo(() => {
-    const t = makeStripes(colors[0], colors[1], 2)
-    t.wrapS = THREE.RepeatWrapping
-    t.rotation = Math.PI / 2
-    t.repeat.set(1, 8)
-    return t
-  }, [colors])
-  return (
-    <group position={position} rotation={[0, 0, 0.12]}>
-      <mesh position={[0, 1.3, 0]} castShadow>
-        <cylinderGeometry args={[0.03, 0.03, 2.6, 10]} />
-        <meshStandardMaterial color="#eeeeee" metalness={0.5} roughness={0.35} />
-      </mesh>
-      <mesh position={[0, 2.5, 0]} castShadow>
-        <coneGeometry args={[1.8, 0.6, 32, 1, true]} />
-        <meshStandardMaterial map={stripes} side={THREE.DoubleSide} roughness={0.8} />
-      </mesh>
-    </group>
-  )
-}
-
+const RED: [string, string] = ['#e63946', '#f8f5ee'], YELLOW: [string, string] = ['#ffd23f', '#2a7fd4']
 export function Props() {
   return (
     <group>
-      <Palm position={[-14, 0.1, -7]} scale={1.05} lean={0.1} rotY={0.4} />
+      <Palm position={[-17.6, 0.1, -12.6]} scale={1.05} lean={0.1} rotY={0.4} />
       <Palm position={[-10.5, 0.1, -11]} scale={0.95} lean={-0.07} />
-      <Palm position={[12.5, 0.1, -8]} scale={1.1} lean={-0.1} rotY={2.2} />
-      <Palm position={[16.5, 0.1, -4]} scale={0.9} lean={0.07} />
+      <Palm position={[18.2, 0.1, -9.4]} scale={1.1} lean={-0.1} rotY={2.2} />
+      <Palm position={[22.5, 0.1, -2.6]} scale={0.9} lean={0.07} />
       <Palm position={[1.5, 0.05, -14]} scale={1.0} lean={0.06} rotY={1.2} />
       <Palm position={[-20, 0.2, -2]} scale={1.0} lean={0.08} />
       <Palm position={[22, 0.2, -10]} scale={1.1} lean={-0.08} />
-      <Umbrella position={[-12.5, 0.15, -3]} colors={['#e63946', '#f8f8f8']} />
-      <Umbrella position={[14, 0.15, -2.5]} colors={['#ffd23f', '#2a7fd4']} />
+      <Parasol position={[-16.6, 0.15, -5.6]} colors={RED} r={1.75} h={2.6} />
+      <Parasol position={[18.6, 0.15, -5.4]} colors={YELLOW} r={1.75} h={2.6} rot={0.5} />
       {/* toalha e prancha */}
       <mesh position={[-11.2, 0.16, -1.2]} rotation={[-Math.PI / 2, 0, 0.3]} receiveShadow>
         <planeGeometry args={[1.8, 0.9]} />

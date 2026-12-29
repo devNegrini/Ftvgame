@@ -16,6 +16,7 @@ import { ALT } from '../game/altinha'
 import { clearEdges, consumeAnyGpEdge, consumeEdge, consumeTouchEdge, GP, readHuman } from '../game/input'
 import { clientTick, hostTick } from '../game/net'
 import { maybeStartReplay, recordFrame, replay, skipReplay, stepReplay } from '../game/replay'
+import { smoothBeforeLast, smoothBegin, smoothDraw, smoothReset } from '../game/smooth'
 import { useHud } from '../game/store'
 import { Gym } from './Gym'
 import { GymDressing } from './GymDressing'
@@ -26,6 +27,7 @@ import { isTouch } from '../game/touch'
 import { MiniTarget } from './MiniTarget'
 import type { GameEvent } from '../game/types'
 import { Ambience } from './Ambience'
+import { Confetti } from './Party'
 import { setSandBump } from '../game/sandDetail'
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -45,6 +47,8 @@ function GameLoop() {
     if (hud.screen !== 'game') { clearEdges(); return }
     // até 0,1 s por quadro: com fps baixo o jogo continua na velocidade certa (não fica em câmera lenta)
     let dt = Math.min(delta, 0.1)
+    // o quadro anterior foi desenhado entre dois passos: volta ao estado verdadeiro
+    smoothBegin(g)
     // replay em câmera lenta: motor pausado, quadros gravados tocando (Espaço/Enter/F/A pulam)
     if (replay.active) {
       if (consumeEdge('Space') || consumeEdge('Enter') || consumeEdge('KeyK') || consumeEdge('KeyF') || consumeAnyGpEdge(GP.A) || consumeTouchEdge()) skipReplay()
@@ -64,12 +68,16 @@ function GameLoop() {
       })
     }
     clearEdges()
-    if (g.hitStop > 0) { g.hitStop -= dt; hostTick(dt); return }
+    if (g.hitStop > 0) { g.hitStop -= dt; hostTick(dt); smoothDraw(g, g.acc / FIXED_DT); return }
     g.acc += dt
-    while (g.acc >= FIXED_DT) { stepGame(g, FIXED_DT); g.acc -= FIXED_DT }
+    while (g.acc >= FIXED_DT) {
+      if (g.acc < 2 * FIXED_DT) smoothBeforeLast(g)
+      stepGame(g, FIXED_DT); g.acc -= FIXED_DT
+    }
     recordFrame(g)
-    if (maybeStartReplay(g)) hud.set({ replay: true })
+    if (maybeStartReplay(g)) { hud.set({ replay: true }); smoothReset() }
     hostTick(dt)
+    if (!replay.active) smoothDraw(g, g.acc / FIXED_DT)
   }, -2)
   return null
 }
@@ -482,6 +490,7 @@ function SceneCanvas({ dpr }: { dpr: number }) {
       <SandMarks />
       <Puffs />
       <HitRings />
+      <Confetti />
       <Graphics />
       <GameLoop />
       <CameraRig />

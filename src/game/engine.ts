@@ -45,7 +45,7 @@ function newPlayer(id: number, team: 0 | 1, slot: number): Player {
 }
 
 function newServe(): ServeState {
-  return { stage: 'setup', t: 0, aimZ: 0, power: 0, pdir: 1, moundX: 0, moundZ: 0, startX: 0, startZ: 0, kind: 'forte', cpuAt: 1, cpuPower: 0.65 }
+  return { stage: 'setup', t: 0, aimZ: 0, power: 0, pdir: 1, moundX: 0, moundZ: 0, startX: 0, startZ: 0, kind: 'forte', cpuAt: 1, cpuPower: 0.65, cpuZ: 0 }
 }
 
 /** CPU: desvio da força do saque por dificuldade (erra na rede / fora) */
@@ -222,7 +222,7 @@ function setupServe(g: Game, srv: Player) {
   // corrida: de trás e de leve pelo lado; a bola fica do lado da perna de chute (perna 0)
   s.startX = s.moundX - dir * SERVE.runDist
   s.startZ = s.moundZ + dir * 0.9
-  s.cpuAt = 0.15 + Math.random() * 0.3
+  s.cpuAt = SERVE.cpuAim[0] + Math.random() * (SERVE.cpuAim[1] - SERVE.cpuAim[0])
   s.cpuPower = clamp(0.66 + randn() * SERVE_SIGMA[g.diff], 0, 1)
   srv.x = s.startX
   srv.z = s.startZ
@@ -245,7 +245,7 @@ const kickSpot = (s: ServeState, dir: number) => ({ x: s.moundX - dir * 0.55, z:
  * Máquina do saque (futevôlei, fase 'ready'):
  * setup → aim (mira com o direcional) → charge (barra de força vai e volta)
  * → runup (corre até a bola) → chute → fase 'play'.
- * Humano: aperta e segura TOCAR para a barra de força, solta para chutar. CPU: escolhe mira e força.
+ * Humano: aperta e segura TOCAR para a barra de força, solta para chutar. CPU: os mesmos passos, na mesma velocidade.
  */
 function updateServe(g: Game, dt: number) {
   const s = g.serve
@@ -265,7 +265,10 @@ function updateServe(g: Game, dt: number) {
     p.z = s.startZ
   }
   if (s.stage === 'setup') {
-    if (s.t >= SERVE.setup) { s.stage = 'aim'; s.t = 0 }
+    if (s.t >= SERVE.setup) {
+      s.stage = 'aim'; s.t = 0
+      if (!human) s.cpuZ = clamp(gapZ(g, p.team, 1.0) * 0.9, -lim, lim)
+    }
     return
   }
   if (s.stage === 'aim' || s.stage === 'charge') {
@@ -279,11 +282,14 @@ function updateServe(g: Game, dt: number) {
         // segurar carrega e soltar chuta (um 2º aperto também chuta)
         if (press || (!inp.hold && s.t > 0.12)) { s.stage = 'runup'; s.t = 0 }
       }
-    } else if (s.t >= s.cpuAt) {
-      s.aimZ = clamp(gapZ(g, p.team, 1.0) * 0.9, -lim, lim)
-      s.power = s.cpuPower
-      s.stage = 'runup'
-      s.t = 0
+    } else if (s.stage === 'aim') {
+      // CPU saca como um jogador: leva a mira até a faixa escolhida, carrega a força e corre
+      const d = s.cpuZ - s.aimZ
+      s.aimZ += Math.sign(d) * Math.min(Math.abs(d), 4.5 * dt)
+      if (s.t >= s.cpuAt && Math.abs(d) < 0.05) { s.stage = 'charge'; s.t = 0; s.power = 0 }
+    } else {
+      s.power = Math.min(s.cpuPower, s.power + SERVE.meter * dt)
+      if (s.power >= s.cpuPower) { s.stage = 'runup'; s.t = 0 }
     }
     return
   }
@@ -667,9 +673,15 @@ function steerAim(g: Game, p: Player, dt: number) {
     p.tgtX = dir * clamp(dd + p.aimX * dir * (p.short ? 0.6 : 1.5), d0, d1)
     p.tgtZ = clamp(p.aimZ * 2.5, -COURT.halfD + 0.3, COURT.halfD - 0.3)
   }
+  moveAim(p, p.aimX, p.aimZ, dt)
+}
+
+/** anda com o alvo dentro da faixa do golpe (o convidado do online usa a mesma conta para prever o dele) */
+export function moveAim(p: Player, mx: number, mz: number, dt: number) {
+  const dir = teamDir(p.team), [d0, d1] = aimRange(p)
   const sp = CHARGE.aimSpeed * (1 - CHARGE.aimLoss * p.charge)
-  p.tgtX = dir * clamp((p.tgtX + p.aimX * sp * dt) * dir, d0, d1)
-  p.tgtZ = clamp(p.tgtZ + p.aimZ * sp * dt, -COURT.halfD + 0.3, COURT.halfD - 0.3)
+  p.tgtX = dir * clamp((p.tgtX + mx * sp * dt) * dir, d0, d1)
+  p.tgtZ = clamp(p.tgtZ + mz * sp * dt, -COURT.halfD + 0.3, COURT.halfD - 0.3)
 }
 
 /** qualidade do segurar e soltar no contato (pela hora em que LEVANTAR/MANDAR foi solto) */

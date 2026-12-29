@@ -7,6 +7,9 @@ import * as THREE from 'three'
  *    (bump por derivadas da altura) e tom um pouco mais escuro, que se desfaz perto das bordas.
  * Custo: alguns ruídos de valor por pixel, sem texturas extras (ok para GPU integrada).
  */
+/** sombras de nuvens passando: x = tempo (s), y = força (0 = sem nuvens, à noite ou no ginásio) */
+export const cloudShade = { value: new THREE.Vector2(0, 0) }
+
 const mats = new Set<THREE.MeshStandardMaterial>()
 let bump = false
 
@@ -28,6 +31,7 @@ export function addSandDetail(m: THREE.MeshStandardMaterial, half: { x: number; 
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uSandHalf = { value: new THREE.Vector2(half.x, half.z) }
     sh.uniforms.uSandK = { value: strength }
+    sh.uniforms.uNuvem = cloudShade
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSandW;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvSandW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
@@ -36,6 +40,7 @@ export function addSandDetail(m: THREE.MeshStandardMaterial, half: { x: number; 
         varying vec3 vSandW;
         uniform vec2 uSandHalf;
         uniform float uSandK;
+        uniform vec2 uNuvem;
         float sHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float sNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -64,6 +69,12 @@ export function addSandDetail(m: THREE.MeshStandardMaterial, half: { x: number; 
           vec2 sp = vSandW.xz;
           float mottle = sNoise(sp * 0.33) * 0.6 + sNoise(sp * 0.95 + 11.0) * 0.4;
           diffuseColor.rgb *= mix(0.93, 1.05, mottle);
+          if (uNuvem.y > 0.0) {
+            vec2 np = sp * 0.055 + vec2(uNuvem.x * 0.035, uNuvem.x * 0.012);
+            float nv = sNoise(np) * 0.7 + sNoise(np * 2.3 + 5.0) * 0.3;
+            diffuseColor.rgb *= 1.0 - uNuvem.y * smoothstep(0.52, 0.74, nv) * vec3(1.0, 0.92, 0.8);
+          }
+          #ifndef SAND_FAR
           // areia revolvida: mais escura nos buracos, levemente mais quente
           float court = sCourt(sp) * uSandK;
           float trod = sTrod(sp);
@@ -79,9 +90,10 @@ export function addSandDetail(m: THREE.MeshStandardMaterial, half: { x: number; 
           float gr = sGrainFade(sp, 38.0);
           diffuseColor.rgb *= 1.0 + gr * (sNoise(sp * 38.0) - 0.5) * 0.09;
           #endif
+          #endif
         }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        #ifdef SAND_BUMP
+        #if defined(SAND_BUMP) && !defined(SAND_FAR)
         {
           vec2 sp = vSandW.xz;
           float court = sCourt(sp) * uSandK;
@@ -96,7 +108,9 @@ export function addSandDetail(m: THREE.MeshStandardMaterial, half: { x: number; 
         }
         #endif`)
   }
-  m.customProgramCacheKey = () => 'areia-detalhe-v4'
+  m.customProgramCacheKey = () => 'areia-detalhe-v5'
+  // fora da quadra (strength 0) só a variação de tom: o terreno cobre quase a tela toda e o resto não apareceria
+  if (strength <= 0) m.defines = { ...(m.defines ?? {}), SAND_FAR: '' }
   mats.add(m)
   applyBump(m)
   m.addEventListener('dispose', () => mats.delete(m))

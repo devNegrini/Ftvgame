@@ -196,7 +196,8 @@ export const TEAM_SIZE = 2
  *  - mound: altura do montinho · back: distância da bola atrás da linha de fundo
  *  - meter: velocidade da barra de força (vai e volta) · good: faixa que entra
  */
-export const SERVE = { setup: 0.3, runup: 0.42, mound: 0.1, back: 0.5, runDist: 2.4, meter: 0.92, good: [0.45, 0.88] as [number, number] }
+/** cpuAim: quanto a CPU mira antes de carregar (s): dá tempo de a câmera chegar atrás dela e de ler o saque */
+export const SERVE = { setup: 0.3, cpuAim: [1.0, 1.3] as [number, number], runup: 0.42, mound: 0.1, back: 0.5, runDist: 2.4, meter: 0.92, good: [0.45, 0.88] as [number, number] }
 /** distância mínima entre parceiros (não se atravessam) */
 export const MATE_GAP = 0.75
 export const TEAMS = [

@@ -153,6 +153,8 @@ export function Lineup() {
       const pop = 1 - Math.pow(1 - c.enter, 3)
       // postura de espera: respiração, braços soltos; o ativo fica em base de jogo
       const br = Math.sin(t * 2.2 + k * 1.3)
+      // troca o peso de perna devagar e, de vez em quando, inclina a cabeça: cada um no seu tempo
+      const sway = Math.sin(t * 0.7 + k * 2.1), nod = Math.max(0, Math.sin(t * 0.43 + k * 1.7) - 0.75) * 4
       pose.hipsY = -0.02 - 0.04 * s + 0.01 * br
       pose.hipsX = 0.04 * s
       pose.spineX = 0.06 + 0.06 * s + 0.015 * br
@@ -164,6 +166,9 @@ export function Lineup() {
       pose.hipsZ = pose.spineZ = 0
       const art = ART_POSE[CHARACTERS[k].id]
       if (art) { pose.hipsY = 0.004 * br; pose.hipsX = 0; pose.spineX = 0.02 + 0.012 * br; pose.neckX = -0.02; art(pose, br) }
+      pose.hipsZ += 0.022 * sway; pose.spineZ -= 0.03 * sway; pose.spineY = 0.05 * Math.sin(t * 0.5 + k)
+      pose.neckX += 0.07 * nod
+      if (CHARACTERS[k].id === 'pedrao') { setArm(pose, 0, 0.03, 0.72 + 0.05 * Math.sin(t * 5.2) * (0.4 + nod), 0.89, -1.45 + 0.13 * Math.sin(t * 5.2) * (0.4 + nod)) } // acena
       applyPose(c.rig, pose)
       const face = (L.portrait ? (slot < 2 ? 1 : -1) : slot % 2 === 0 ? 1 : -1) * 0.22
       const z = o ? LINEUP_Z + 0.55 * s : LINEUP_Z - BACK + STEP * s

@@ -8,6 +8,7 @@
  * PlayerModel, Ball) continua lendo de lá sem saber que é replay. No fim, o ponto
  * segue de onde parou (fase 'point') e o próximo saque reposiciona tudo.
  */
+import { readContacts } from './pose'
 import { boneList } from './rig'
 import type { Game } from './types'
 
@@ -68,14 +69,33 @@ export function encodeFrame(g: Game) {
   return data
 }
 
-/** escreve no estado do jogo o quadro gravado mais próximo do instante t */
+const lerpBuf = { d: new Float32Array(0) }
+/** escreve no estado do jogo o instante t, entre os dois quadros gravados mais próximos (liso em câmera lenta) */
 function applyFrame(g: Game, t: number) {
   const fr = replay.frames
   if (!fr.length) return
   let lo = 0, hi = fr.length - 1
   while (lo < hi) { const m = (lo + hi) >> 1; if (fr[m].t < t) lo = m + 1; else hi = m }
-  const d = fr[lo].data
+  let d = fr[lo].data
   if (d.length !== BSIZE + g.players.length * PSIZE) return
+  const f0 = fr[lo - 1]
+  if (f0 && f0.data.length === d.length && t < fr[lo].t) {
+    const k = Math.max(0, (t - f0.t) / (fr[lo].t - f0.t || 1)), a = f0.data
+    // bola ou jogador que mudou de lugar de repente: sem meio-termo
+    if (Math.hypot(d[0] - a[0], d[2] - a[2]) < 2) {
+      if (lerpBuf.d.length !== d.length) lerpBuf.d = new Float32Array(d.length)
+      const out = lerpBuf.d
+      for (let i = 0; i < d.length; i++) out[i] = a[i] + (d[i] - a[i]) * k
+      for (let p = 0, o = BSIZE + 3; p < g.players.length; p++, o += 3) for (let i = 0; i < BONES; i++, o += 7) {
+        const s = a[o + 3] * d[o + 3] + a[o + 4] * d[o + 4] + a[o + 5] * d[o + 5] + a[o + 6] * d[o + 6] < 0 ? -1 : 1
+        let len = 0
+        for (let j = 3; j < 7; j++) { out[o + j] = a[o + j] + (d[o + j] * s - a[o + j]) * k; len += out[o + j] ** 2 }
+        len = Math.sqrt(len) || 1
+        for (let j = 3; j < 7; j++) out[o + j] /= len
+      }
+      d = out
+    }
+  }
   const b = g.ball
   b.x = d[0]; b.y = d[1]; b.z = d[2]; b.vx = d[3]; b.vy = d[4]; b.vz = d[5]; b.power = d[6]
   let o = BSIZE
@@ -88,6 +108,7 @@ function applyFrame(g: Game, t: number) {
       o += 7
     }
     p.anim.rig.root.updateMatrixWorld(true)
+    readContacts(p.anim)
   }
 }
 

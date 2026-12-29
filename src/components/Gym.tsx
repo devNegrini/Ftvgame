@@ -16,6 +16,7 @@ import { useHud } from '../game/store'
 import { ARENAS, arenaById } from '../game/arenas'
 import { charById } from '../game/characters'
 import type { GameEvent } from '../game/types'
+import { FAN_GLSL } from '../game/fanShader'
 import { addSandDetail } from '../game/sandDetail'
 import { makeAcoustic, makeConcrete, makeLedBoard, makePadding, makeParquet, makeSand } from '../game/proctex'
 
@@ -158,7 +159,7 @@ function Crowd({ list }: { list: ReturnType<typeof seats> }) {
     vertexShader: `
       attribute vec3 aPos; attribute float aVar; attribute float aSeed; attribute float aTeam;
       uniform float uTime; uniform vec2 uCheer; uniform float uWave;
-      varying vec2 vUv; varying float vShade;
+      varying vec2 vUv; varying float vShade; varying vec4 vFan;
       #include <fog_pars_vertex>
       void main(){
         float t0 = aTeam < 0.5 ? uCheer.x : uCheer.y;
@@ -179,16 +180,23 @@ function Crowd({ list }: { list: ReturnType<typeof seats> }) {
         vec3 wp = aPos + right * (position.x * 1.05 * s + sway) + vec3(0.0, (position.y * 2.1 + base) * s + hop, 0.0) - fwd * 0.05;
         vUv = vec2((aVar + uv.x) / 12.0, (2.0 - frame + uv.y) / 3.0);
         vShade = 0.86 + 0.14 * fract(aSeed * 7.3);
+        vFan = vec4(aVar, aSeed, aTeam, position.y);
         vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform sampler2D map; uniform vec3 uTint; varying vec2 vUv; varying float vShade;
+      uniform sampler2D map; uniform vec3 uTint; varying vec2 vUv; varying float vShade; varying vec4 vFan;
       #include <fog_pars_fragment>
+      ${FAN_GLSL}
       void main(){
         vec4 c = texture2D(map, vUv);
         if (c.a < 0.5) discard;
+        // torcida organizada: a maioria com a cor da dupla do seu lado, o resto com a roupa que tiver
+        float v = floor(vFan.x + 0.5);
+        vec3 time = vFan.z < 0.5 ? vec3(0.03, 0.17, 0.72) : vec3(0.95, 0.24, 0.02);
+        vec3 tint = fract(vFan.y * 5.9) < 0.62 ? time : fanColor(vFan.y * 7.13);
+        if (vFan.w > fanWaist(v) - 0.01) c.rgb = fanShirt(c.rgb, v, vFan.w, tint, step(0.55, fract(vFan.y * 3.7)));
         gl_FragColor = vec4(c.rgb * uTint * vShade, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -213,8 +221,60 @@ function Crowd({ list }: { list: ReturnType<typeof seats> }) {
     session.listeners.add(on)
     return () => { session.listeners.delete(on) }
   }, [mat])
-  useFrame((s) => { mat.uniforms.uTime.value = s.clock.elapsedTime })
+  useFrame((s) => {
+    const now = mat.uniforms.uTime.value = s.clock.elapsedTime
+    // fim de jogo: o lado de quem venceu não para de pular
+    const g = session.g
+    if (g && !g.demo && g.phase === 'over' && g.matchWinner !== null) {
+      const v = mat.uniforms.uCheer.value as THREE.Vector2, k = g.matchWinner === 0 ? 'x' : 'y'
+      if (now - v[k] > 2.5 || now < v[k]) v[k] = now
+    }
+  })
   return <mesh geometry={geo} material={mat} frustumCulled={false} />
+}
+
+/** flashes de câmera na arquibancada: piscam em alguns lugares no ataque forte, no ponto e no fim do jogo */
+function CameraFlashes({ list }: { list: ReturnType<typeof seats> }) {
+  const geo = useMemo(() => {
+    const fans = list.filter((s, i) => s.occupied && i % 4 === 0)
+    const g = new THREE.BufferGeometry(), P = new Float32Array(fans.length * 3), S = new Float32Array(fans.length)
+    fans.forEach((f, i) => { P[i * 3] = f.p.x; P[i * 3 + 1] = f.p.y + 0.55; P[i * 3 + 2] = f.p.z; S[i] = f.seed })
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(S, 1))
+    return g
+  }, [list])
+  const mat = useMemo(() => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    uniforms: { uT: { value: 0 }, uAmt: { value: 0 }, uH: { value: 800 } },
+    vertexShader: `attribute float aSeed; uniform float uT; uniform float uAmt; uniform float uH; varying float vK;
+      void main(){
+        float cyc = uT * (0.9 + aSeed * 0.8) + aSeed * 57.0, n = floor(cyc), f = fract(cyc);
+        float on = step(1.0 - uAmt, fract(sin(n * 12.9 + aSeed * 78.2) * 43758.5));
+        vK = on * exp(-f * 9.0);
+        vec4 mv = viewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv; gl_PointSize = vK > 0.02 ? uH * 2.1 / -mv.z * (0.6 + 0.6 * vK) : 0.0;
+      }`,
+    fragmentShader: `varying float vK;
+      void main(){ vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p); if (d > 1.0) discard;
+        float star = max(0.0, 1.0 - abs(p.x) * 14.0) + max(0.0, 1.0 - abs(p.y) * 14.0);
+        float a = (exp(-d * d * 14.0) * 2.4 + star * (1.0 - d) * 0.5) * vK;
+        gl_FragColor = vec4(vec3(0.92, 0.96, 1.0) * a, a); }`,
+  }), [])
+  const amt = useRef(0)
+  useEffect(() => {
+    const on = (e: GameEvent) => {
+      if (e.type === 'over') amt.current = 1.6
+      else if (e.type === 'point') amt.current = Math.max(amt.current, 0.55)
+      else if (e.type === 'hit' && e.power) amt.current = Math.max(amt.current, 0.4)
+    }
+    session.listeners.add(on)
+    return () => { session.listeners.delete(on) }
+  }, [])
+  useFrame((s, dt) => {
+    amt.current = Math.max(0, amt.current - Math.min(dt, 0.05) * (amt.current > 0.6 ? 0.12 : 0.35))
+    mat.uniforms.uT.value = s.clock.elapsedTime; mat.uniforms.uH.value = s.size.height * s.viewport.dpr
+    mat.uniforms.uAmt.value = Math.min(0.5, 0.012 + amt.current * 0.4)
+  })
+  return <points geometry={geo} material={mat} frustumCulled={false} renderOrder={5} />
 }
 
 /* ------------------------------ LED e telão ------------------------------ */
@@ -487,6 +547,7 @@ export function Gym() {
       <Bleachers concrete={t.concrete} />
       <Seats list={seatList} />
       <Crowd list={seatList} />
+      <CameraFlashes list={seatList} />
       <LedBoards />
     </group>
   )
