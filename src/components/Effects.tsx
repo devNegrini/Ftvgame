@@ -7,7 +7,8 @@ import { currentWind } from '../game/engine'
 import type { GameEvent } from '../game/types'
 import { makeDustPuff, makeMarks, makeRing, makeSoftDot } from '../game/proctex'
 
-const N = 220
+const N = 300
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
 const zero = new THREE.Matrix4().makeScale(0, 0, 0)
 
 /** Poeira de areia, faíscas de impacto e explosão do Shark Attack (partículas suaves). */
@@ -30,7 +31,7 @@ export function Puffs() {
   type SpawnOpt = { color: string; speed: number; up: number; size: number; life: number; gravity: number; spreadZ?: number; drag?: number; grow?: number; dirX?: number; dirZ?: number; alpha?: number; glow?: boolean }
   const spawnRef = useRef<((n: number, x: number, y: number, o: SpawnOpt, z?: number) => void) | null>(null)
   /** passadas: fase da corrida e velocidade anterior de cada jogador (poeira dos pés e da freada) */
-  const feet = useRef(Array.from({ length: 12 }, () => ({ last: 0, sp: 0, skid: 0 })))
+  const feet = useRef(Array.from({ length: 12 }, () => ({ last: 0, sp: 0, skid: 0, air: [false, false] })))
 
   useEffect(() => {
     type Opt = SpawnOpt
@@ -104,10 +105,14 @@ export function Puffs() {
         if (!f) return
         const sp = Math.hypot(p.vx, p.vz)
         const ph = p.anim.phase
-        if (p.onGround && sp > 3.2 && Math.floor(ph / Math.PI) !== Math.floor(f.last / Math.PI)) {
-          const nx = p.vx / sp, nz = p.vz / sp
-          const k2 = Math.min(1, (sp - 3.2) / 3)
-          spawn(3 + Math.round(3 * k2), p.x - nx * 0.15, 0.06, { color: '#e2c58c', speed: 0.6, up: 1.3 + k2, size: 0.045, life: 0.45, gravity: 11, drag: 1.2, spreadZ: 0.15, dirX: -nx * (1.2 + k2), dirZ: -nz * (1.2 + k2) }, p.z - nz * 0.15)
+        const gait = p.anim.gait, push = !session.remote ? gait.foot.findIndex((q, i) => q.air && !f.air[i]) : -1
+        const kick = session.remote ? Math.floor(ph / Math.PI) !== Math.floor(f.last / Math.PI) : push >= 0
+        f.air[0] = gait.foot[0].air; f.air[1] = gait.foot[1].air
+        if (p.onGround && sp > 2.4 && kick) {
+          const nx = p.vx / sp, nz = p.vz / sp, px = push >= 0 ? gait.foot[push].fx : p.x - nx * 0.15, pz = push >= 0 ? gait.foot[push].fz : p.z - nz * 0.15
+          const k2 = clamp01((sp - 2.4) / 3.4)
+          spawn(4 + Math.round(4 * k2), px, 0.05, { color: '#e2c58c', speed: 0.6, up: 1.3 + k2, size: 0.045, life: 0.45, gravity: 11, drag: 1.2, spreadZ: 0.15, dirX: -nx * (1.2 + k2), dirZ: -nz * (1.2 + k2) }, pz)
+          if (sp > 4.5) spawn(1, px, 0.08, { color: '#f0dcae', speed: 0.4, up: 0.35, size: 0.2, life: 0.6, gravity: 0.3, drag: 2.6, grow: 1, alpha: 0.26, spreadZ: 0.1, dirX: -nx * 0.7, dirZ: -nz * 0.7 }, pz)
         }
         f.skid = Math.max(0, f.skid - dt)
         if (p.onGround && f.sp - sp > 9 * dt * 2.2 && f.sp > 4 && f.skid <= 0) {
@@ -219,7 +224,7 @@ export function HitRings() {
   )
 }
 
-const MARK_N = 120
+const MARK_N = 300
 
 /** Marcas na areia: cratera onde a bola cai e pegadas dos jogadores (somem aos poucos). */
 export function SandMarks() {
@@ -231,7 +236,7 @@ export function SandMarks() {
   const maxLife = useRef(new Float32Array(MARK_N).fill(1))
   const cur = useRef(0)
   const dummy = useMemo(() => new THREE.Object3D(), [])
-  const step = useRef(Array.from({ length: 12 }, () => ({ last: 0 })))
+  const step = useRef(Array.from({ length: 12 }, () => ({ last: 0, plant: [false, false], x: 0, z: 0 })))
   const mat = useMemo(() => new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -240,7 +245,7 @@ export function SandMarks() {
     uniforms: { map: { value: atlas } },
     vertexShader: `
       attribute float aFade; attribute float aTile; varying vec2 vUv; varying float vFade;
-      void main(){ vUv = vec2((uv.x + aTile) * 0.5, uv.y); vFade = aFade;
+      void main(){ vUv = vec2((uv.x + aTile) / 3.0, uv.y); vFade = aFade;
         gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       uniform sampler2D map; varying vec2 vUv; varying float vFade;
@@ -255,14 +260,14 @@ export function SandMarks() {
     g.setAttribute('aTile', tile)
   }, [fade, tile])
 
-  const place = (x: number, z: number, size: number, rot: number, kind: 0 | 1, sec: number) => {
+  const place = (x: number, z: number, size: number, rot: number, kind: 0 | 1 | 2, sec: number) => {
     const mesh = ref.current
     if (!mesh) return
     const i = cur.current
     cur.current = (cur.current + 1) % MARK_N
     dummy.position.set(x, 0.02, z)
     dummy.rotation.set(-Math.PI / 2, 0, rot)
-    dummy.scale.set(size, kind ? size * 0.5 : size, 1)
+    dummy.scale.set(size, kind === 1 ? size * 0.5 : kind === 2 ? size * 0.8 : size, 1)
     dummy.updateMatrix()
     mesh.setMatrixAt(i, dummy.matrix)
     mesh.instanceMatrix.needsUpdate = true
@@ -292,7 +297,21 @@ export function SandMarks() {
         const st = step.current[k]
         const ph = p.anim.phase
         const sp = Math.hypot(p.vx, p.vz)
-        if (p.onGround && sp > 1.2 && Math.floor(ph / Math.PI) !== Math.floor(st.last / Math.PI)) {
+        // cada pé marca onde pisou (passo do motor); no online só chega a fase da corrida
+        const gait = p.anim.gait
+        if (!session.remote) for (let i = 0; i < 2; i++) {
+          const f = gait.foot[i], down = f.w > 0.5 && !f.air && f.adj < 0
+          if (down && !st.plant[i]) place(f.x + Math.sin(f.yaw) * 0.05, f.z + Math.cos(f.yaw) * 0.05, 0.36, f.yaw - Math.PI / 2, 1, 8)
+          st.plant[i] = down
+        }
+        // corpo escorregando na areia (mergulho, carrinho, queda do Shark): sulco contínuo
+        const pel = p.anim.c.pelvis
+        if (p.onGround && pel.y < 0.5 && Math.hypot(pel.x - st.x, pel.z - st.z) > 0.2) {
+          const d = Math.hypot(pel.x - st.x, pel.z - st.z)
+          if (d < 0.8 && sp > 0.35) place((pel.x + st.x) / 2, (pel.z + st.z) / 2, 0.62, Math.atan2(-(pel.z - st.z), pel.x - st.x), 2, 13)
+          st.x = pel.x; st.z = pel.z
+        } else if (pel.y >= 0.5) { st.x = pel.x; st.z = pel.z }
+        if (session.remote && p.onGround && sp > 1.2 && Math.floor(ph / Math.PI) !== Math.floor(st.last / Math.PI)) {
           const side = Math.floor(ph / Math.PI) % 2 ? 1 : -1
           const dir = Math.atan2(-p.vz, p.vx)
           const nx = p.vx / sp, nz = p.vz / sp

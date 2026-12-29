@@ -6,6 +6,8 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { BeachCrowd } from './BeachCrowd'
+import { BeachChairs, Parasol } from './BeachProps'
+import { duneHeight } from './World'
 
 const rnd = (() => {
   let s = 1234567
@@ -120,20 +122,14 @@ function Kiosk({ position, rot = 0, sign }: { position: [number, number, number]
 }
 
 /* ------------------------- cadeiras e guarda-sóis ------------------------- */
-function BeachSpot({ position, color, rot }: { position: [number, number, number]; color: string; rot: number }) {
-  return (
-    <group position={position} rotation={[0, rot, 0]}>
-      <mesh position={[0, 1.2, 0]}>
-        <cylinderGeometry args={[0.025, 0.025, 2.4, 6]} />
-        <meshStandardMaterial color="#eeeeee" />
-      </mesh>
-      <mesh position={[0, 2.3, 0]}>
-        <coneGeometry args={[1.3, 0.45, 16, 1, true]} />
-        <meshStandardMaterial color={color} side={THREE.DoubleSide} roughness={0.8} />
-      </mesh>
-    </group>
-  )
-}
+const SPOTS = [-30, -25, -8, -4, 5, 9, 26, 31].map((x, i) => {
+  const z = -12.6 - (i % 2) * 1.2, a = SHIRTS[i % SHIRTS.length]
+  return { x, z, rot: ((i % 3) - 1) * 0.3, colors: [a, a === '#f4f4f0' ? '#2a7fd4' : i % 3 === 2 && a !== '#ffd23f' ? '#ffd23f' : '#f6f3ea'] as [string, string] }
+})
+/** duas cadeiras debaixo de cada guarda-sol, viradas para a quadra */
+const SEATS = SPOTS.flatMap((s, i) => [-0.55, 0.5].map((d, k) => ({
+  x: s.x + d, y: duneHeight(s.x + d, s.z + 0.5) + 0.01, z: s.z + 0.5 + 0.12 * k, rot: (k ? -0.22 : 0.16) + s.rot * 0.5, color: SHIRTS[(i * 3 + k * 2 + 1) % SHIRTS.length],
+})))
 
 /* ------------------------------ bandeiras ------------------------------ */
 function Flag({ position, colors }: { position: [number, number, number]; colors: [string, string] }) {
@@ -268,9 +264,8 @@ export function Ambience() {
       <Crowd />
       <Kiosk position={[-19.5, 0.15, -9.5]} rot={0.35} sign="ÁGUA DE COCO" />
       <Kiosk position={[21, 0.15, -11.5]} rot={-0.4} sign="AÇAÍ" />
-      {[-30, -25, -8, -4, 5, 9, 26, 31].map((x, i) => (
-        <BeachSpot key={x} position={[x, 0.1, -13.2 - (i % 2) * 1.2]} color={SHIRTS[i % SHIRTS.length]} rot={(i % 3 - 1) * 0.3} />
-      ))}
+      {SPOTS.map((p, i) => <Parasol key={i} position={[p.x, duneHeight(p.x, p.z), p.z]} colors={p.colors} rot={p.rot} />)}
+      <BeachChairs seats={SEATS} />
       <Flag position={[-10.6, 0, -6.1]} colors={['#2ec4b6', '#ffd23f']} />
       <Flag position={[10.6, 0, -6.1]} colors={['#ff8a1f', '#2a7fd4']} />
       <Seagulls />

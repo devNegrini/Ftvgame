@@ -109,15 +109,16 @@ export function makeSand(opts: { size: number; ripples: boolean; base: string; t
       const big = fbm(n, u * 4, v * 4, 4, 4)
       let height = 0
       if (opts.ripples) {
-        const warp = fbm(n2, u * 3, v * 3, 3, 3) * 2.2
-        const ph = (u + warp * 0.2 + v * 0.18 + fbm(n2, u * 8, v * 8, 8, 2) * 0.05) * waves
+        // ondas quase paralelas, com curvas suaves e emendas (bifurcam aqui e ali); mais torto que isso vira veio de madeira
+        const warp = fbm(n2, u * 2, v * 2, 2, 2) * 3.2 + fbm(n2, u * 7, v * 7, 7, 2) * 0.9
+        const ph = u * waves + v * 5 + warp // (inteiros: a textura emenda sem linha)
         const f = ph - Math.floor(ph)
         // perfil assimétrico (encosta suave a barlavento, abrupta a sotavento)
         const prof = f < 0.72 ? f / 0.72 : (1 - f) / 0.28
         // ondulação do vento só em manchas; entre elas, areia remexida (quebra as listras paralelas ao longe)
-        const patch = THREE.MathUtils.smoothstep(big, 0.4, 0.62)
+        const patch = THREE.MathUtils.smoothstep(big, 0.42, 0.78) * 0.62
         const loose = fbm(n, u * 10, v * 10, 10, 4) * 0.8 + fbm(n2, u * 26, v * 26, 26, 2) * 0.3
-        height = prof * (0.35 + 0.65 * big) * patch + loose * (1 - patch) * 0.9
+        height = (0.5 - 0.5 * Math.cos(Math.PI * prof)) * (0.35 + 0.65 * big) * patch + loose * (1 - patch) * 0.9
       } else {
         // pisoteada: covinhas de pés e montinhos irregulares
         height = fbm(n, u * 10, v * 10, 10, 4) * 0.9 + fbm(n2, u * 28, v * 28, 28, 2) * 0.35
@@ -157,7 +158,7 @@ export function makeSand(opts: { size: number; ripples: boolean; base: string; t
   x.putImageData(img, 0, 0)
   return {
     map: tex(c, true),
-    normalMap: tex(normalFromHeight(h, S, opts.ripples ? 5.5 : 4), false),
+    normalMap: tex(normalFromHeight(h, S, opts.ripples ? 4 : 4), false),
   }
 }
 
@@ -374,9 +375,9 @@ export function makeRing() {
 /** atlas 2×1: [0] cratera de bola, [1] pegada. Cor escura/clara com alfa. */
 export function makeMarks() {
   const S = 128
-  const c = canvas(S * 2, S)
+  const c = canvas(S * 3, S)
   const x = c.getContext('2d')!
-  x.clearRect(0, 0, S * 2, S)
+  x.clearRect(0, 0, S * 3, S)
   // cratera: borda levantada clara, fundo sombreado (luz vinda de cima/esquerda)
   const cx = S / 2, cy = S / 2
   let g = x.createRadialGradient(cx, cy, S * 0.3, cx, cy, S * 0.5)
@@ -402,6 +403,18 @@ export function makeMarks() {
   x.strokeStyle = 'rgba(255,245,220,0.35)'
   x.lineWidth = 3
   x.beginPath(); x.ellipse(ox + 48, 64, 40, 21, 0, 0, Math.PI * 2); x.stroke()
+  // sulco: areia afundada por quem escorregou, com as bordas empurradas para os lados (em x segue o movimento)
+  const sulco = x.createImageData(S, S), nz = makeNoise(19)
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const u = i / S * 2 - 1, v = j / S * 2 - 1
+    const w = Math.abs(v) + (fbm(nz, i / S * 6, j / S * 3, 6, 3) - 0.5) * 0.35
+    const ends = 1 - THREE.MathUtils.smoothstep(Math.abs(u), 0.45, 1)
+    const fundo = 1 - THREE.MathUtils.smoothstep(w, 0.32, 0.56), borda = Math.exp(-(((w - 0.66) / 0.12) ** 2))
+    const k = (j * S + i) * 4, claro = borda * 0.13 > fundo * 0.34
+    sulco.data[k] = claro ? 240 : 112; sulco.data[k + 1] = claro ? 214 : 82; sulco.data[k + 2] = claro ? 164 : 46
+    sulco.data[k + 3] = 255 * ends * Math.max(fundo * 0.34, borda * 0.13)
+  }
+  x.putImageData(sulco, S * 2, 0)
   const t = tex(c, true)
   return t
 }

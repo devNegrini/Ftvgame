@@ -12,6 +12,7 @@ import * as THREE from 'three'
 import { session } from '../game/session'
 import type { GameEvent } from '../game/types'
 import { duneHeight, useArena } from './World'
+import { FAN_GLSL } from '../game/fanShader'
 
 export interface BeachFan { x: number; z: number; team: number }
 
@@ -59,7 +60,7 @@ export function BeachCrowd({ fans }: { fans: BeachFan[] }) {
     vertexShader: `
       attribute vec3 aPos; attribute float aVar; attribute float aSeed; attribute float aTeam;
       uniform float uTime; uniform vec2 uCheer; uniform float uWave;
-      varying vec2 vUv; varying float vShade; varying float vH; varying float vNear;
+      varying vec2 vUv; varying float vShade; varying float vH; varying float vNear; varying vec3 vFan;
       #include <fog_pars_vertex>
       void main(){
         float t0 = aTeam < 0.5 ? uCheer.x : uCheer.y;
@@ -83,18 +84,38 @@ export function BeachCrowd({ fans }: { fans: BeachFan[] }) {
         vUv = vec2((aVar + uv.x) / 12.0, (2.0 - frame + uv.y) / 3.0);
         vShade = 0.88 + 0.12 * fract(aSeed * 7.3);
         vH = position.y;
+        vFan = vec3(aVar, aSeed, 2.0 - frame); // figura, sorteio e linha do atlas
         vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `
       uniform sampler2D map; uniform vec3 uSun; uniform vec3 uSky;
-      varying vec2 vUv; varying float vShade; varying float vH; varying float vNear;
+      varying vec2 vUv; varying float vShade; varying float vH; varying float vNear; varying vec3 vFan;
       #include <fog_pars_fragment>
+      ${FAN_GLSL}
       void main(){
         if (vNear < 0.02 || fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > vNear) discard;
-        vec4 c = texture2D(map, vUv);
+        // dentro do quadro da figura: x −0,5..0,5 e altura 0..1
+        float v = floor(vFan.x + 0.5), waist = fanWaist(v), y = vH;
+        vec2 uv = vUv;
+        bool shorts = v < 9.5 || v > 10.5;                      // a figura 10 já está de short
+        float hem = waist * (0.52 + 0.12 * fract(vFan.y * 5.3)); // barra da bermuda
+        if (shorts && y < hem * 0.92) {
+          // perna de fora: mais fina que a calça
+          float x = uv.x * 12.0 - v - 0.5, side = x < 0.0 ? -1.0 : 1.0;
+          float mid = side * waist * mix(0.40, 0.24, y / waist);
+          uv.x = (v + 0.5 + mid + (x - mid) * 1.42) / 12.0;
+        }
+        vec4 c = texture2D(map, uv);
         if (c.a < 0.5) discard;
+        vec3 tint = fanColor(vFan.y * 7.13);
+        if (y > waist - 0.01) c.rgb = fanShirt(c.rgb, v, y, tint, step(0.35, fract(vFan.y * 3.7)));
+        else if (shorts && (y < 0.1 || fanIsSkin(c.rgb) < 0.5)) {
+          float lum = dot(c.rgb, vec3(0.3, 0.55, 0.15)) / (v == 4.0 || v == 7.0 ? 0.035 : 0.16);
+          if (y < hem) c.rgb = fanSkin(v) * mix(0.82, 1.08, clamp(lum - 0.4, 0.0, 1.0)) * (y < hem * 0.5 && y > 0.1 ? 1.0 : 0.94);
+          else c.rgb = fanColor(vFan.y * 11.9 + 0.37) * 0.8 * clamp(lum, 0.55, 1.35);
+        }
         // pés mais escuros (contato com a areia), cabeça pega mais céu
         float ao = smoothstep(0.0, 0.18, vH) * 0.25 + 0.75;
         vec3 light = mix(uSky, uSun, 0.55 + 0.45 * vH) * ao;
@@ -127,7 +148,15 @@ export function BeachCrowd({ fans }: { fans: BeachFan[] }) {
     session.listeners.add(on)
     return () => { session.listeners.delete(on) }
   }, [mat])
-  useFrame((s) => { mat.uniforms.uTime.value = s.clock.elapsedTime })
+  useFrame((s) => {
+    const now = mat.uniforms.uTime.value = s.clock.elapsedTime
+    // fim de jogo: o lado de quem venceu não para de pular
+    const g = session.g
+    if (g && !g.demo && g.phase === 'over' && g.matchWinner !== null) {
+      const v = mat.uniforms.uCheer.value as THREE.Vector2, k = g.matchWinner === 0 ? 'x' : 'y'
+      if (now - v[k] > 2.5 || now < v[k]) v[k] = now
+    }
+  })
 
   // sombra de contato de cada torcedor (círculo suave alongado para o lado oposto ao sol)
   const blob = useMemo(() => {

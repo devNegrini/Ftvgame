@@ -250,7 +250,7 @@ export function Character({ index }: { index: number }) {
       tag.current.visible = !!showTex
       mat.opacity = alpha
       s.pop = Math.max(0, s.pop - dt * 5)
-      const sc = (1 + s.pop * 0.35) * (isTouch ? 0.6 : 0.66) // pequeno: não pode tapar a bola
+      const sc = (1 + s.pop * 0.35) * (isTouch ? 0.56 : 0.5) // pequeno: não pode tapar a bola
       tag.current.scale.set(1.5 * sc, 0.75 * sc, 1)
       tag.current.position.set(p.x, p.y + 2.4 * SIZE + Math.sin(g.time * 4) * 0.04, z)
     }

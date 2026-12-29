@@ -5,9 +5,10 @@
  * Sem DOM/React: roda dentro do passo fixo do motor (e em Node).
  */
 import * as THREE from 'three'
-import { ATTACK_DUR, CHARGE, COURT, FALL, NET_GAP, RUN_V, SERVE, SHARK_STRIKE_T, SHARK_Y, TOUCH } from './constants'
+import { ATTACK_DUR, BLOCK, CHARGE, COURT, FALL, NET_GAP, RUN_V, SERVE, SHARK_STRIKE_T, SHARK_Y, STRIKE, TOUCH } from './constants'
 import { BONE, HIPS_Y, RIG_SCALE, SIZE, applyPose, copyPose, createRig, lerpPose, newPose, setArm, setLeg, springPose, type Pose } from './rig'
 import { angDiff, ballAt, desiredYaw, teamDir } from './geom'
+import { cadence, newGait, reachArm, reachLeg, stepGait, type GaitIn } from './gait'
 import type { Action, Anim, Game, Player, Vec3 } from './types'
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -21,11 +22,25 @@ const REACH_X = 2.3
 /** Linha do tempo do Shark Attack (segundos desde o início do ataque) */
 export const SHARK_T = { tuck: 0.1, scissor: 0.21, hold: 0.27, whip: 0.37, end: 0.62 }
 
+/**
+ * Jeito de cada um: ritmo (rad/s) e tamanho do balanço na ponta dos pés, ginga de um lado para o outro, abertura dos
+ * braços e da base, balanço dos braços na corrida, e se espera o saque de mãos nos joelhos ou quicando solto.
+ */
+export interface MoveStyle { bobF: number; bobA: number; swayF: number; swayA: number; arm: number; wide: number; swing: number; knees: boolean }
+export const STYLES: Record<string, MoveStyle> = {
+  bruninho: { bobF: 8.4, bobA: 1.4, swayF: 1.2, swayA: 1.2, arm: 1.12, wide: 0, swing: 1.08, knees: false },
+  zeca: { bobF: 5.2, bobA: 0.6, swayF: 0.7, swayA: 0.9, arm: 0.86, wide: 0, swing: 0.86, knees: true },
+  caua: { bobF: 6.2, bobA: 1.2, swayF: 1.7, swayA: 2.1, arm: 1.3, wide: 0.04, swing: 1.15, knees: true },
+  taina: { bobF: 10, bobA: 1.3, swayF: 1.4, swayA: 0.9, arm: 0.95, wide: -0.02, swing: 1.05, knees: false },
+  pedrao: { bobF: 5, bobA: 0.8, swayF: 0.8, swayA: 1.5, arm: 1.1, wide: 0.08, swing: 0.9, knees: true },
+}
+const STYLE_LIST = Object.values(STYLES)
+
 export function createAnim(id: number): Anim {
   return {
     rig: createRig(), pose: newPose(), target: newPose(), vel: newPose(), angV: 0, touch: { tin: 0.04, tout: 0.07 },
     ang: id % 2 === 0 ? Math.PI / 2 : -Math.PI / 2, phase: id * 2.1, tilt: 0, lean: 0, ready: 0, over: { w: 0, yaw: null, pose: newPose() },
-    falling: false, fall: -1, def: { t: -1, kind: 'passada', dir: 0, h: 0.4 }, guard: 0, wait: 0, split: 0, air: 0, landT: 0,
+    falling: false, fall: -1, def: { t: -1, kind: 'passada', dir: 0, h: 0.4 }, guard: 0, wait: 0, split: 0, air: 0, landT: 0, gait: newGait(), style: STYLE_LIST[id % STYLE_LIST.length], knees: 0, gather: 0, hop: 0, load: 9, pass: { w: 0, x: 0, y: 0, z: 0 },
     action: 'none', actW: 0, reach: 0, kick: 0, z: 0,
     c: {
       toe: [v3(), v3()], instep: [v3(), v3()], knee: [v3(), v3()], hip: [v3(), v3()],
@@ -262,6 +277,13 @@ const waitKey = (() => {
   for (let i = 0; i < 2; i++) { setLeg(q, i, -0.98, 0.2, 0.2, 0.72, -0.35, -0.12); setArm(q, i, -1.02, 0.12, -0.2, -0.12) }
   return plant(q)
 })()
+/** esperando o saque sem apoiar: solto, na ponta dos pés, mãos na frente */
+const looseKey = (() => {
+  const q = newPose()
+  q.hipsX = 0.3; q.spineX = 0.24; q.neckX = -0.42; q.headX = -0.06
+  for (let i = 0; i < 2; i++) { setLeg(q, i, -0.62, 0.22, 0.2, 0.72, -0.2, -0.12); setArm(q, i, -0.62, 0.3, -0.15, -1.0) }
+  return plant(q)
+})()
 /** armada do Shark: perna de impulso planta à frente, braços vão para trás */
 const gatherKey = [0, 1].map((k) => {
   const q = newPose(), o = 1 - k
@@ -270,6 +292,39 @@ const gatherKey = [0, 1].map((k) => {
   setArm(q, 0, 0.95, 0.35, 0, -0.35); setArm(q, 1, 0.95, 0.35, 0, -0.35)
   return plant(q)
 })
+
+/** armada do salto de dois pés (cabeçada e bloqueio): agacha com os braços para trás */
+const loadKey = (() => {
+  const q = newPose()
+  q.hipsX = 0.4; q.spineX = 0.26; q.neckX = -0.62; q.headX = -0.08
+  for (let i = 0; i < 2; i++) { setLeg(q, i, -0.98, 0.1, 0.1, 1.32, -0.52); setArm(q, i, 0.95, 0.28, 0, -0.3) }
+  return plant(q)
+})()
+/** altura da testa no golpe de cabeça (a mesma conta de ai.ts) */
+const HEADER_Y = 2.52 + 1.9 * (SIZE - 1)
+
+/**
+ * Quanto falta (s) para este jogador saltar, se já dá para saber: o motor dispara o Shark e a cabeçada quando a bola
+ * vai cruzar a altura do golpe, e o bloqueio um tempo fixo depois do salto do atacante. 9 = nenhum salto à vista.
+ */
+function jumpIn(g: Game, p: Player): number {
+  if (!p.onGround || p.attackT >= 0 || p.downT > 0 || p.dive.t >= 0 || g.phase !== 'play') return 9
+  const b = g.ball, when = (y: number, t: number) => { const d = b.vy * b.vy + 2 * g.gravity * (b.y - y); return d > 0 ? (b.vy + Math.sqrt(d)) / g.gravity - t : 9 }
+  const smash = p.ai.plan === 'smash'
+  if ((smash || p.ai.plan === 'header') && p.ai.planSerial === g.touchSerial && g.recv[p.team] === p.id) {
+    if (Math.hypot(b.x - p.x, b.z - p.z) > 2.6) return 9
+    return smash ? when(SHARK_Y + 0.2, SHARK_STRIKE_T) : when(HEADER_Y + 0.12, STRIKE.header.t)
+  }
+  if ((p.ai.block || p.blockMode !== 'none') && Math.abs(p.x) < BLOCK.netDist && g.lastTouch === 1 - p.team && g.lastAttack === 'none') {
+    for (const q of g.players) {
+      if (q.team === p.team || Math.abs(q.x) > 3.2 || Math.abs(q.z - p.z) > 1.3) continue
+      const t = q.attackT >= 0 ? q.attackT : q.jumpT
+      if (t >= 0) return BLOCK.jump[0] - t
+      if (q.anim.load < 1) return BLOCK.jump[0] + q.anim.load
+    }
+  }
+  return 9
+}
 
 /**
  * Passada de defesa: o apoio dobra fundo e a outra perna estica até a bola, com a face interna do pé
@@ -319,6 +374,8 @@ function serveKeys(k: number) {
 }
 const SERVE_K = [serveKeys(0), serveKeys(1)]
 const serveTmp = newPose()
+/** adianta o chute: a mola da pose atrasa, e o pé tem de passar pela bola no instante em que ela sai */
+const SERVE_LEAD = 0.096
 
 /** t = tempo desde o início da corrida (o chute acontece em SERVE.runup) */
 function servePose(q: Pose, k: number, t: number) {
@@ -462,6 +519,14 @@ function defendPlan(g: Game, p: Player): { act: Action; w: number; dir: number; 
 
 /* ------------------------------------------------------------------ */
 
+/** ponto ganho: a dupla comemora virada uma para a outra */
+function cheerYaw(g: Game, p: Player): number | null {
+  if (!g.mode.startsWith('fute') || (g.phase !== 'point' && g.phase !== 'over') || g.phaseT < 0.1) return null
+  if ((g.phase === 'over' ? g.matchWinner : g.pointWinner) !== p.team) return null
+  let best: Player | null = null, d = 7
+  for (const m of g.players) if (m !== p && m.team === p.team && !m.out) { const q = Math.hypot(m.x - p.x, m.z - p.z); if (q < d) { d = q; best = m } }
+  return best && d > 0.5 ? Math.atan2(best.x - p.x, best.z - p.z) : null
+}
 const mood = newPose()
 /**
  * Reação ao ponto: quem ganhou comemora (soco no ar, braços abertos ou saltinhos), quem perdeu
@@ -473,30 +538,52 @@ function moodPose(q: Pose, g: Game, p: Player) {
   const won = g.mode === 'altinha' ? g.matchWinner !== null : (g.phase === 'over' || g.pointWinner === null ? g.matchWinner : g.pointWinner) === p.team
   const w = (over ? 1 : ramp(g.phaseT, 0.12 + 0.08 * p.slot, 0.42)) * (1 - 0.8 * Math.min(1, Math.hypot(p.vx, p.vz) / 3))
   if (w <= 0) return
-  const t = g.time * 8.5 + p.id * 1.3
-  const kind = (g.score[0] + g.score[1] + p.id) % 3
+  const kind = (g.score[0] + g.score[1] + p.id) % 4
   copyPose(mood, q)
+  mood.hipsZ = mood.hipsYaw = mood.spineY = mood.spineZ = 0; mood.hipsX = 0
   if (won) {
-    const hop = Math.max(0, Math.sin(t)), pump = Math.sin(t)
-    mood.hipsY = -0.05 + 0.09 * hop; mood.spineX = -0.1; mood.neckX = -0.12; mood.hipsX = 0
-    for (let i = 0; i < 2; i++) setLeg(mood, i, -0.24 + 0.2 * hop, 0.14, 0.12, 0.5 - 0.42 * hop, -0.1 + 0.4 * hop)
-    if (kind === 0) { // soco no ar
-      setArm(mood, 0, -2.55 + 0.25 * pump, 0.3, 0, -0.75 - 0.35 * pump); setArm(mood, 1, -0.5, 0.35, 0, -1.7)
-      mood.spineZ = -0.1
-    } else if (kind === 1) { // braços abertos para a torcida
-      for (let i = 0; i < 2; i++) setArm(mood, i, -0.35, 1.75 + 0.15 * pump, 0.4, -0.35)
-      mood.spineX = -0.18
-    } else for (let i = 0; i < 2; i++) setArm(mood, i, -2.75 + 0.12 * pump, 0.35, 0, -0.25) // dois braços para cima
+    // saltos seguidos: agacha, estica e sobe; no fim da partida mais altos, e cada um da dupla no seu tempo
+    const T = over ? 0.62 : 0.52, cyc = ((g.time + p.slot * 0.21) / T) % 1
+    const high = kind === 1 ? 0.35 : 1, air = clamp((cyc - 0.36) / 0.64, 0, 1), jump = air > 0 ? 4 * air * (1 - air) : 0
+    const dip = cyc < 0.36 ? Math.sin((Math.PI * cyc) / 0.36) : 0, up = jump * high
+    p.anim.hop = air > 0 && high > 0.5 ? w : 0
+    mood.hipsY = -0.03 - 0.15 * dip * high + (over ? 0.3 : 0.24) * up
+    mood.spineX = -0.08 + 0.26 * dip - 0.12 * up; mood.neckX = -0.12 - 0.12 * dip
+    for (let i = 0; i < 2; i++) {
+      const tuck = kind === 2 && i === 0 ? 0.9 : 0.25 // o soco sobe com um joelho
+      setLeg(mood, i, -0.16 - 0.55 * dip * high - tuck * up, 0.13, 0.12, 0.3 + 1.0 * dip * high + 1.5 * tuck * up, -0.12 - 0.3 * dip * high + 0.5 * up)
+    }
+    if (kind === 0) { // dois braços para cima
+      for (let i = 0; i < 2; i++) setArm(mood, i, -1.3 - 1.55 * up - 0.3 * (1 - dip), 0.42 - 0.12 * up, 0, -0.9 + 0.7 * up)
+    } else if (kind === 1) { // aviãozinho: braços abertos, balançando de um lado para o outro
+      const roll = Math.sin(g.time * 7 + p.id)
+      for (let i = 0; i < 2; i++) setArm(mood, i, -0.1, 1.5 + (i === 0 ? 0.3 : -0.3) * roll, 0.2, -0.12)
+      mood.hipsZ = 0.1 * roll; mood.spineZ = 0.2 * roll; mood.spineX = 0.1
+    } else if (kind === 2) { // soco no ar
+      setArm(mood, 1, -0.7 - 2.25 * up, 0.22, 0, -1.75 + 1.55 * up); setArm(mood, 0, -0.35 + 0.5 * up, 0.35, 0, -1.6)
+      mood.spineY = 0.3 - 0.6 * up
+    } else { // vibra com os dois punhos na frente do peito
+      const k = Math.sin(g.time * 15)
+      for (let i = 0; i < 2; i++) setArm(mood, i, -0.75 + 0.22 * k, 0.3, 0, -1.75 - 0.2 * k)
+      mood.spineX = 0.12 + 0.12 * k; mood.neckX = -0.3
+    }
   } else if (kind === 1) { // mãos na cintura, olhando a areia
     mood.spineX = 0.1; mood.neckX = 0.35; mood.headX = 0.12
     for (let i = 0; i < 2; i++) setArm(mood, i, 0.42, 0.75, -0.9, -1.45)
-  } else { // ombros caídos
+  } else if (kind === 2) { // mãos na cabeça, tronco para trás
+    mood.spineX = -0.16; mood.chestX = -0.06; mood.neckX = 0.16; mood.hipsY = -0.02
+    for (let i = 0; i < 2; i++) { setArm(mood, i, -2.15, 0.62, -0.55, -2.05); setLeg(mood, i, -0.06, 0.1, 0.1, 0.14, -0.06) }
+  } else if (kind === 3) { // dobra o corpo com as mãos nos joelhos
+    copyPose(mood, waitKey); mood.neckX = -0.05; mood.headX = 0.15; p.anim.knees = Math.max(p.anim.knees, w)
+  } else { // ombros caídos, balançando a cabeça
     mood.spineX = 0.26; mood.chestX = 0.1; mood.neckX = 0.42; mood.headX = 0.15; mood.hipsY = -0.03
     for (let i = 0; i < 2; i++) { setArm(mood, i, -0.12, 0.12, 0, -0.15); setLeg(mood, i, -0.1, 0.06, 0, 0.22, -0.1) }
   }
   lerpPose(q, q, mood, w)
 }
 
+const gaitIn: GaitIn = { x: 0, z: 0, vx: 0, vz: 0, ang: 0, phase: 0, want: [0, 0], ground: true }
+const fuA = (g: Game) => g.mode.startsWith('fute')
 const base = newPose()
 const tmp = newPose()
 const wp = new THREE.Vector3()
@@ -522,7 +609,7 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   const busy = seated || (p.attackT < 0 && p.hitT > TOUCH.hit - a.touch.tin - a.touch.tout - 0.16)
   // no mergulho o corpo não gira; no peixinho e no carrinho só acerta o rumo na saída
   const dv = p.dive, diving = dv.t >= 0
-  const tgt = diving ? (dv.t < dv.tc && (dv.kind === 'peito' || dv.kind === 'peixinho' || dv.kind === 'carrinho') ? dv.dir : a.ang) : busy ? a.ang : a.over.yaw ?? desiredYaw(g, p, a.ang) // no chão o corpo não gira
+  const tgt = diving ? (dv.t < dv.tc && (dv.kind === 'peito' || dv.kind === 'peixinho' || dv.kind === 'carrinho') ? dv.dir : a.ang) : busy ? a.ang : a.over.yaw ?? cheerYaw(g, p) ?? desiredYaw(g, p, a.ang) // no chão o corpo não gira
   {
     // giro com a mesma mola da pose: vira arrancando e parando aos poucos
     const w = 21, e = Math.exp(-w * dt), d = -angDiff(tgt, a.ang), j = (a.angV + w * d) * dt
@@ -546,7 +633,16 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   const run = p.onGround ? Math.min(1, sp / RUN_V) : 0
   // velocidade no referencial do corpo: para a frente e para o lado (de costas as pernas andam ao contrário)
   const vf = (p.vx * fx + p.vz * fz) / RUN_V, vl = (p.vx * fz - p.vz * fx) / RUN_V
-  if (sp > 0.3 && p.onGround) a.phase += dt * (6.5 + sp * 1.15) * (vf < -0.15 && -vf > Math.abs(vl) ? -1 : 1) // ~4,5 passos por segundo na corrida cheia
+  if (sp > 0.3 && p.onGround) a.phase += dt * 2 * Math.PI * cadence(sp) // ~5 passos por segundo na corrida cheia
+  // arrancada e freada: o corpo inclina para onde está acelerando e senta para frear
+  {
+    const G = a.gait, ax = (p.vx - G.vx) / dt, az = (p.vz - G.vz) / dt
+    G.vx = p.vx; G.vz = p.vz
+    const af = p.onGround ? clamp((ax * fx + az * fz) / 30, -1, 1) : 0, al = p.onGround ? clamp((ax * fz - az * fx) / 30, -1, 1) : 0
+    G.af += (af - G.af) * Math.min(1, (Math.abs(af) > Math.abs(G.af) ? 16 : 7) * dt)
+    G.al += (al - G.al) * Math.min(1, (Math.abs(al) > Math.abs(G.al) ? 16 : 7) * dt)
+  }
+  const { af, al } = a.gait, brake = Math.min(1, Math.hypot(af, al))
   a.air += ((p.onGround ? 0 : 1) - a.air) * Math.min(1, 12 * dt)
   const tiltT = clamp(vf, -1, 1) * 0.3
   a.tilt += (tiltT - a.tilt) * Math.min(1, 9 * dt)
@@ -558,25 +654,39 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   const still = 1 - run
   const rd = a.ready * still, lz = (1 - a.ready) * still
   const breath = Math.sin(g.time * 2.6 + p.id * 1.7)
-  const bob = Math.sin(g.time * 7.5 + p.id * 2.3) // balanço curto na ponta dos pés
-  const sway = Math.sin(g.time * 0.9 + p.id * 2.1) // troca de peso, lenta
+  const Y = a.style
+  const bob = Math.sin(g.time * Y.bobF + p.id * 2.3) * Y.bobA // balanço curto na ponta dos pés
+  const sway = Math.sin(g.time * Y.swayF + p.id * 2.1) * Y.swayA // troca de peso, lenta
   base.hipsY = -still * (0.012 + 0.008 * breath) - rd * (0.055 + 0.014 * bob) - lz * 0.012 * Math.abs(sway)
   base.hipsX = a.tilt * 0.55 + run * 0.08 + rd * 0.1
   base.hipsZ = lz * 0.05 * sway + rd * 0.03 * sway - a.lean * 0.16
   base.spineX = a.tilt * 0.35 + run * 0.14 + rd * (0.12 + 0.015 * breath) - lz * 0.02 * breath
   base.spineZ = -lz * 0.07 * sway - rd * 0.03 * sway - a.lean * 0.1
   // corrida: o quadril gira com a perna que avança e os ombros giram ao contrário
-  const twist = Math.sin(a.phase) * run
-  base.hipsYaw = -0.16 * twist
-  base.spineY = 0.36 * twist + lz * 0.06 * sway
+  // correndo de lado o quadril vira para onde ele vai e o peito continua de frente para a jogada
+  if (run > 0.3) {
+    const go = angDiff(Math.atan2(p.vx, p.vz), a.ang), h = clamp(Math.abs(go) < 1.95 ? go : go - Math.sign(go) * Math.PI, -0.95, 0.95) * ramp(sp, 2.2, 4.4) * (1 - 0.6 * a.actW)
+    base.hipsYaw = h; base.spineY = -0.72 * h
+  } else base.hipsYaw = base.spineY = 0
+  // (adiantado: a mola da pose atrasa ~1 rad na corrida, e braços e ombros precisam casar com o pé que pousa)
+  const lead = 1.05 * run
+  const twist = Math.sin(a.phase + lead) * run
+  base.hipsYaw -= 0.16 * twist
+  base.spineY += 0.36 * twist + lz * 0.06 * sway
   base.chestX = still * 0.02 * breath
   base.neckX = -a.tilt * 0.4 - run * 0.12 - rd * 0.2; base.headX = 0
+  // peso: tronco vai com a arrancada e fica para trás na freada, joelhos cedem
+  base.hipsX += 0.16 * af; base.spineX += 0.1 * af; base.neckX -= 0.16 * af
+  base.hipsZ -= 0.13 * al; base.spineZ -= 0.08 * al
+  base.hipsY -= 0.05 * brake
+  // os ombros chegam antes do quadril quando o corpo vira
+  base.spineY += clamp(angDiff(tgt, a.ang), -1, 1) * 0.3
   const fwd = clamp(Math.abs(vf) * 1.6, 0, 1) // correndo de lado a passada abre em vez de avançar
   for (let i = 0; i < 2; i++) {
     const ph = a.phase + i * Math.PI
     const sw = Math.sin(ph), cw = Math.cos(ph)
     // joelhos altos: avanço grande, recuo curto
-    const flex = run * (sw > 0 ? -1.05 * sw : -0.32 * sw) * (0.45 + 0.55 * fwd)
+    const flex = (vf < -0.15 && -vf > Math.abs(vl) ? -1 : 1) * run * (sw > 0 ? -1.05 * sw : -0.32 * sw) * (0.45 + 0.55 * fwd)
     const knee = 0.16 + run * (Math.max(0, cw) * 1.55 * (0.6 + 0.4 * fwd) + 0.2)
     const side = i === 0 ? 1 : -1
     const load = lz * (0.5 + 0.5 * sway * side) // perna sem peso dobra um pouco
@@ -584,7 +694,8 @@ export function updateAnim(g: Game, p: Player, dt: number) {
       0.04 + rd * 0.13 + Math.abs(a.lean) * run * (0.1 + 0.22 * sw * Math.sign(a.lean) * side) - side * base.hipsZ * still, rd * 0.18,
       knee + rd * (0.42 + 0.06 * bob) + load * 0.18, run * 0.35 * Math.max(0, cw) - rd * 0.14 - load * 0.08)
     // braço oposto à perna, cotovelo a ~90° na corrida; na espera, à frente do corpo e um pouco abertos
-    setArm(base, i, run * 0.95 * sw + 0.08 * lz - rd * (0.42 + 0.05 * bob * side) + lz * 0.04 * breath, 0.26 - run * 0.09 + rd * 0.16, 0, -0.42 - run * 0.68 - rd * 0.5 + lz * 0.05 * sway)
+    const as = Math.sin(ph + lead) // vai com o cotovelo mais fechado na frente e mais aberto atrás
+    setArm(base, i, run * (1.3 * Y.swing * as + 0.12) + 0.08 * lz - rd * (0.42 + 0.05 * bob * side) + lz * 0.04 * breath, (0.26 - run * 0.09 + rd * 0.16) * Y.arm, 0, -0.42 - run * (0.72 - 0.38 * as) - rd * 0.5 + lz * 0.05 * sway)
   }
   base.hipsY -= run * (0.05 + 0.035 * Math.cos(2 * a.phase))
 
@@ -596,6 +707,16 @@ export function updateAnim(g: Game, p: Player, dt: number) {
     setLeg(tmp, o, 0.3, 0.05, 0, 0.7, 0.45)
     setArm(tmp, 0, -2.0, 0.3, 0, -0.25); setArm(tmp, 1, -1.85, 0.35, 0, -0.25)
     tmp.spineX = -0.08
+    if (p.jumpT >= 0 && fuA(g)) {
+      // salto de dois pés: empurra a areia com as pernas esticadas, arqueia para trás e fecha para a frente no golpe
+      const push = 1 - ramp(p.jumpT, 0.05, 0.17), snap = p.hitT > 0 ? ramp(TOUCH.hit - p.hitT, 0, 0.1) : p.blockHigh ? 0.4 : 0
+      for (let i = 0; i < 2; i++) {
+        const back = 0.42 - 0.95 * snap, kn = 1.05 - 0.75 * snap
+        setLeg(tmp, i, back * (1 - push) + 0.1 * push, 0.09, 0, (kn + (i === k ? 0.2 : 0)) * (1 - push) + 0.06 * push, 0.5 + 0.2 * push)
+        setArm(tmp, i, -1.95 + 0.5 * push + 1.1 * snap, 0.5, 0, -0.35)
+      }
+      tmp.spineX = -0.16 * (1 - push) + 0.3 * snap
+    }
     lerpPose(base, base, tmp, w)
   }
   copyPose(q, base)
@@ -614,15 +735,31 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   if (theirs && g.lastAttack !== 'none' && g.lastAttack !== 'bloqueio' && g.time - g.lastTouchT < dt * 1.5) a.split = 0.24
   a.split = Math.max(0, a.split - dt)
   const free = still * (1 - a.air)
-  if (a.wait > 0.01) lerpPose(q, q, waitKey, a.wait * free)
+  a.knees = 0
+  if (a.wait > 0.01) {
+    const W = a.wait * free
+    lerpPose(q, q, Y.knees ? waitKey : looseKey, W)
+    if (Y.knees) a.knees = W
+    // ninguém espera parado: ginga de uma perna para a outra; quem espera solto quica e solta os braços
+    q.hipsZ += 0.035 * sway * W; q.spineZ -= 0.05 * sway * W; q.spineY += 0.05 * sway * W
+    q.hipsY += (Y.knees ? 0.006 * breath : 0.02 * bob) * W
+    q.spineX += 0.02 * breath * W
+    if (!Y.knees) for (let i = 0; i < 2; i++) q[i === 0 ? 'elbowX0' : 'elbowX1'] += 0.16 * Math.sin(g.time * Y.bobF * 1.5 + i * 2.4) * W
+  }
   if (a.guard > 0.01) {
-    lerpPose(q, q, guardKey, a.guard * (0.35 + 0.65 * free) * (1 - a.air))
+    lerpPose(q, q, guardKey, a.guard * (0.14 + 0.86 * free) * (1 - a.air))
+    q.legZ0 += Y.wide * a.guard * free; q.legZ1 -= Y.wide * a.guard * free
+    q.hipsZ += 0.03 * sway * a.guard * free; q.spineZ -= 0.04 * sway * a.guard * free
+    q.armZ0 *= 1 + (Y.arm - 1) * a.guard; q.armZ1 *= 1 + (Y.arm - 1) * a.guard
     q.hipsY += 0.012 * bob * a.guard + (a.split > 0 ? 0.075 * Math.sin((Math.PI * a.split) / 0.24) : 0)
   }
-  if (fute && p.onGround && p.attackT < 0 && g.phase === 'play' && p.ai.plan === 'smash' && p.ai.planSerial === g.touchSerial && g.recv[p.team] === p.id) {
-    const disc = g.ball.vy * g.ball.vy + 2 * g.gravity * (g.ball.y - SHARK_Y)
-    const tj = disc > 0 ? (g.ball.vy + Math.sqrt(disc)) / g.gravity - SHARK_STRIKE_T : -1
-    if (tj > -0.1 && tj < 0.24 && Math.hypot(g.ball.x - p.x, g.ball.z - p.z) < 2.6) lerpPose(q, q, gatherKey[k], 0.85 * ramp(0.24 - tj, 0, 0.18))
+  a.gather = 0; a.hop = 0
+  a.load = fute ? jumpIn(g, p) : 9
+  const crouch = a.load < 0.36 && a.load > -0.12 ? ramp(0.36 - a.load, 0, 0.2) : 0
+  if (crouch > 0) {
+    // Shark: a perna de impulso planta à frente (as pernas são da pose) · cabeçada e bloqueio: dois pés na areia
+    if (p.ai.plan === 'smash' && g.recv[p.team] === p.id) { a.gather = 0.9 * crouch; lerpPose(q, q, gatherKey[k], a.gather) }
+    else lerpPose(q, q, loadKey, 0.92 * crouch)
   }
 
   // ------------------------------------------------ antecipação (peito / chapa / cabeça)
@@ -682,7 +819,7 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   } else if (a.def.t >= 0) a.def.t = -1
 
   // ------------------------------------------------ saque no montinho
-  if (p.serveT >= 0) servePose(q, k, p.serveT)
+  if (p.serveT >= 0) servePose(q, k, p.serveT + SERVE_LEAD)
 
   // ------------------------------------------------ aterrissagem: flexão de joelhos
   if (a.landT > 0) {
@@ -711,8 +848,8 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   if (a.over.w > 0) lerpPose(q, q, a.over.pose, a.over.w)
 
   // ------------------------------------------------ suavização e aplicação no rig
-  const kicking = p.serveT > SERVE.runup - 0.25 && p.serveT < SERVE.runup + 0.35
-  const lambda = a.over.w > 0.5 ? 60 : p.attackT >= 0 ? 55 : diving && dv.t < dv.tc + 0.1 ? 52 : kicking ? 34 : hitAct !== 'none' ? 30 : a.actW > 0.05 ? 18 : 13
+  const kicking = p.serveT > SERVE.runup - 0.25 - SERVE_LEAD && p.serveT < SERVE.runup + 0.35
+  const lambda = a.over.w > 0.5 ? 60 : p.attackT >= 0 ? 55 : crouch > 0 ? 24 : diving && dv.t < dv.tc + 0.1 ? 52 : kicking ? 34 : hitAct !== 'none' ? 30 : a.actW > 0.05 ? 18 : 13
   springPose(a.pose, a.vel, q, lambda, dt)
 
   const r = a.rig
@@ -727,6 +864,49 @@ export function updateAnim(g: Game, p: Player, dt: number) {
     for (let i = 0; i < 2; i++) low = Math.min(low, r.anchor.toe[i].getWorldPosition(wp).y, r.foot[i].getWorldPosition(wp).y - 0.065)
     const fix = low < -0.01 ? -0.01 - low : floor && low > 0.02 ? 0.02 - low : 0
     if (fix) { r.hips.position.y += fix / RIG_SCALE; r.root.updateMatrixWorld(true) }
+  }
+
+  // ------------------------------------------------ pés plantados: a perna de apoio não desliza na areia
+  {
+    const G = gaitIn
+    // chutando, saltando, caindo ou no chão a pose manda nas duas pernas
+    const free = !p.onGround || p.attackT >= 0 || p.downT > 0 || a.fall >= 0 || a.falling || diving || p.out || a.split > 0 ||
+      (p.serveT >= 0 && p.serveT > SERVE.runup - 0.24 - SERVE_LEAD && p.serveT < SERVE.runup + 0.58) || (a.def.t >= 0 && a.def.kind === 'carrinho') || a.hop > 0.3
+    const w0 = free ? 0 : (1 - a.over.w) * (1 - a.gather)
+    const kickW = a.def.t >= 0 ? 1 : act === 'chapa' ? clamp(w * 1.4, 0, 1) : 0
+    G.want[k] = w0 * (1 - kickW); G.want[o] = w0
+    G.x = p.x; G.z = p.z; G.vx = p.vx; G.vz = p.vz; G.ang = a.ang + (a.gait.moving ? clamp(a.pose.hipsYaw, -1, 1) : 0); G.phase = a.phase; G.ground = p.onGround
+    stepGait(a.gait, r, G, dt)
+  }
+
+  // ------------------------------------------------ chapa: a face interna do pé vai até a bola e a acompanha
+  {
+    const P = a.pass, on = g.mode !== 'altinha' && act === 'chapa' && !dp && a.def.t < 0 && !diving && p.onGround && p.attackT < 0 && a.over.w <= 0
+    let want = 0
+    if (on && ht < 0) {
+      const I = r.anchor.instep[k].getWorldPosition(wp)
+      let best = 9, tb = 0
+      for (let u = 0; u <= 0.4; u += 0.02) {
+        const f = ballAt(g.ball, g.gravity, u), x = f.x - p.vx * u, y = f.y - 0.15, z = f.z - p.vz * u
+        if (y < 0.08) break
+        const d = Math.hypot(x - I.x, (y - I.y) * 0.8, z - I.z)
+        if (d < best) { best = d; tb = u; P.x = x - p.x; P.y = y; P.z = z - p.z }
+      }
+      want = ramp(0.28 - tb, 0, 0.2) * clamp(w * 1.6, 0, 1) * ramp(1.05 - best, 0, 0.3)
+    } else if (on) {
+      // toque que ele não preparou: o pé sai atrás da bola em vez de chutar o ar
+      const H = g.ball.hold
+      if (P.w < 0.3 && ht < dt * 1.5 && H && g.lastPlayer === p.id) { P.w = Math.max(P.w, 0.05); P.x = H.x1 - p.x; P.y = clamp(H.y1 - 0.2, 0.1, 0.85); P.z = H.z1 - p.z }
+      want = P.w > 0.02 ? 1 - ramp(ht, lift + 0.02, lift + 0.22) : 0
+    }
+    P.w += (want - P.w) * Math.min(1, (want > P.w ? 24 : 16) * dt)
+    if (P.w > 0.01) reachLeg(r, k, p.x + P.x + fx * 0.1 * hitE, P.y + 0.22 * hitE - 0.05 * give, p.z + P.z + fz * 0.1 * hitE, a.ang + (k === 0 ? 1 : -1) * 0.9, P.w)
+  }
+
+  // ------------------------------------------------ mãos apoiadas nos joelhos (espera e cansaço)
+  if (a.knees > 0.02 && p.onGround) for (let i = 0 as 0 | 1; i < 2; i++) {
+    const K = r.knee[i].getWorldPosition(wp)
+    reachArm(r, i, K.x + fx * 0.05, K.y + 0.075, K.z + fz * 0.05, a.ang, a.knees)
   }
 
   // ------------------------------------------------ nada do corpo atravessa a rede
@@ -747,6 +927,12 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   // ------------------------------------------------ hitbox dinâmica (posições mundiais)
   const c = a.c
   c.prevToe.x = c.toe[k].x; c.prevToe.y = c.toe[k].y; c.prevToe.z = c.toe[k].z
+  readContacts(a)
+}
+
+/** pontos de contato lidos do esqueleto (também no replay e no online, onde só os ossos são escritos) */
+export function readContacts(a: Anim) {
+  const r = a.rig, c = a.c
   for (let i = 0; i < 2; i++) {
     readXYZ(r.anchor.toe[i], c.toe[i])
     readXYZ(r.anchor.instep[i], c.instep[i])

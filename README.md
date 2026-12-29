@@ -157,6 +157,9 @@ Cada `.glb` tem o mesmo esqueleto do rig do jogo; `src/components/PlayerModel.ts
   Requer o add-on MPFB2 no Blender e os pacotes em `assets/blender/vendor/` extraídos na pasta de dados do MPFB.
   `--render` gera modelos, renders e retratos (~4,5 min); `--rapido --render --so=<id>` só renderiza, sem bake (~15 s); `--previa`
   exporta com textura menor, para conferir no jogo em menos de um minuto.
+- `assets/blender/maciez.py` — **rodar depois de gerar os personagens** (`python3 assets/blender/maciez.py`, sem Blender): grava
+  no `.glb` o que é solto (cabelo e barra da roupa, para o balanço em `PlayerModel.tsx`) e separa as pernas da bermuda, além de marcar
+  dedos e polegar (`_MAO`), para a mão abrir e fechar.
 - `assets/blender/gerar_torcida.py` — 12 torcedores MPFB renderizados em 3 poses (sentado, de pé, comemorando);
   o atlas `public/torcida/atlas.webp` vira a torcida da arena (impostores virados para a câmera).
 
@@ -217,6 +220,12 @@ Ginásio (arena coberta com quadra de areia; estrutura provisória em `src/compo
 - `src/game/pose.ts` — biomecânica: corrida na areia, peito, chapa, cabeçada, Shark Attack em 3 fases
   (impulsão → tesoura → chicote/aterrissagem) e flexão na queda. Roda no passo fixo do motor e lê
   `getWorldPosition` do pé, tórax e cabeça: a colisão com a bola usa esses ossos (hitbox dinâmica).
+- `src/game/gait.ts` — passo na areia: o pé de apoio fica plantado no mundo e a perna é resolvida por alvo (IK), para
+  qualquer direção; parado, dá passos de ajuste. `reachLeg` leva a face interna do pé até a bola no passe de chapa.
+- `src/game/smooth.ts` — desenha entre os dois últimos passos do motor (sem tremor em qualquer taxa de quadros); o estado
+  verdadeiro volta antes do passo seguinte, então a partida é a mesma.
+- `STYLES` em `pose.ts` — o jeito de cada personagem se mexer (ritmo, ginga, braços, como espera o saque).
+- `src/components/Party.tsx`, `BeachProps.tsx` — papel picado do fim de jogo; guarda-sóis de gomos e cadeiras da praia.
 - `src/game/ai.ts` — CPU 2×2: quem joga a bola (`game.recv`), cobertura do parceiro, passe → levantada → ataque, pulo e Shark Attack.
 - `src/game/session.ts`, `store.ts` — estado mutável do jogo (lido por `useFrame`) e store Zustand só para a HUD.
 - `src/game/proctex.ts` — texturas procedurais do cenário (areia com ondulações, malha da rede, folhas, nuvens, marcas).

@@ -10,6 +10,7 @@
  * com `npm run dev`, `npm run preview` ou `npm run servidor`, e como função no Vercel (api/net.mjs).
  * A conexão que cai volta sozinha para a sala (netLink.ts).
  */
+import { readContacts } from './pose'
 import { create } from 'zustand'
 import { session, startMatch, handleEvent } from './session'
 import { useHud } from './store'
@@ -17,8 +18,8 @@ import { encodeFrame, FRAME } from './replay'
 import { boneList } from './rig'
 import { readHuman, type Device } from './input'
 import { saveChars, type Chars4 } from './characters'
-import type { Difficulty, GameEvent, Input } from './types'
-import { applyWind } from './engine'
+import type { Difficulty, GameEvent, Input, Player } from './types'
+import { applyWind, moveAim } from './engine'
 import { sides } from './geom'
 import { Link } from './netLink'
 
@@ -340,11 +341,13 @@ export function hostTick(dt: number) {
   const s = g.serve
   const meta = {
     ph: g.phase, pt: g.phaseT, fl: g.flip ? 1 : 0, sc: g.score, sv: g.server, sid: g.serverId, to: g.touches, lt: g.lastTouch, lp: g.lastPlayer,
-    ltt: g.lastTouchT, ts: g.touchSerial, rc: g.recv, tm: g.time, rh: g.rallyHits, la: g.lastAttack, mw: g.matchWinner,
+    ltt: g.lastTouchT, ts: g.touchSerial, rc: g.recv, tm: g.time, rh: g.rallyHits, cr: g.crossed ? 1 : 0, la: g.lastAttack, mw: g.matchWinner,
     sk: g.shake, rp: useHud.getState().replay, ws: g.winScore,
     se: [s.stage, s.t, s.aimZ, s.power, s.moundX, s.moundZ, s.startX, s.startZ],
     P: g.players.map((p) => [p.vx, p.vz, p.onGround ? 1 : 0, p.assist, p.intent, p.intentSerial, p.cpu ? 1 : 0, p.pad,
-      p.anim.action, p.anim.actW, p.anim.kick, p.anim.phase, p.attackT, p.jumpT, p.hitT, p.hitKind, p.defT, p.serveT, p.face, p.vy, p.short ? 1 : 0]),
+      p.anim.action, p.anim.actW, p.anim.kick, p.anim.phase, p.attackT, p.jumpT, p.hitT, p.hitKind, p.defT, p.serveT, p.face, p.vy, p.short ? 1 : 0,
+      // mira, força e golpe escolhido: sem isso o convidado joga sem ver o alvo na quadra
+      p.charge, p.charging ? 1 : 0, p.tgtX, p.tgtZ, p.tgtSerial, p.tgtKey, p.aimX, p.aimZ, p.blockMode, p.downT, p.ai.plan, p.ai.shot, p.ai.planSerial, p.ai.choice]),
     bs: [g.ball.spin.x, g.ball.spin.y, g.ball.spin.z],
     wd: [g.wind.level, g.wind.dir],
   }
@@ -414,15 +417,31 @@ export function clientTick() {
       o += 7
     }
     p.anim.rig.root.updateMatrixWorld(true)
+    readContacts(p.anim)
   }
   applyMeta(b.meta)
+}
+
+/**
+ * Alvo do golpe na tela do convidado. O host é quem decide onde ele está, mas a resposta demora a ida e volta da rede:
+ * para mirar como numa partida local, o alvo do próprio jogador já anda com o direcional dele e é puxado para o do host.
+ */
+let aimAt = 0
+function guestAim(p: Player, x: number, z: number, serial: number, tkey: string) {
+  const l = myPads.indexOf(p.pad)
+  const same = p.tgtSerial === serial && p.tgtKey === tkey
+  p.tgtSerial = serial; p.tgtKey = tkey
+  if (l < 0 || !same || p.charge <= 0 || Math.hypot(p.tgtX - x, p.tgtZ - z) > 3.5) { p.tgtX = x; p.tgtZ = z; return }
+  const dt = Math.min(0.1, Math.max(0, (performance.now() - aimAt) / 1000)), k = 1 - Math.exp(-5 * dt)
+  moveAim(p, scratch[l].mx, scratch[l].mz, dt)
+  p.tgtX += (x - p.tgtX) * k; p.tgtZ += (z - p.tgtZ) * k
 }
 
 function applyMeta(m: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const g = session.g
   g.phase = m.ph; g.phaseT = m.pt; g.flip = !!m.fl; sides.flip = g.flip; g.score = m.sc; g.server = m.sv; g.serverId = m.sid; g.touches = m.to
   g.lastTouch = m.lt; g.lastPlayer = m.lp; g.lastTouchT = m.ltt; g.touchSerial = m.ts; g.recv = m.rc; g.time = m.tm
-  g.rallyHits = m.rh; g.lastAttack = m.la; g.matchWinner = m.mw; g.shake = m.sk; g.winScore = m.ws
+  g.rallyHits = m.rh; g.crossed = !!m.cr; g.lastAttack = m.la; g.matchWinner = m.mw; g.shake = m.sk; g.winScore = m.ws
   const s = g.serve
   ;[s.stage, s.t, s.aimZ, s.power, s.moundX, s.moundZ, s.startX, s.startZ] = m.se
   g.ball.spin.x = m.bs[0]; g.ball.spin.y = m.bs[1]; g.ball.spin.z = m.bs[2]
@@ -434,7 +453,11 @@ function applyMeta(m: any) { // eslint-disable-line @typescript-eslint/no-explic
     p.onGround = !!q[2]; p.assist = q[3]; p.intent = q[4]; p.intentSerial = q[5]; p.cpu = !!q[6]; p.pad = q[7]
     p.anim.action = q[8]; p.anim.actW = q[9]; p.anim.kick = q[10]; p.anim.phase = q[11]
     p.attackT = q[12]; p.jumpT = q[13]; p.hitT = q[14]; p.hitKind = q[15]; p.defT = q[16]; p.serveT = q[17]; p.face = q[18]; p.vy = q[19]; p.short = !!q[20]
+    p.charge = q[21]; p.charging = !!q[22]; p.aimX = q[27]; p.aimZ = q[28]; p.blockMode = q[29]; p.downT = q[30]
+    p.ai.plan = q[31]; p.ai.shot = q[32]; p.ai.planSerial = q[33]; p.ai.choice = q[34]
+    guestAim(p, q[23], q[24], q[25], q[26])
   })
+  aimAt = performance.now()
   const h = useHud.getState()
   if (h.scores[0] !== g.score[0] || h.scores[1] !== g.score[1] || h.phase !== g.phase || h.serverId !== g.serverId ||
     h.matchWinner !== g.matchWinner || h.replay !== !!m.rp || h.touches[0] !== g.touches[0] || h.touches[1] !== g.touches[1]) {
