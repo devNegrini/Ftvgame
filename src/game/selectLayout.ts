@@ -8,7 +8,7 @@
 export const SLOT_ORDER = [0, 2, 1, 3]
 
 /** altura reservada por personagem (m): o black power do Cauã é o mais alto */
-const CHAR_H = 2.5
+const CHAR_H = 2.36
 
 export interface SelectLayout {
   /** celular em pé: só a dupla do slot ativo aparece em 3D */

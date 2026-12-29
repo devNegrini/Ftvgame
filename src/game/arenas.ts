@@ -98,3 +98,5 @@ export const ARENAS: ArenaDef[] = [
 export const arenaById = (id: string) => ARENAS.find((a) => a.id === id) ?? ARENAS[0]
 /** compatibilidade com a preferência antiga ('praia' | 'ginasio') */
 export const migrateArena = (v: string | null) => (v === 'praia' ? 'farol' : v === 'ginasio' ? 'circuito' : v && ARENAS.some((a) => a.id === v) ? v : 'circuito')
+/** lugares da carreira que o narrador fala no lugar do nome da arena (têm áudio próprio) */
+export const LOCAIS = ['Copacabana', 'Ipanema', 'Recife', 'Florianópolis', 'Salvador', 'Brasília', 'Maceió', 'Goiânia', 'Atenas', 'Rio de Janeiro', 'São Paulo', 'Belo Horizonte', 'Cascavel']

@@ -30,7 +30,7 @@ export function Puffs() {
   type SpawnOpt = { color: string; speed: number; up: number; size: number; life: number; gravity: number; spreadZ?: number; drag?: number; grow?: number; dirX?: number; dirZ?: number; alpha?: number; glow?: boolean }
   const spawnRef = useRef<((n: number, x: number, y: number, o: SpawnOpt, z?: number) => void) | null>(null)
   /** passadas: fase da corrida e velocidade anterior de cada jogador (poeira dos pés e da freada) */
-  const feet = useRef(Array.from({ length: 4 }, () => ({ last: 0, sp: 0, skid: 0 })))
+  const feet = useRef(Array.from({ length: 12 }, () => ({ last: 0, sp: 0, skid: 0 })))
 
   useEffect(() => {
     type Opt = SpawnOpt
@@ -231,7 +231,7 @@ export function SandMarks() {
   const maxLife = useRef(new Float32Array(MARK_N).fill(1))
   const cur = useRef(0)
   const dummy = useMemo(() => new THREE.Object3D(), [])
-  const step = useRef(Array.from({ length: 4 }, () => ({ last: 0 })))
+  const step = useRef(Array.from({ length: 12 }, () => ({ last: 0 })))
   const mat = useMemo(() => new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,

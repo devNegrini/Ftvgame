@@ -11,7 +11,7 @@
  *    bicicleta (sem direcional) e Shark Attack (cima)
  * O direcional escolhe para quem vai a bola (nas manobras ele escolhe a manobra).
  */
-import { BALL_DRAG, BALL_R } from './constants'
+import { BALL_DRAG, BALL_R, GAME_SPEED } from './constants'
 import { WIND, angDiff, clamp, predict } from './geom'
 import { CONTACT, TRICKS, clipY, samplePose, type TrickId } from './manobras'
 import type { Ball, Game, Player, ReleaseGrade } from './types'
@@ -21,7 +21,7 @@ export const ALT = {
   time: 120, radius: 2.55,
   /** câmera da roda: giro em volta do eixo Y (o direcional das manobras usa a mesma base) */
   orbit: 0.3,
-  gravity: 14, run: 6.4, acc: 42,
+  gravity: 13, run: 5.8, acc: 32,
   /** soltar o botão até tantos segundos antes do contato */
   perfect: 0.24, good: 0.55,
   /** desconto da queda e bônus a cada 10 toques sem cair */
@@ -202,7 +202,7 @@ function humanInput(g: Game, s: AltState, p: Player, dt: number) {
   const pad = g.pads[p.pad]
   const touch = pad.attack, place = pad.pass, trick = pad.send
   const any = touch || place || trick
-  pad.attack = pad.pass = pad.send = false
+  pad.attack = pad.pass = pad.send = pad.short = false
   const held = pad.hold || pad.jump
   p.aimX = pad.mx; p.aimZ = pad.mz
   if (any) { p.charge = 0; p.charging = true; p.releaseAt = -1 }
@@ -318,7 +318,7 @@ export function stepAltinha(g: Game, dt: number) {
   const s = g.alt!, b = g.ball
   if (g.phase !== 'over' && s.left > 0 && g.matchWinner === null) {
     const sec = Math.ceil(s.left)
-    s.left = Math.max(0, s.left - dt)
+    s.left = Math.max(0, s.left - dt / GAME_SPEED) // relógio de verdade, não o do ritmo do jogo
     if (Math.ceil(s.left) !== sec) g.hooks.alt?.(g, 'tempo')
     if (s.left <= 0) {
       g.phase = 'point'; g.phaseT = 0; g.pointDur = 1.2; g.matchWinner = 0; g.pointWinner = null

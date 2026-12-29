@@ -4,8 +4,8 @@ do MPFB2 (MakeHuman, CC0). O nome do arquivo ficou da primeira versão, que era 
 
 O que vem de onde:
   - corpo, mãos, pés e pesos de animação: MPFB, com cabeça maior e corpo engrossado por personagem (STYLE);
-  - rosto: o da própria arte, projetado na cabeça e alinhado por olhos, boca e queixo (ART_SPEC, art_face);
-    as pálpebras ficam fechadas e a boca alisada, para a pintura cair numa superfície lisa;
+  - cabeça: esculpida em cabeca.py (olhos, pálpebras, nariz, lábios, dentes e orelhas de verdade), nas
+    proporções das artes, e costurada no pescoço do MPFB (troca_cabeca). A pintura do rosto usa as mesmas curvas;
   - cabelo, bigode, faixa, debrum das roupas, relógio, pulseiras, tornozeleiras: esculpidos aqui (Builder);
   - estampa da bermuda do Cauã: recorte da arte (SHORTS_ART).
 
@@ -28,6 +28,9 @@ import bmesh
 from mathutils import Vector, Matrix, Quaternion
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+import cabeca as cb  # noqa: E402
 _src = open(os.path.join(HERE, 'gerar_personagens.py'), encoding='utf-8').read()
 exec(_src.split('\nbuilt = []')[0], globals())  # utilidades do gerador estilizado
 _tail = _src.split('\ndef setup_render():')[1].split('\nif PORTRAITS or RENDER:')[0]
@@ -76,8 +79,8 @@ for i, s in ((0, 1), (1, -1)):
         (f'elbow{i}', (s * ARM_X, 0, ELBOW_Z), (s * ARM_X, 0, WRIST_Z), f'arm{i}'),
     ]
 BONE_SEG = {n: (Vector(h), Vector(t)) for n, h, t, _ in BONES if n != 'root'}
-ART_FACE.clear()  # a projeção do rosto da arte aqui é a de art_face() (alinhada por olhos/boca/queixo)
-AO_MIN = 0.55  # sombra de contato mais leve: o rosto da arte já traz o próprio sombreado
+ART_FACE.clear()  # aqui o rosto é esculpido e pintado (cabeca.py), sem projetar a arte
+AO_MIN = 0.68  # sombra de contato leve, de animação
 
 # grupos do MPFB (rig game_engine) -> ossos do jogo ('_l' = esquerda = +X = lado 0)
 MAP = {'pelvis': 'hips', 'spine_01': 'spine', 'spine_02': 'spine', 'spine_03': 'chest',
@@ -135,10 +138,9 @@ STYLE = {
     'taina': dict(head=1.44, drop=0.05, eye=1.0, eyet=2.0, smile=0.0, hand=1.08, foot=1.06, core=(0.1, 0.45, 0.85), queixo=0.3, piso=0.3,
                   bulk=dict(torso=(1.0, 1.0), arm=1.04, leg=1.08)),
     'pedrao': dict(head=1.58, drop=0.06, core=(0.36, 0.7, 0.7), rosto=(0.52, 0.86, 0.8), eye=1.0, eyet=1.5, smile=0.3, hand=1.36, foot=1.14, braco=(1.08, 1.2, 1.26, 1.42),
-                   bulk=dict(torso=(1.3, 1.5), arm=1.42, leg=1.34), shirt_len=0.1, folga=0.016, queixo=0.1, piso=0.1),
+                   bulk=dict(torso=(1.3, 1.5), arm=1.42, leg=1.34), shirt_len=0.1, regata=True, folga=0.016, queixo=0.1, piso=0.1),
 }
-# geometria do rosto sob a pintura da arte: pálpebras fechadas (superfície lisa para os olhos pintados)
-# e boca fechada com o sorriso de cada um (ARKit face units do pacote faceunits01)
+# expressão do rosto do MPFB (ARKit face units do pacote faceunits01): serve só para medir; a cabeça dele sai do modelo
 EXPR = {k: dict(eyeBlinkLeft=1.0, eyeBlinkRight=1.0, mouthSmileLeft=v, mouthSmileRight=v, cheekSquintLeft=0.5 * v, cheekSquintRight=0.5 * v)
         for k, v in (('bruninho', 0.6), ('zeca', 0.7), ('caua', 0.7), ('taina', 0.4), ('pedrao', 0.8))}
 # tom de pele medido na bochecha das artes (sRGB)
@@ -147,16 +149,18 @@ ART_SKIN = {'bruninho': '#c98a62', 'zeca': '#c98b66', 'caua': '#a2633f', 'taina'
 for _c in CHARS:
     _c.update({
         'bruninho': dict(hair_color='#fff6dc', hair_color2='#f0dfb4', trim='#24497f', shirt_color='#22a3c4', shorts='#2b2a29', brow='#33221a', lip='#a8604c'),
-        'zeca': dict(hair_color='#332c28', hair_color2='#8d8680', brow='#2e2a28', mustache='#3a3634', lip='#9a5a48',
+        'zeca': dict(hair_color='#4a423c', hair_color2='#aaa39c', brow='#35302d', mustache='#4c4743', lip='#9a5a48',
                      shirt_color='#f1f1ee', trim='#c9c9c6', shorts='#b8a177'),
         'caua': dict(hair_color='#3a2418', hair_color2='#5b3b26', brow='#22150d', goatee='#22150d', lip='#7a4130', shirt_color='#ee6c26',
                      shorts='#ecdcae', shorts_print=('#3f8f45', '#e08a2e', '#7fae52')),
         'taina': dict(hair_color='#2a1e1a', hair_color2='#46332b', brow='#241915', lips='#b5655a', trim='#86b52c', shirt_color='#96c832'),
         'pedrao': dict(hair_color='#1c1512', hair_color2='#3a2c25', brow='#1c1512', goatee='#1c1512', lip='#a05a48',
-                       shirt_color='#c9352e', trim='#f1ede4', shorts='#243257'),
+                       shirt_color='#b8302c', trim='#ece7dd', shorts='#243257'),
     }[_c['id']])
 # barra da bermuda (acima do joelho, proporção real)
 SHORTS_HEM = {'bruninho': KNEE_Z + 0.1, 'zeca': KNEE_Z + 0.1, 'caua': KNEE_Z + 0.12, 'taina': KNEE_Z + 0.3, 'pedrao': KNEE_Z + 0.1}
+if '--previa' in argv:  # exporta com textura menor, para conferir no jogo em menos de um minuto
+    TEX, AO_AMOSTRAS = 1024, 6
 RAPIDO = '--rapido' in argv  # sem bake nem exportação: só renderiza (para ajustar formas)
 
 
@@ -405,35 +409,15 @@ def fit_shirt_weights(c, clothes):
         bm.free()
 
 
-def seal_mouth(body, S, mz, u):
-    """fecha a fenda entre os lábios: a boca é a da arte pintada, e a cavidade virava um risco preto"""
-    bm = bmesh.new()
-    bm.from_mesh(body.data)
-    zone = lambda co: abs(co.z - mz) < 0.5 * u and abs(co.x) < 1.7 * u and co.y < S.front(0, mz)[0].y + 2.2 * u
-    inner = set()
-    for v in bm.verts:
-        if zone(v.co) and v.co.y - S.front(v.co.x, v.co.z)[0].y > 0.05 * u:
-            inner.add(v)
-    # a cavidade inteira: tudo que está ligado a ela sem passar pela superfície
-    stack = list(inner)
-    while stack:
-        v = stack.pop()
-        for e in v.link_edges:
-            w = e.other_vert(v)
-            if w not in inner and abs(w.co.x) < 1.7 * u and abs(w.co.z - mz) < 1.5 * u and w.co.y - S.front(w.co.x, w.co.z)[0].y > 0.1 * u:
-                inner.add(w)
-                stack.append(w)
-    dead = [f for f in bm.faces if any(v in inner for v in f.verts)]
-    rim = {e for f in dead for e in f.edges}
-    bmesh.ops.delete(bm, geom=dead, context='FACES_ONLY')
-    rim = [e for e in rim if e.is_valid and e.is_boundary]
-    r = bmesh.ops.holes_fill(bm, edges=rim, sides=0)
-    bmesh.ops.triangulate(bm, faces=r['faces'])
-    for f in bm.faces:
-        f.smooth = True
-    print('boca fechada:', len(dead), 'faces internas,', len(rim), 'arestas,', len(r['faces']), 'tampas')
-    bm.to_mesh(body.data)
-    bm.free()
+def costura_pesos(clothes):
+    """regata modelada: pesos contínuos no pano, e viés, bainha e costuras com os pesos do ponto do pano embaixo deles"""
+    shirt = next(o for o in clothes if o.name.endswith('_camisa'))
+    smooth_weights(shirt, 10)
+    near, ws = nearest_vert(shirt), read_weights(shirt)
+    for o in clothes:
+        if o.name.endswith('_debrum'):
+            for v in o.data.vertices:
+                write_weights(o, v.index, ws[near(v.co)])
 
 
 def remove_hidden_skin(c, body, clothes):
@@ -476,6 +460,13 @@ def remove_hidden_skin(c, body, clothes):
             j = near(v.co)
             if (shirt.data.vertices[j].co - v.co).length < 0.035 and (c['shirt'] != 'long' or is_arm(sw[j]) == is_arm(skw[v.index])):
                 kids.append((v.index, sw[j]))
+    # sovaco e ombro da regata: a pele fica (com o braço erguido a cava abre e mostrava o vazio), um pouco
+    # mais funda e com os pesos da camisa
+    if c['shirt'] != 'long':
+        for v in bm.verts:
+            if hid[v.index] and v.co.z > SHOULDER_Z - 0.2 and abs(v.co.x) > 0.13 and not under[v.index]:
+                hid[v.index] = False
+                v.co -= v.normal * 0.007
     for _ in range(2):  # margem nas bordas
         hid = [h and all(hid[e.other_vert(v).index] for e in v.link_edges) for h, v in zip(hid, bm.verts)]
     dead = [f for f in bm.faces if all(hid[v.index] for v in f.verts)]
@@ -628,21 +619,6 @@ def eye_lens(parts, k):
                 if w > 0:
                     disp += (p - e) * ((k - 1) * w) + Vector((0, 0.3 * (k - 1) * re * w, 0))
             v.co = p + disp
-
-
-def smile_lens(body, marks, u, amount):
-    """sorriso aberto: cantos da boca para cima e para fora (deformação suave em volta de cada canto)"""
-    vs = body.data.vertices
-    lips = [vs[i].co for i, w in enumerate(marks['lips']) if w > 0.5]
-    if not lips or amount <= 0:
-        return
-    for s in (1, -1):
-        cn = max(lips, key=lambda p: p.x * s).copy()
-        d = Vector((s * 0.2 * u, 0.1 * u, 0.3 * u)) * amount
-        for v in vs:
-            w = sstep(1.1 * u, 0.1 * u, (v.co - cn).length)
-            if w > 0:
-                v.co += d * w
 
 
 def smooth_region(body, center, radius, iters):
@@ -842,6 +818,11 @@ def hair_grid(B, H, S, zline, thick, color, rows=20, cols=96, close=True):
             f = i / rows
             d = H.dir(phi, lat_max[j] * f)
             p = ray_in(S, H.c, d) or (H.c + d * H.side)
+            lt = lat_max[j] * f
+            while p.z < zline(phi) - 0.025 and lt > 0.3:  # o raio passou da nuca e bateu no ombro
+                lt *= 0.97
+                d = H.dir(phi, lt)
+                p = ray_in(S, H.c, d) or (H.c + d * H.side)
             col_.append(B.vert(p + d * thick(phi, f, p), color(phi, f, p)))
         if close:
             col_.append(B.vert(p + d * 0.0015, color(phi, 1.0, p)))
@@ -909,7 +890,7 @@ def build_hair(c, body, S, H):
         return strand
 
     if kind == 'grisalho':  # Zeca: penteado para trás e de lado, entradas, laterais curtas e grisalhas
-        zl = hairline(H, front=H.front_f, temple=H.front_f + 0.02, burn=-0.3, nape=-0.55, adv=11)
+        zl = hairline(H, front=H.front_f, temple=H.front_f + 0.02, burn=-0.16, nape=-0.55, adv=2)
         dark = mixc(c1, (0, 0, 0, 1), 0.35)
         up = lambda p: sstep(H.ez + 0.38 * H.h, H.ez + 0.85 * H.h, p.z)
 
@@ -937,7 +918,7 @@ def build_hair(c, body, S, H):
             strand(phi, f, K * rnd.uniform(0.05, 0.085), K * rnd.uniform(0.0045, 0.0075) * fino, K * rnd.uniform(0.0, 0.002), cc)
 
     elif kind == 'platinado':  # Bruninho: curto, franja penteada de lado com pontas soltas, laterais batidas
-        zl = hairline(H, front=H.front_f, temple=H.front_f - 0.1, burn=-0.2, nape=-0.5, adv=11)
+        zl = hairline(H, front=H.front_f, temple=H.front_f - 0.1, burn=-0.08, nape=-0.5, adv=2)
         side_col = mixc(c1, c2, 0.5)
         shade = mixc(c2, hexcol('#c9ad74'), 0.4)
         vol = lambda p: sstep(H.ez + 0.56 * H.h, H.ez + 0.9 * H.h, p.z)
@@ -970,7 +951,7 @@ def build_hair(c, body, S, H):
         m_hair = vcol_material(c['id'] + '_cabelo_curto', 0.55)
 
     elif kind == 'cacheado':  # Pedrão: curto dos lados, volume ondulado em cima
-        zl = hairline(H, front=H.front_f, temple=H.front_f - 0.06, burn=-0.3, nape=-0.5, adv=11)
+        zl = hairline(H, front=H.front_f, temple=H.front_f - 0.06, burn=-0.2, nape=-0.5, adv=2)
 
         def thick(phi, f, p):
             t = H.topness(p)
@@ -1019,7 +1000,7 @@ def build_hair(c, body, S, H):
         core = mixc(c1, (0, 0, 0, 1), 0.35)
         lm = hair_grid(B, H, S, zl, thick, lambda phi, f, p: core, rows=14, cols=64)
         g = math.pi * (3 - math.sqrt(5))
-        N = 560
+        N = 500
         for k in range(N):
             z = 1 - 2 * (k + 0.5) / N
             lat = math.acos(z)
@@ -1033,12 +1014,12 @@ def build_hair(c, body, S, H):
             if p is None or (p - H.c).length > 1.9 * hw_:  # o raio bateu no ombro: seria um cacho solto no ar
                 continue
             # cresce para fora e cai com o peso: em cima abre, dos lados pende
-            grav = 0.35 + 0.75 * sstep(0.5, 1.7, lat)
+            grav = 0.6 + 0.9 * sstep(0.4, 1.5, lat)
             jit = Vector((rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), rnd.uniform(-0.2, 0.3)))
             fr = frontness(phi) * sstep(0.75, 1.0, f)
-            L = K * rnd.uniform(0.062, 0.092) * (1 - 0.35 * fr)
-            R, r = K * rnd.uniform(0.0105, 0.0135), K * rnd.uniform(0.007, 0.0085)
-            turns = rnd.uniform(2.6, 3.5) * rnd.choice((1, -1)) * (1 - 0.35 * fr)
+            L = K * rnd.uniform(0.070, 0.104) * (1 - 0.35 * fr)
+            R, r = K * rnd.uniform(0.0078, 0.0100), K * rnd.uniform(0.0088, 0.0108)
+            turns = rnd.uniform(2.4, 3.3) * rnd.choice((1, -1)) * (1 - 0.35 * fr)
             ph = rnd.uniform(0, 6.28)
             q, ax = p + d * (thick(phi, f, p) - 0.016 * K), (d + jit * 0.6).normalized()
             n_ = 17
@@ -1052,7 +1033,8 @@ def build_hair(c, body, S, H):
                 ang = ph + t * turns * 2 * math.pi
                 pts.append(q + (e1 * math.cos(ang) + e2 * math.sin(ang)) * (R * (0.35 + 0.65 * math.sin(math.pi * min(1.0, 0.12 + t * 0.95)))))
             cc = mixc(c1, c2, rnd.uniform(0.0, 0.8))
-            B.tube(pts, lambda t, r=r: r * (0.75 + 0.25 * sstep(0, 0.2, t)) * (1 - 0.4 * sstep(0.8, 1.0, t)), seg=5, col=mixc(core, cc, 0.5), col1=cc)
+            w0 = lambda t, r=r: r * (0.75 + 0.25 * sstep(0, 0.2, t)) * (1 - 0.62 * sstep(0.5, 1.0, t) ** 1.5)
+            B.tube(pts, w0, lambda t, w0=w0: 0.62 * w0(t), seg=6, col=mixc(core, cc, 0.45), col1=cc, twist=turns * 2 * math.pi)
         # faixa de tecido: alta na testa, descendo até as orelhas
         Bb = Builder()
         seg = 72
@@ -1077,7 +1059,7 @@ def build_hair(c, body, S, H):
         out.append(band)
 
     elif kind == 'rabo':  # Tainá: cabelo puxado para trás e rabo de cavalo alto
-        zl = hairline(H, front=H.front_f, temple=H.front_f - 0.12, burn=-0.05, nape=-0.38)
+        zl = hairline(H, front=H.front_f, temple=H.front_f - 0.12, burn=0.2, nape=-0.38, adv=-6)
         d0 = H.dir(math.pi, 0.5)
         p0 = ray_in(S, H.c, d0) + d0 * 0.012 * K
         e1 = d0.orthogonal().normalized()
@@ -1135,52 +1117,7 @@ def build_hair(c, body, S, H):
     return out
 
 
-def build_brows(c, S, el, er, u):
-    """sobrancelhas esculpidas (grossas, como nas artes), coladas no arco da testa.
-    Medidas em u (meia distância entre os olhos)."""
-    hgt, arch, tilt, th = STYLE[c['id']]['brow']
-    col = hexcol(c['brow'])
-    B = Builder()
-    n = 13
-    for s, e in ((1, el), (-1, er)):
-        pts, nrm = [], []
-        for i in range(n):
-            t = i / (n - 1)
-            x = s * u * (0.32 + 1.62 * t)
-            dz = hgt + arch * (1 - ((t - 0.6) / 0.6) ** 2) + tilt * (t - 0.5)
-            if t > 0.6:
-                dz -= (arch + 0.2) * ((t - 0.6) / 0.4) ** 2
-            p, nn = S.front(x, e.z + u * dz)
-            pts.append(p + nn * (u * th * 0.2))
-            nrm.append(nn)
-        hw = lambda t: u * th * (0.5 + 0.5 * sstep(0.0, 0.12, t)) * (1 - 0.7 * sstep(0.45, 1.0, t))
-        B.tube(pts, hw, lambda t: 0.45 * hw(t), normals=nrm, seg=8, col=col)
-    return B.obj('sobrancelhas', vcol_material(c['id'] + '_sobrancelha', 0.75))
-
-
-def build_mustache(c, S, H, mz, art):
-    """bigode cheio do Mestre Zeca: dois gomos em relevo sobre o bigode pintado da arte (a cor vem
-    da própria arte, projetada no relevo)"""
-    u = H.u
-    col = hexcol(c['mustache'])
-    B = Builder()
-    for s in (1, -1):
-        pts, nrm = [], []
-        for i in range(9):
-            t = i / 8
-            x = s * u * (0.02 + 1.28 * t)
-            z = mz + u * (0.36 - 0.3 * t ** 1.8)
-            p, nn = S.front(x, z)
-            pts.append(p + nn * (u * 0.06))
-            nrm.append(nn)
-        hw = lambda t: u * (0.3 - 0.17 * t ** 1.8)
-        B.tube(pts, hw, lambda t: 0.55 * hw(t), normals=nrm, seg=8, col=col)
-    m = vcol_material(c['id'] + '_bigode', 0.8)
-    project_art_face(m, art)
-    return B.obj('bigode', m)
-
-
-# Rosto das artes projetado na cabeça. Pixels medidos em assets/referencias/<id>.jpg: olho direito do
+# Medidas das artes, para comparar com --medidas. Pixels medidos em assets/referencias/<id>.jpg: olho direito do
 # personagem (à esquerda na imagem), olho esquerdo, boca, bordas do rosto na linha dos olhos, queixo e
 # linha do cabelo (no Cauã, a borda de baixo da faixa).
 ART_SPEC = {
@@ -1279,6 +1216,344 @@ def fit_head(c, parts, body, marks, el, er, mz, chin_z):
         smooth_region(body, ch + Vector((0, 0.045, -0.012)), 0.085, 9)
 
 
+# tom de pele (média das bochechas da arte, sRGB) e altura da linha do cabelo em unidades olhos→queixo
+PELE = {'bruninho': '#d38c64', 'zeca': '#d8926c', 'caua': '#ad6846', 'taina': '#dc8f64', 'pedrao': '#d9936b'}
+LINHA_CABELO = {'bruninho': 0.60, 'zeca': 0.57, 'caua': 0.43, 'taina': 0.60, 'pedrao': 0.56}
+LABIO = {'bruninho': '#b9685a', 'zeca': '#ad6656', 'caua': '#93534a', 'taina': '#bb5f58', 'pedrao': '#bd6a5c'}
+BARBA = {'zeca': dict(cor='#4a4440', sombra=0.30), 'pedrao': dict(cor='#241a15', cavanhaque=1, sombra=0.10),
+         'caua': dict(cor='#22150d', cavanhaque=1)}
+
+
+def malha(nome, V, F, material, C=None, pecas=None):
+    """objeto a partir de vértices/faces; C: cor sRGB por vértice; pecas: tubos que viram células do atlas"""
+    import numpy as np
+    me = bpy.data.meshes.new(nome)
+    me.from_pydata([tuple(map(float, v)) for v in V], [], [tuple(int(i) for i in f) for f in F])
+    me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
+    me.materials.append(material)
+    o = bpy.data.objects.new(nome, me)
+    COLL.objects.link(o)
+    if C is not None:
+        cor_ = [hexcol('#%02x%02x%02x' % tuple(int(round(255 * min(1, max(0, float(x))))) for x in c)) for c in C]
+        set_vcol(o, lambda v: cor_[v.index])
+    if pecas:
+        uvl = me.uv_layers.new(name='mecha')
+        mid = me.attributes.new('mecha_id', 'INT', 'FACE')
+        ini = {}
+        for o0, n, seg in pecas:
+            if seg:
+                Builder._mechas += 1
+                for i in range(o0, o0 + n):
+                    ini[i] = (o0, n // seg - 1, seg, Builder._mechas)
+        for poly in me.polygons:
+            vs = [ini.get(me.loops[l].vertex_index) for l in poly.loop_indices]
+            if vs[0] is None:
+                continue
+            o0, m, seg, k = vs[0]
+            mid.data[poly.index].value = k
+            idx = [me.loops[l].vertex_index - o0 for l in poly.loop_indices]
+            cols = [i % seg for i in idx]
+            volta = max(cols) - min(cols) > 1 and len(cols) == 4
+            for l, i, cc in zip(poly.loop_indices, idx, cols):
+                uvl.uv[l].vector = ((cc + (seg if volta and cc == 0 else 0)) / seg, (i // seg) / m)
+    return o
+
+
+def tinta_do_rosto(c, cab, hw, cy, ez, size=1024):
+    """a pintura do rosto como imagem projetada de frente (mesmo formato que project_art_face espera)"""
+    import numpy as np
+    x0, x1, z0, z1 = -1.1, 1.1, -cab.p['queixo'] - 0.5, 1.0
+    X, Z = np.meshgrid(np.linspace(x0, x1, size), np.linspace(z0, z1, size))
+    C = cb.pintar(cab, X, Z, PELE[c['id']], LABIO[c['id']], BARBA.get(c['id']))
+    img = bpy.data.images.new(c['id'] + '_rosto_pintado', size, size, alpha=True)
+    img.pixels.foreach_set(np.concatenate([C, np.ones(C.shape[:2] + (1,))], axis=2).astype(np.float32).ravel())
+    img.update()
+    img.pack()
+    skin = tuple(float(v) for v in cb.cor(PELE[c['id']]))
+    q = cab.p['queixo']
+    return dict(img=img, x0=x0 * hw, x1=x1 * hw, z0=ez + z0 * hw, z1=ez + z1 * hw, z_hair=ez + LINHA_CABELO[c['id']] * q * hw,
+                skin=skin, chin=ez - q * hw, hw=1.15 * hw, y_max=cy - 0.42 * hw)
+
+
+def olhos_material(c, cab):
+    """textura própria dos olhos (fora do atlas): íris nítida e brilho pintado; o jogo põe a córnea úmida"""
+    import numpy as np
+    n, L = 384, cab.p['R'] * 1.02
+    dx, dz = np.meshgrid(np.linspace(-L, L, n), np.linspace(-L, L, n))
+    C = cb.brilho_do_olho(cab, dx, dz, cb.cor_do_olho(cab, dx, dz, '#2c170d', '#75431f'))
+    # faixa de baixo (1/3 da altura): dentes à esquerda, língua à direita
+    U, V = np.meshgrid(np.linspace(0, 1, int(n * 0.86)), np.linspace(0, 1, n // 2))
+    faixa = np.broadcast_to(np.array([0.76, 0.36, 0.34]), (n // 2, n, 3)).copy()
+    faixa[:, :U.shape[1]] = cb.pintar_dentes(cab, U, V)
+    C = np.concatenate([faixa, C], axis=0)
+    img = bpy.data.images.new(c['id'] + '_olho', n, n + n // 2, alpha=False)
+    img.pixels.foreach_set(np.concatenate([C, np.ones(C.shape[:2] + (1,))], axis=2).astype(np.float32).ravel())
+    img.update()
+    img.pack()
+    m = bpy.data.materials.new(c['id'] + '_olhos')
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    b.inputs['Roughness'].default_value = 0.2
+    it = nt.nodes.new('ShaderNodeTexImage')
+    it.image = img
+    nt.links.new(it.outputs['Color'], b.inputs['Base Color'])
+    return m, L
+
+
+def troca_cabeca(c, body, marks, ez, cy_front):
+    """tira a cabeça do MPFB e põe a esculpida (cabeca.py), costurada no pescoço. Devolve um dicionário com
+    a cabeça, as medidas e as peças soltas (olhos, dentes, sobrancelhas, cílios, pálpebras móveis)."""
+    import numpy as np
+    cid = c['id']
+    hw = HEAD_ART[cid]['hw']
+    cab = cb.Cabeca(cid)
+    q = cab.p['queixo']
+    cy = cy_front + 0.99 * hw + 0.22 * hw  # um pouco para trás: a cabeça assenta sobre o pescoço
+    chin_z = ez - q * hw
+    # pescoço do corpo na altura do corte
+    me = body.data
+    velho = Surf(body)
+    fr_y = lambda z: velho.bvh.ray_cast(Vector((0, -1, z)), Vector((0, 1, 0)))[0].y
+    zg = max((chin_z - (0.1 + 0.02 * k) * hw for k in range(46)), key=fr_y)  # garganta: o ponto mais recuado sob o queixo antigo
+    nearw, ws = nearest_vert(body), read_weights(body)
+    # contorno do pescoço do corpo na garganta: o esculpido copia, um pouco mais grosso, e entra nos ombros
+    y0 = fr_y(zg)
+    y1 = velho.bvh.ray_cast(Vector((0, 1, zg)), Vector((0, -1, 0)))[0].y
+    org = Vector((0, 0.5 * (y0 + y1), zg))
+    az = np.linspace(0, np.pi, 25)  # 0 = frente, pi = nuca
+    rr = [(velho.bvh.ray_cast(org, Vector((math.sin(a), -math.cos(a), 0)))[0] - org).length for a in az]
+    nx = min(rr[12], cab.p['pesc'] * hw)  # de lado o raio pode cair no trapézio
+    rr = np.minimum(rr, nx * (1 + 0.04 * np.sin(az)) + np.abs(np.cos(az)) * max(0.0, 0.5 * (y1 - y0) - nx))
+    rr = np.convolve(np.pad(rr, 2, mode='reflect'), [0.1, 0.2, 0.4, 0.2, 0.1], 'valid')
+    gola = c['shirt'] == 'long'  # a gola cobre a junção: pescoço por dentro dela
+    cab.colo = dict(az=az, r=rr / hw * (0.82 if gola else 1.045), y=(org.y - cy) / hw, z=(zg - ez) / hw)
+    V, Q = cab.esculpir(0.025, (zg - ez) / hw - 0.40)
+    N = cb.normais(cab, V)
+    x_, y_, z_ = V.T
+    # some com o que ninguém vê: o fundo da órbita atrás do globo
+    dentro_o = (np.maximum(cab.olho2d(x_, z_), 0) < 0.01) & (y_ > cab.ye - 0.25 * cab.p['R']) & (y_ < cab.ye + 0.05) & (np.abs(z_) < cab.p['R'])
+    boca = (cab.p['ho'] > 0) & (cab.boca2d(x_, z_) < 0.012) & (y_ > -cab.frente(x_, z_) + 0.03) & (y_ < -0.2)
+    W = V * hw + np.array([0, cy, ez])
+    print('pescoço', cid, 'garganta', round(zg, 3), 'frente', round(y0, 3), 'nuca', round(y1, 3), 'cabeça', round(cy, 3), 'raio', round(nx, 3))
+    m_pele = bpy.data.materials.new(cid + '_skin_rosto')
+    m_pele.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.5
+    m_pele.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = hexcol(PELE[cid])
+    o = malha('cabeca_' + cid, W, Q, m_pele)
+    m_boca = bpy.data.materials.new('boca_dentro')
+    m_boca.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = hexcol('#4a1614')
+    o.data.materials.append(m_boca)
+    # normais exatas do campo: a malha pode ser reduzida sem o rosto ficar facetado sob a luz de cima
+    att = o.data.attributes.new('cab_n', 'FLOAT_VECTOR', 'POINT')
+    att.data.foreach_set('vector', N.astype(np.float32).ravel())
+    mb = o.data.attributes.new('na_boca', 'INT', 'FACE')
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    lay = bm.faces.layers.int['na_boca']
+    bm.verts.ensure_lookup_table()
+    dead = []
+    for f in bm.faces:
+        ids = [v.index for v in f.verts]
+        if all(dentro_o[i] for i in ids):
+            dead.append(f)
+        elif all(boca[i] for i in ids):
+            f[lay] = 1
+            f.material_index = 1
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    ilhas = [v for v in bm.verts if not v.link_faces]
+    bmesh.ops.delete(bm, geom=ilhas, context='VERTS')
+    bm.to_mesh(o.data)
+    bm.free()
+    n0 = len(o.data.vertices)
+    # reduz: forte atrás (o cabelo cobre), leve nos olhos, nariz e boca
+    vg = o.vertex_groups.new(name='reduz')
+    for v in o.data.vertices:
+        x, y, z = v.co.x / hw, (v.co.y - cy) / hw, (v.co.z - ez) / hw
+        frente = sstep(-0.25, -0.6, y) * sstep(0.5, 0.25, z) * sstep(-q - 0.1, -q + 0.1, z)
+        orelha = sstep(0.92, 1.0, abs(x)) * sstep(-0.75, -0.6, z) * sstep(0.4, 0.3, z)
+        vg.add([v.index], 1 - 0.80 * max(frente, 0.6 * orelha), 'REPLACE')
+    md = o.modifiers.new('reduz', 'DECIMATE')
+    md.ratio = min(1.0, 7600 / max(1, len(o.data.polygons)))
+    md.vertex_group, md.vertex_group_factor = 'reduz', 1.0
+    bpy.ops.object.select_all(action='DESELECT')
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.convert(target='MESH')
+    o.vertex_groups.clear()
+    me = o.data
+    # normais exatas de novo (a redução move os vértices)
+    P = np.empty(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get('co', P)
+    P = P.reshape(-1, 3)
+    U = (P - np.array([0, cy, ez])) / hw
+    nn = cb.normais(cab, U.astype(float))
+    geo = np.empty_like(P)
+    me.vertices.foreach_get('normal', geo.ravel()) if False else None
+    geo = np.array([v.normal[:] for v in me.vertices])
+    k = np.clip((P[:, 2] - (zg - 0.4 * hw)) / (0.1 * hw), 0, 1)[:, None]  # no pescoço costurado vale a geometria
+    ruim = ((nn * geo).sum(1) < 0.5)[:, None]
+    nn = np.where(ruim, geo, geo * (1 - k) + nn * k)
+    nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-6)
+    me.attributes['cab_n'].data.foreach_set('vector', nn.astype(np.float32).ravel())
+    ores = (np.abs(U[:, 0]) > 0.99) & (U[:, 2] < 0.35) & (U[:, 2] > -0.6) & (np.abs(U[:, 1] - 0.2) < 0.4)
+    # pesos: pescoço igual ao do corpo; do queixo para cima, só cabeça
+    pw = []
+    for i, v in enumerate(me.vertices):
+        x, y, z = U[i]
+        w0 = ws[nearw(v.co)]
+        t = max(sstep(-q - 0.02, -q + 0.35, z), sstep(-0.25, -0.5, y) * sstep(-q - 0.16, -q - 0.04, z))
+        d = {n: a * (1 - t) for n, a in w0.items() if n in ('head', 'neck', 'chest')}
+        d['head'] = d.get('head', 0) + t + 1e-6
+        pw.append(d)
+    for i, d in enumerate(pw):
+        write_weights(o, i, d)
+    # corpo sem a cabeça antiga; as marcas (orelhas, lábios, unhas) viram atributos e atravessam a junção
+    for n, vals in marks.items():
+        a = body.data.attributes.new('m_' + n, 'FLOAT', 'POINT')
+        a.data.foreach_set('value', np.array([0.0 if n in ('ears', 'lips') else v for v in vals], np.float32))
+        a = o.data.attributes.new('m_' + n, 'FLOAT', 'POINT')
+        a.data.foreach_set('value', (ores.astype(np.float32) if n == 'ears' else np.zeros(len(me.vertices), np.float32)))
+    dom = dominant_groups(body)
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    P = (np.array([v.co[:] for v in bm.verts]) - np.array([0, cy, ez])) / hw
+    fdist = np.where(P[:, 2] * hw + ez > zg - 0.02, cab.campo(P[:, 0], P[:, 1], P[:, 2], False), 9.0)
+
+    def some(v):  # some o que ficou dentro do pescoço novo e o que era cabeça; o trapézio, por fora, continua
+        if v.co.z < zg + 0.008:
+            return False
+        d = dom[v.index] or ''
+        if v.co.y < org.y and abs(v.co.x) < 0.75 * nx:
+            return True
+        return fdist[v.index] < 0.02 or d == 'head' or (d == 'neck' and v.co.y < org.y) or v.co.z > chin_z + 0.03
+    # na frente sai também a face que só encosta: sobrava uma lasca do queixo antigo na garganta
+    def papo(f):
+        q_ = f.calc_center_median()
+        return q_.z > zg - 0.006 and abs(q_.x) < 1.1 * nx and q_.y < y0 + 0.012
+    fora = [f for f in bm.faces if all(some(v) for v in f.verts) or papo(f)]
+    bmesh.ops.delete(bm, geom=fora, context='FACES')
+    bm.to_mesh(body.data)
+    bm.free()
+    # base do pescoço: abre em curva até encostar no ombro, com a normal virando a do corpo (sem quina na junção)
+    resto = BVHTree.FromPolygons([v.co[:] for v in body.data.vertices], [q_.vertices[:] for q_ in body.data.polygons])
+    raio = 0.034
+    for i, v in enumerate(me.vertices if not gola else []):
+        if v.co.z > zg + 0.09 or v.co.z < zg - 0.05:
+            continue
+        pt, nb, _, dist_ = resto.find_nearest(v.co)
+        if pt is None:
+            continue
+        d = math.copysign(dist_, (v.co - pt).dot(nb))
+        if d > raio:
+            continue
+        k_ = min(1.0, 1 - d / raio)
+        r_ = Vector((v.co.x, v.co.y - org.y, 0)).normalized()
+        n_ = Vector(nn[i]).lerp(nb, sstep(0.0, 1.0, k_)).normalized()
+        me.attributes['cab_n'].data[i].vector = n_
+        v.co += r_ * (0.45 * raio * k_ ** 2)
+    print('cabeça', cid, n0, '->', len(me.vertices), 'vértices,', len(me.polygons), 'faces | queixo', round(chin_z, 3), 'olhos', round(ez, 3))
+    # peças soltas
+    par = lambda V_: V_ * hw + np.array([0, cy, ez])
+    globals()['SEM_AO'] = (zg - 0.045, zg + 0.04, 0.0 if gola else 1.7 * nx, org.y)  # junção do pescoço: sem risco de oclusão
+    pecas = []
+    b1 = cb.cor(c['brow']) * 1.25 + 0.02
+    V_, F_, C_, T_ = cb.sobrancelhas(cab, b1, np.clip(b1 * 1.9 + 0.03, 0, 1))
+    pecas.append(malha('sobrancelhas', par(V_), F_, vcol_material(cid + '_sobrancelha', 0.7), C_, T_))
+    V_, F_, C_, T_ = cb.cilios(cab, b1 * 0.55, bool(cab.p.get('cilios')))
+    pecas.append(malha('cilios', par(V_), F_, vcol_material(cid + '_cilios', 0.6), C_, T_))
+    if BARBA.get(cid, {}).get('cavanhaque'):
+        m1 = cb.cor(BARBA[cid]['cor'])
+        V_, F_, C_, T_ = cb.fios_do_queixo(cab, m1, np.clip(m1 * 1.9 + 0.03, 0, 1))
+        pecas.append(malha('cavanhaque', par(V_), F_, vcol_material(cid + '_cavanhaque', 0.7), C_, T_))
+    if c.get('mustache'):
+        m1 = cb.cor(c['mustache'])
+        V_, F_, C_, T_ = cb.bigode(cab, m1, cb.cor('#a39c95'))
+        pecas.append(malha('bigode', par(V_), F_, vcol_material(cid + '_bigode', 0.7), C_, T_))
+    # olhos: material próprio, com UV frontal
+    m_olho, L = olhos_material(c, cab)
+    olhos = []
+    for s in (1, -1):
+        V_, F_, D_ = cb.globo(cab, s)
+        e = malha(f'olho{s}', par(V_), cb.para_fora(V_, F_, [s * cab.p['olho'], cab.ye, 0]), m_olho)
+        uvl = e.data.uv_layers.new(name='UVMap')
+        for l in e.data.loops:
+            q_ = 0.5 + D_[l.vertex_index] / (2 * L)
+            uvl.uv[l.index].vector = (q_[0], (q_[1] + 0.5) / 1.5)
+        olhos.append(e)
+    d_ = cb.dentes(cab)
+    if d_:
+        e = malha('dentes', par(d_[0]), d_[1], m_olho)
+        uvl = e.data.uv_layers.new(name='UVMap')
+        for l in e.data.loops:
+            a_, b_ = d_[2][l.vertex_index]
+            uvl.uv[l.index].vector = (0.004 + 0.85 * a_, (0.01 + 0.97 * b_) / 3)
+        olhos.append(e)
+        if d_[3]:
+            e = malha('lingua', par(d_[3][0]), d_[3][1], m_olho)
+            uvl = e.data.uv_layers.new(name='UVMap')
+            for l in e.data.loops:
+                uvl.uv[l.index].vector = (0.94, 0.16)
+            olhos.append(e)
+    # pálpebras móveis (ossos palp0/palp1, só no visual)
+    palp = []
+    fund = cb.cor(PELE[cid]) * [0.93, 0.86, 0.82]
+    for i, s in ((0, 1), (1, -1)):
+        V_, F_ = cb.palpebra_movel(cab, s)
+        palp.append((malha(f'palp{i}', par(V_), cb.para_fora(V_, F_, [s * cab.p['olho'], cab.ye, 0]), vcol_material(cid + '_palpebra', 0.5), np.repeat(fund[None], len(V_), 0)), f'palp{i}'))
+    e = cab.p['olho'] * hw
+    ossos = [(f'palp{i}', (s * e, cy + cab.ye * hw, ez), (s * e + 0.03, cy + cab.ye * hw, ez), 'head') for i, s in ((0, 1), (1, -1))]
+    print('piscar', cid, round(cb.giro_piscar(cab), 3))
+    return dict(obj=o, cab=cab, hw=hw, cy=cy, chin_z=chin_z, mz=ez - cab.p['boca'] * hw, el=Vector((e, 0, ez)), er=Vector((-e, 0, ez)),
+                pecas=pecas, olhos=olhos, palp=palp, ossos=ossos)
+
+
+def assenta_colar(o, nova):
+    """empurra as contas do colar para fora do pescoço novo (elas foram postas no antigo)"""
+    bvh, y = Surf(nova['obj']).bvh, SEM_AO[3]
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    falta = set(bm.verts)
+    while falta:
+        pilha, conta = [falta.pop()], []
+        while pilha:
+            v = pilha.pop()
+            conta.append(v)
+            for e in v.link_edges:
+                w = e.other_vert(v)
+                if w in falta:
+                    falta.discard(w)
+                    pilha.append(w)
+        cen = sum((v.co for v in conta), Vector()) / len(conta)
+        d = Vector((cen.x, cen.y - y, 0))
+        hit = bvh.ray_cast(Vector((0, y, cen.z)), d.normalized(), 0.3)[0]
+        if hit is None:
+            continue
+        falta_r = (hit - Vector((0, y, cen.z))).length + 0.006 - d.length
+        if falta_r > 0:
+            for v in conta:
+                v.co += d.normalized() * falta_r
+    bm.to_mesh(o.data)
+    bm.free()
+
+
+def normais_do_rosto(mesh):
+    """aplica as normais guardadas em 'cab_n' (campo de distância) nos vértices da cabeça"""
+    import numpy as np
+    me = mesh.data
+    a = me.attributes.get('cab_n')
+    if a is None:
+        return
+    n = np.empty(len(me.vertices) * 3, np.float32)
+    a.data.foreach_get('vector', n)
+    n = n.reshape(-1, 3)
+    li = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get('vertex_index', li)
+    cn = np.array([q.vector[:] for q in me.corner_normals], np.float32)
+    tem = np.linalg.norm(n, axis=1)[li] > 0.5
+    cn[tem] = n[li][tem]
+    me.normals_split_custom_set(cn.tolist())
+    me.attributes.remove(me.attributes['cab_n'])
+
+
 def measure_head(c, body, marks, H, mz, chin_z):
     vs = [v.co for v in body.data.vertices if marks['ears'][v.index] < 0.3]
     w = lambda z, back=False: max([abs(p.x) for p in vs if abs(p.z - z) < 0.012 and (back or p.y < H.c.y)] or [0])
@@ -1294,129 +1569,6 @@ def measure_head(c, body, marks, H, mz, chin_z):
     print('medida', c['id'], 'hw', round(hw, 3), 'olhos', r(H.u), 'arte', round((lx - rx) / 2 / hwa, 2), '| boca', r(H.ez - mz), 'arte', round((sp['mouth'][1] - cy) / hwa, 2),
           '| queixo', r(H.ez - chin_z), 'arte', round((sp['chin'] - cy) / hwa, 2), '| topo', r(H.h), 'cabelo arte', round((cy - sp['hair']) / hwa, 2),
           '| larg boca', r(w(mz)), 'meio', r(w((mz + chin_z) / 2)), 'queixo', r(w(chin_z)), '| pescoço', r(w(chin_z - 0.05, True)), 'NECK', round(NECK_Z, 3), 'queixo z', round(chin_z, 3), 'topo z', round(H.top, 3), 'olho z', round(H.ez, 3))
-
-
-def art_face(c, body, marks, H, mz, chin_z, size=1024):
-    """Reamostra o rosto da arte num retângulo do modelo (x, z): olhos, boca, queixo e bordas do rosto
-    da arte caem nos mesmos pontos da cabeça 3D (mapeamento linear por trechos, simetrizado em x).
-    Devolve dict(img, x0, x1, z0, z1, z_hair, skin) — skin: tom médio das bochechas (sRGB)."""
-    import numpy as np
-    sp = ART_SPEC[c['id']]
-    src = bpy.data.images.load(os.path.join(REF_DIR, c['id'] + '.jpg'))
-    W, Hh = src.size
-    px = np.empty(W * Hh * 4, dtype=np.float32)
-    src.pixels.foreach_get(px)
-    bpy.data.images.remove(src)
-    px = px.reshape(Hh, W, 4)[::-1]  # linha 0 = topo da imagem
-    r, g, b = px[..., 0], px[..., 1], px[..., 2]
-    sky = (b > r + 0.1) & (b > g + 0.015) & ((r + g + b) / 3 > 0.35)
-    alpha = np.where(sky, 0.0, 1.0).astype(np.float32)
-    for _ in range(3):  # erosão: não puxa halo do céu
-        a2 = alpha.copy()
-        a2[1:, :] = np.minimum(a2[1:, :], alpha[:-1, :]); a2[:-1, :] = np.minimum(a2[:-1, :], alpha[1:, :])
-        a2[:, 1:] = np.minimum(a2[:, 1:], alpha[:, :-1]); a2[:, :-1] = np.minimum(a2[:, :-1], alpha[:, 1:])
-        alpha = a2
-    (rx_, ry_), (lx_, ly_) = sp['eyes']
-    cy, mid = (ry_ + ly_) / 2, (rx_ + lx_) / 2
-    fl, fr = sp['face']
-    my, chin, hair = sp['mouth'][1], sp['chin'], sp['hair']
-    # tom de pele: bochechas
-    yy = int(cy + 0.55 * (my - cy))
-    cheeks = [px[yy - 8:yy + 8, xx - 8:xx + 8, :3].reshape(-1, 3).mean(axis=0)
-              for xx in (int(rx_ - 0.1 * (lx_ - rx_)), int(lx_ + 0.1 * (lx_ - rx_)))]
-    skin = tuple(float(v) for v in np.mean(cheeks, axis=0))
-    # medidas do modelo
-    u, ez = H.u, H.ez
-    vs = body.data.vertices
-    hw = max(abs(v.co.x) for v in vs if abs(v.co.z - ez) < 0.012 and marks['ears'][v.index] < 0.3 and v.co.y < H.c.y)
-    sz = (ez - chin_z) / (chin - cy)  # unidades do modelo por pixel
-    z_hair = ez + (cy - hair) * sz
-    x0, x1 = -1.35 * hw, 1.35 * hw
-    z0, z1 = chin_z - 0.3 * (ez - chin_z), z_hair + 0.25 * (ez - chin_z)
-    X = np.linspace(x0, x1, size)
-    Z = np.linspace(z0, z1, size)
-    kx = [-hw, -u, 0.0, u, hw]
-    ka = [fl, rx_, mid, lx_, fr]
-    sl, sr = (ka[1] - ka[0]) / (kx[1] - kx[0]), (ka[4] - ka[3]) / (kx[4] - kx[3])
-    ax = np.interp(X, [x0] + kx + [x1], [fl + (x0 + hw) * sl] + ka + [fr + (x1 - hw) * sr])
-    kz = [chin_z, mz, ez]
-    kb = [chin, my, cy]
-    sb = (kb[1] - kb[0]) / (kz[1] - kz[0])
-    ay = np.interp(Z, [z0] + kz + [z1], [chin + (z0 - chin_z) * sb] + kb + [cy - (z1 - ez) / sz])
-    gx, gy = np.meshgrid(np.clip(ax, 0, W - 1.001), np.clip(ay, 0, Hh - 1.001))
-    ix, iy = gx.astype(np.int32), gy.astype(np.int32)
-    fx, fy = (gx - ix)[..., None], (gy - iy)[..., None]
-    rgba = np.concatenate([px[..., :3], alpha[..., None]], axis=2)
-    out = (rgba[iy, ix] * (1 - fx) * (1 - fy) + rgba[iy, ix + 1] * fx * (1 - fy) +
-           rgba[iy + 1, ix] * (1 - fx) * fy + rgba[iy + 1, ix + 1] * fx * fy)
-    # recorte do rosto: região de pele da arte (cor parecida com a das bochechas) com os traços que
-    # ela envolve (olhos, sobrancelhas, boca). Contorno, cabelo e fundo ao redor ficam de fora, e o
-    # miolo do rosto entra sempre (a barba do queixo encosta na sombra do pescoço).
-    q = 4
-    rgb = out[::q, ::q, :3]
-    sk = np.array(skin, dtype=np.float32)
-    lum = rgb.mean(axis=2)
-    dist = np.abs(rgb / np.maximum(lum[..., None], 1e-3) - sk / sk.mean()).sum(axis=2)
-    skinlike = (dist < 0.34) & (lum > 0.22 * sk.mean()) & (lum < 1.8 * sk.mean()) & (out[::q, ::q, 3] > 0.5)
-    outside = np.zeros_like(skinlike)
-    outside[0, :] = outside[-1, :] = outside[:, 0] = outside[:, -1] = True
-    outside &= ~skinlike
-    for _ in range(600):
-        g = outside.copy()
-        g[1:, :] |= outside[:-1, :]; g[:-1, :] |= outside[1:, :]
-        g[:, 1:] |= outside[:, :-1]; g[:, :-1] |= outside[:, 1:]
-        g &= ~skinlike
-        if (g == outside).all():
-            break
-        outside = g
-    Zq, Xq = Z[::q], X[::q]
-    core_w = hw * np.interp(Zq, [chin_z, mz, ez], STYLE[c['id']].get('core', (0.36, 0.7, 0.9)))
-    core = (np.abs(Xq)[None, :] < core_w[:, None]) & (Zq[:, None] > chin_z + STYLE[c['id']].get('piso', 0.0) * (mz - chin_z))
-    jaw_w = hw * np.interp(Zq, [chin_z, mz, ez], STYLE[c['id']].get('rosto', (0.52, 0.9, 1.04)))  # sem a sombra do pescoço ao lado do queixo
-    face = (~outside | core) & (np.abs(Xq)[None, :] < jaw_w[:, None])
-    face &= Zq[:, None] > chin_z + STYLE[c['id']].get('queixo', -0.25) * (mz - chin_z)
-    solid = out[::q, ::q, 3] > 0.98  # nunca o céu da arte (nem a borda dele)
-    for _ in range(4):
-        e = solid.copy()
-        e[1:, :] &= solid[:-1, :]; e[:-1, :] &= solid[1:, :]
-        e[:, 1:] &= solid[:, :-1]; e[:, :-1] &= solid[:, 1:]
-        solid = e
-    face &= solid
-    core &= face
-    for _ in range(5):  # encolhe um pouco (longe do contorno desenhado)
-        e = face.copy()
-        e[1:, :] &= face[:-1, :]; e[:-1, :] &= face[1:, :]
-        e[:, 1:] &= face[:, :-1]; e[:, :-1] &= face[:, 1:]
-        face = e | core
-    # fora do recorte a pintura continua com a cor média da vizinhança e vai virando o tom de pele: o
-    # rosto não termina numa emenda quando visto de lado
-    def blur(im, r):
-        for ax in (0, 1):
-            for _ in range(2):
-                pad = [(0, 0)] * im.ndim
-                pad[ax] = (r + 1, r)
-                cs = np.cumsum(np.pad(im, pad, mode='edge'), axis=ax)
-                n_ = im.shape[ax]
-                im = (np.take(cs, np.arange(2 * r + 1, 2 * r + 1 + n_), axis=ax) - np.take(cs, np.arange(0, n_), axis=ax)) / (2 * r + 1)
-        return im
-    fm = face.astype(np.float32)
-    fill = np.broadcast_to(sk, rgb.shape).astype(np.float32).copy()
-    for r in (48, 24, 12, 6, 3):  # do mais largo ao mais fino
-        w = blur(fm, r)[..., None]
-        near_ = blur(rgb * fm[..., None], r) / np.maximum(w, 1e-4)
-        fill += (near_ - fill) * np.clip(w * 2.2, 0, 1)
-    soft = blur(fm, 2)[..., None]
-    up = lambda im: np.repeat(np.repeat(im, q, axis=0), q, axis=1)[:size, :size]
-    m_ = blur(up(np.clip(soft * 2 - 1, 0, 1)), 4)
-    out[..., :3] = out[..., :3] * m_ + blur(up(fill), 4) * (1 - m_)
-    out[..., 3] = 1.0
-    img = bpy.data.images.new(c['id'] + '_rosto_arte', size, size, alpha=True)
-    img.pixels.foreach_set(out.astype(np.float32).ravel())  # linha 0 = z0 (de baixo para cima)
-    img.update()
-    img.pack()
-    print('arte', c['id'], 'pele', '#%02x%02x%02x' % tuple(int(v * 255) for v in skin), 'hw', round(hw, 3), 'u', round(u, 3),
-          'linha do cabelo', round((z_hair - ez) / H.h, 2))
-    return dict(img=img, x0=x0, x1=x1, z0=z0, z1=z1, z_hair=z_hair, skin=skin, chin=chin_z, hw=hw)
 
 
 def project_art_face(m, art):
@@ -1454,6 +1606,8 @@ def project_art_face(m, art):
     nt.links.new(sep.outputs['X'], axn.inputs[0])
     inside = _remap(nt, axn.outputs[0], 1.0, 0.0, art['hw'] * 0.84, art['hw'] * 0.99)  # sem o cabelo/fundo ao lado do rosto
     f = _mul(nt, _mul(nt, _mul(nt, _mul(nt, facing, below), above), inside), it.outputs['Alpha'])
+    if 'y_max' in art:  # não pinta o pescoço, que fica atrás do queixo
+        f = _mul(nt, f, _remap(nt, sep.outputs['Y'], 1.0, 0.0, art['y_max'] - 0.02, art['y_max']))
     sock = bsdf.inputs['Base Color']
     mx = nt.nodes.new('ShaderNodeMix')
     mx.data_type = 'RGBA'
@@ -1473,7 +1627,6 @@ def paint_skin(c, body, marks, H, mz, chin_z, tone, hair):
     at = me.color_attributes.new(name='tinta', type='FLOAT_COLOR', domain='POINT')
     skin = (*[x ** 2.2 for x in tone], 1.0)
     blush = (min(1.0, skin[0] * 1.12), skin[1] * 0.6, skin[2] * 0.55, 1.0)
-    lipc = hexcol(c.get('lips') or c.get('lip'))
     nail = mixc(skin, (1, 0.85, 0.8, 1), 0.45)
     u = H.u
     K = STYLE[c['id']]['head']
@@ -1491,11 +1644,10 @@ def paint_skin(c, body, marks, H, mz, chin_z, tone, hair):
     kdh.balance()
     bell = lambda x, w: math.exp(-(x / w) ** 2)
     S = Surf(body)
-    nose_tip = min((v.co for v in me.vertices if abs(v.co.x) < 0.3 * u and mz < v.co.z < H.ez), key=lambda p: p.y)
-    cheeks = [S.front(s * 1.25 * u, H.ez - 1.0 * u)[0] for s in (1, -1)]
 
     def box(x, lo, hi, soft):
         return sstep(lo - soft, lo + soft, x) * sstep(hi + soft, hi - soft, x)
+    cores = []
     for v in me.vertices:
         p, n = v.co, v.normal
         rgb, a = [0.0, 0.0, 0.0], 0.0
@@ -1509,15 +1661,11 @@ def paint_skin(c, body, marks, H, mz, chin_z, tone, hair):
                 rgb[k] = (col[k] * al + rgb[k] * a * (1 - al)) / na
             a = na
         if p.z > NECK_Z - 0.1:
-            over(blush, 0.3 * max(0.0, 1 - (p - nose_tip).length / (0.75 * u)))
-            for q in cheeks:
-                over(blush, 0.22 * max(0.0, 1 - (p - q).length / (1.1 * u)))
-            over(blush, 0.3 * marks['ears'][v.index])
+            over(blush, 0.22 * marks['ears'][v.index])  # o resto do rosto já vem pintado (cabeca.pintar)
             az = H.az(p)
             ear = marks['ears'][v.index]
             side = sstep(0.45, 0.8, az) * (1 - ear)
-            over(contour, 0.42 * side * bell(az - 0.95, 0.32) * bell(p.z - (mz + 0.55 * u), 0.5 * u))  # abaixo da maçã do rosto
-            over(blush, 0.3 * bell(az - 0.75, 0.3) * bell(p.z - (H.ez - 0.75 * u), 0.45 * u))
+            over(contour, 0.16 * side * bell(az - 0.95, 0.32) * bell(p.z - (mz + 0.55 * u), 0.5 * u))  # abaixo da maçã do rosto
             over(contour, 0.22 * sstep(-0.25, -0.75, n.z) * sstep(chin_z + 0.9 * u, chin_z, p.z))  # sob o maxilar
             if stubble and az < H.ear_a0 + 0.1:
                 m = sstep(mz + 0.55 * u, mz - 0.25 * u, p.z - 0.55 * u * sstep(0.7, H.ear_a0, az)) * sstep(chin_z - 0.5 * u, chin_z, p.z)
@@ -1527,12 +1675,12 @@ def paint_skin(c, body, marks, H, mz, chin_z, tone, hair):
                 over(hairc, burn * m * (1 - ear))
             d = kdh.find(p)[2]
             over(hairc, 0.5 * sstep(0.03 * K, 0.004, d) * (1 - ear) * sstep(0.5, 0.75, az))  # raiz: a borda não acaba de repente
-            over(lipc, 0.8 * marks['lips'][v.index])
         else:
             over(nail, 0.6 * max(marks['fingernails'][v.index], marks['toenails'][v.index]))
             for i, s in ((0, 1), (1, -1)):
                 over(blush, 0.16 * max(0.0, 1 - (p - Vector((s * LEG_X, -0.09, KNEE_Z))).length / 0.12))
-        at.data[v.index].color = (rgb[0], rgb[1], rgb[2], a)
+        cores += (rgb[0], rgb[1], rgb[2], a)
+    at.data.foreach_set('color', cores)
 
 
 def stylized_skin_material(c, body, art):
@@ -1557,7 +1705,7 @@ def stylized_skin_material(c, body, art):
         px = px.reshape(-1, 4)
         mean = px[px[:, 3] > 0.5][::53, :3].mean(axis=0)
         ratio = np.clip(px[:, :3] / np.maximum(mean, 1e-3), 0.3, 1.6)
-        px[:, :3] = np.clip(art[None, :] * (1 + 0.3 * (ratio - 1)), 0, 1)
+        px[:, :3] = np.clip(art[None, :] * (1 + 0.14 * (ratio - 1)), 0, 1)
         px[:, 3] = 1.0
         img = bpy.data.images.new(c['id'] + '_pele_base', w, h, alpha=False)
         img.pixels.foreach_set(px.ravel())
@@ -1673,7 +1821,7 @@ def make_human(c):
     tg = dict(cfg.get('targets', {}))
     tg['l-eye-scale-incr'] = tg['r-eye-scale-incr'] = STYLE[c['id']].get('eyet', 1.0)
     info['targets'] = [{'target': k, 'value': v} for k, v in tg.items()]
-    # cabelo e sobrancelhas são esculpidos aqui (build_hair / build_brows), não os cartões do MPFB
+    # cabelo e sobrancelhas são esculpidos aqui (build_hair / cabeca.py), não os cartões do MPFB
     info.update(eyes='high-poly.mhclo', eyebrows='', eyelashes='', hair='', teeth='',
                 skin_mhmat=skin or '', skin_material_type='MAKESKIN', rig='game_engine')
     info['alternative_materials'] = {}
@@ -2091,18 +2239,188 @@ def flat_chest(body, xmax, z0, z1):
     flat_front(body, xmax, z0, z1, 0.035, lambda x, z: _box(x, -xmax, xmax, 0.03) * _box(z, z0, z1, 0.03))
 
 
-def flat_face(c, body, ez, mz, chin_z):
-    """olhos e boca são os da arte pintada: embaixo deles o rosto fica liso (pálpebras e lábios em relevo
-    faziam sombra fora do lugar do desenho). O nariz continua esculpido."""
-    hw = HEAD_ART[c['id']]['hw']
-    e, q = ez - mz, mz - chin_z
+def regata(c, body, bottom, zs, material):
+    """regata modelada à parte (não recortada da malha do corpo): grade regular em volta do tronco, com caimento sobre a
+    barriga, decote e cavas cortados em curvas exatas, viés largo, bainha e costuras. Devolve [camisa, viés, costuras]"""
+    import numpy as np
+    dom = dominant_groups(body)
+    vs = body.data.vertices
+    faces = [q.vertices[:] for q in body.data.polygons
+             if not any((dom[i] or '').startswith(('arm', 'elbow')) and vs[i].co.z < SHOULDER_Z - 0.10 for i in q.vertices)
+             and not any((dom[i] or '') == 'head' or vs[i].co.z > zs + 0.045 for i in q.vertices)]  # sem cabeça: a alça subia pelo pescoço
+    bvh = BVHTree.FromPolygons([v.co[:] for v in vs], faces)
+    zA = CHEST_Z + 0.05
+    tr = [v.co for v in vs if dom[v.index] in ('chest', 'spine') and abs(v.co.z - zA) < 0.03]
+    cy = (min(q.y for q in tr) + max(q.y for q in tr)) / 2
+    na, dz = 120, 0.0125
+    nb = int(round((zA - bottom) / dz))
+    lats = np.radians(np.linspace(90, 14, 36))[1:]
+    linhas = [(bottom + (zA - bottom) * i / nb, math.pi / 2) for i in range(nb + 1)] + [(zA, l) for l in lats]
+    ang = [2 * math.pi * k / na for k in range(na)]  # 0 = esquerda dele, 3pi/2 = frente
+    dire = lambda k, lat: Vector((math.cos(ang[k]) * math.sin(lat), math.sin(ang[k]) * math.sin(lat), math.cos(lat)))
+    R = np.full((len(linhas), na), np.nan)
+    for i, (z, lat) in enumerate(linhas):
+        o = Vector((0, cy, z))
+        for k in range(na):
+            d = dire(k, lat)
+            h = bvh.ray_cast(o + d * 0.75, -d, 0.75)[0]
+            if h is not None:
+                R[i, k] = (h - o).length
+    for i in range(len(R)):  # vãos (onde ficava o braço): entre os vizinhos da mesma linha
+        ok = np.nonzero(~np.isnan(R[i]))[0]
+        R[i] = np.interp(np.arange(na), np.concatenate([ok - na, ok, ok + na]), np.tile(R[i][ok], 3)) if len(ok) else R[i - 1]
 
-    def w(x, z):
-        ax = abs(x)
-        olhos = _box(z, ez - 0.4 * hw, ez + 0.42 * hw, 0.1 * hw) * sstep(0.12 * hw, 0.27 * hw, ax) * sstep(0.95 * hw, 0.78 * hw, ax)
-        boca = _box(z, mz - 0.62 * q, mz + 0.27 * e, 0.08 * hw) * sstep(0.72 * hw, 0.5 * hw, ax)
-        return max(olhos, boca)
-    flat_front(body, 1.05 * hw, chin_z, ez + 0.6 * hw, 0.15 * hw, w, d=0.0035, lados=True)
+    def suave(M, n):
+        for _ in range(n):
+            M = 0.25 * np.roll(M, 1, 1) + 0.5 * M + 0.25 * np.roll(M, -1, 1)
+            E = np.vstack([M[:1], M, M[-1:]])
+            M = 0.25 * E[:-2] + 0.5 * E[1:-1] + 0.25 * E[2:]
+        return M
+    pele = R.copy()
+    M = suave(R, 9)
+    # caimento: do ponto mais saliente do peito/barriga para baixo o pano não volta a colar na pele
+    for i in range(nb - 1, -1, -1):
+        M[i] = np.maximum(M[i], M[i + 1] - 0.0022)
+    M = suave(M, 5)
+    M = np.maximum(M, pele + 0.004) + 0.012
+    # por fora da bermuda (mesmas medidas com que ela é feita): contorno liso de barril, sem marcar o corpo
+    def meia(z0, grupos):
+        q = [v.co for v in vs if abs(v.co.z - z0) < 0.02 and dom[v.index] in grupos]
+        return max(abs(t.x) for t in q), max(abs(t.y - sum(u.y for u in q) / len(q)) for t in q), sum(u.y for u in q) / len(q)
+    T_ = ('hips', 'spine', 'chest', 'neck')
+    folga = STYLE[c['id']].get('folga', 0.0)
+    (wx, wy, wc), (hx, hy, hc) = meia(HIPS_Z + 0.08, T_), meia(HIPS_Z - 0.06, T_ + ('leg0', 'leg1', 'knee0', 'knee1'))
+    for i in range(nb + 1):
+        z = linhas[i][0]
+        if z > HIPS_Z + 0.17:
+            break
+        t = sstep(HIPS_Z + 0.10, HIPS_Z - 0.06, z)
+        ax, ay = (wx * 1.06 + 0.02) * (1 - t) + (hx * 1.04 + 0.022) * t + folga, (wy * 1.08 + 0.022) * (1 - t) + (hy * 1.08 + 0.026) * t + folga
+        c0 = wc * (1 - t) + hc * t - cy
+        for k in range(na):
+            co, se = math.cos(ang[k]), math.sin(ang[k])
+            M[i, k] = max(M[i, k], (abs(co / ax) ** 2.3 + abs(se / ay) ** 2.3) ** (-1 / 2.3) + c0 * se)
+    for i in range(1, nb + 1):  # sobe afinando devagar: sem degrau na cintura
+        M[i] = np.maximum(M[i], M[i - 1] - 0.0028)
+    L_ = suave(M[:nb + 1], 10)
+    pt = np.array([sstep(zA - 0.02, zA - 0.20, z) for z, _ in linhas[:nb + 1]])[:, None]
+    M[:nb + 1] = M[:nb + 1] * (1 - pt) + (L_ + 0.003) * pt
+    M = suave(M, 2)
+    Z = np.array([z for z, _ in linhas])
+    A = np.array(ang)
+    lado = np.abs(np.cos(A))
+    for i in range(nb + 1):
+        t = sstep(zA - 0.05, bottom, Z[i])
+        # pregas suaves: verticais perto da barra e diagonais na cintura, dos lados
+        M[i] += t * (0.0045 * np.sin(5 * A + 0.8 + 4 * Z[i]) + 0.0025 * np.sin(11 * A - 1.3 + 7 * Z[i]))
+        M[i] += 0.003 * lado ** 2 * math.exp(-((Z[i] - bottom - 0.16) / 0.09) ** 2) * np.sin(70 * Z[i] + 3.0 * np.sin(A))
+        M[i] += 0.004 * math.exp(-((Z[i] - bottom) / 0.02) ** 2)  # peso da bainha
+    # corte: decote em U e cavas ovais (medidos na arte); g > 0 = fora do pano
+    xc, rx, zt, zb = 0.372, 0.172, zs + 0.075, CHEST_Z + 0.085
+    dec, prof, costa = 0.150, 0.150, 0.060
+
+    def g(q):
+        ax = abs(q.x)
+        cava = 1 - math.sqrt(((xc - min(ax, xc)) / rx) ** 2.0 + ((q.z - (zt + zb) / 2) / ((zt - zb) / 2)) ** 2)
+        fundo = zs - (prof if q.y < cy else costa)
+        # U: elipse funda na frente, rasa atrás, aberta para cima
+        dec_ = 1 - math.sqrt((ax / dec) ** 2.4 + (max(0.0, zs + 0.05 - q.z) / (zs + 0.05 - fundo)) ** 2.4)
+        return max(cava * rx, dec_ * dec) if q.z > zb - 0.02 else -1.0
+    P = [[Vector((0, cy, z)) + dire(k, lat) * float(M[i, k]) for k in range(na)] for i, (z, lat) in enumerate(linhas)]
+    G = np.array([[g(q) for q in lin] for lin in P])
+    # vértices de fora vizinhos do pano vêm para cima da curva: borda lisa, sem dentes
+    novo = {}
+    for i in range(len(P)):
+        for k in range(na):
+            if G[i, k] <= 0:
+                continue
+            best = None
+            for di, dk in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                a, b = i + di, (k + dk) % na
+                if 0 <= a < len(P) and G[a, b] <= 0:
+                    lo, hi = P[a][b], P[i][k]
+                    for _ in range(12):
+                        m = (lo + hi) / 2
+                        lo, hi = (m, hi) if g(m) <= 0 else (lo, m)
+                    d = (lo - P[i][k]).length
+                    if best is None or d < best[0]:
+                        best = (d, lo)
+            if best:
+                novo[i, k] = best[1]
+    bm = bmesh.new()
+    lay = bm.verts.layers.float.new('tronco')
+    V = {}
+    for i in range(len(P)):
+        for k in range(na):
+            if G[i, k] <= 0 or (i, k) in novo:
+                v = bm.verts.new(novo.get((i, k), P[i][k]))
+                v[lay] = 1.0
+                V[i, k] = v
+    for i in range(len(P) - 1):
+        for k in range(na):
+            q = [(i, k), (i, (k + 1) % na), (i + 1, (k + 1) % na), (i + 1, k)]
+            if all(x in V for x in q) and any(G[x] <= 0 for x in q):
+                bm.faces.new([V[x] for x in q])
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    barra = {v for v in bm.verts if v.is_boundary and v.co.z < bottom + 0.004}
+    borda = [v for v in bm.verts if v.is_boundary and v not in barra]
+    for _ in range(12):
+        nv = {}
+        for v in borda:
+            n = [e.other_vert(v) for e in v.link_edges if e.is_boundary]
+            if len(n) == 2:
+                nv[v] = 0.5 * v.co + 0.25 * (n[0].co + n[1].co)
+        for v, q in nv.items():
+            v.co = q
+    perto = {w for v in borda for e in v.link_edges for w in [e.other_vert(v)] if not w.is_boundary}
+    for _ in range(3):
+        bmesh.ops.smooth_vert(bm, verts=list(perto), factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.normal_update()
+    # viés: fita larga e chata, assentada no pano (normal da borda)
+    B, Bc = Builder(), Builder()
+    cor_v, cor_c = hexcol(c['trim']), mixc(hexcol(c['shirt_color']), (0, 0, 0, 1), 0.35)
+    resta, laços = set(borda), []
+    while resta:
+        v = resta.pop()
+        laco = [v]
+        while True:
+            n = [e.other_vert(laco[-1]) for e in laco[-1].link_edges if e.is_boundary]
+            n = [w for w in n if w in resta]
+            if not n:
+                break
+            resta.discard(n[0])
+            laco.append(n[0])
+        laços.append(laco)
+    for laco in laços:
+        if len(laco) < 12:
+            continue
+        nn = [v.normal.copy() for v in laco]
+        for _ in range(6):
+            nn = [(nn[i - 1] + nn[i] * 2 + nn[(i + 1) % len(nn)]).normalized() for i in range(len(nn))]
+        dentro = []
+        for v in laco:  # direção da borda para dentro do pano
+            w = [e.other_vert(v).co for e in v.link_edges if not e.is_boundary]
+            dentro.append(((sum(w, Vector()) / len(w)) - v.co).normalized() if w else Vector())
+        for _ in range(6):
+            dentro = [(dentro[i - 1] + dentro[i] * 2 + dentro[(i + 1) % len(dentro)]) / 4 for i in range(len(dentro))]
+        pts = [v.co + d * 0.007 + n * 0.0015 for v, d, n in zip(laco, dentro, nn)]
+        B.tube(pts, 0.0125, 0.0058, normals=nn, seg=10, closed=True, col=cor_v)
+    # bainha: rolinho da própria cor na barra e pesponto logo acima; costuras laterais
+    base = [P[0][k] for k in range(na)]
+    fora = [Vector((q.x, q.y - cy, 0)).normalized() for q in base]
+    Bb = Builder()
+    Bb.tube(base, 0.0048, seg=8, closed=True, col=hexcol(c['shirt_color']))
+    linha = lambda z, k: P[0][k] + (P[2][k] - P[0][k]) * ((z - bottom) / (P[2][k].z - P[0][k].z)) + fora[k] * 0.0009
+    Bc.tube([linha(bottom + 0.021, k) for k in range(na)], 0.0013, seg=5, closed=True, col=cor_c)
+    for k in (0, na // 2):  # laterais, da cava à barra
+        col_ = [P[i][k] + fora[k] * 0.0008 for i in range(nb + 1) if P[i][k].z < zb - 0.02]
+        Bc.tube(col_, 0.0013, seg=5, col=cor_c)
+    camisa = obj_from_bm(c['id'] + '_camisa', bm, material)
+    set_vcol(camisa, lambda v, col=hexcol(c['shirt_color']): col)
+    print('regata', c['id'], len(camisa.data.vertices), 'vértices,', len(laços), 'bordas', [len(l) for l in laços])
+    return camisa, [B.obj(c['id'] + '_debrum', vcol_material(c['id'] + '_vies', 0.8)),
+                    Bb.obj(c['id'] + '_bainha_debrum', material), Bc.obj(c['id'] + '_costura_debrum', vcol_material(c['id'] + '_costura', 0.85))]
 
 
 def build_real_clothes(c, body):
@@ -2133,7 +2451,7 @@ def build_real_clothes(c, body):
         def keep(p, d):
             # regata: quadril dominado pela coxa também entra (senão a barra fica serrilhada nas laterais)
             ax = abs(p.x)
-            if d not in TORSO and not (kind == 'tank' and d in LEGS and p.z > bottom - 0.14) and not (d in ARMS and ax < arm_x and p.z > SHOULDER_Z - 0.12):
+            if d not in TORSO and not (kind == 'tank' and d in LEGS and p.z > bottom - 0.14) and not (d in ARMS and (ax < arm_x and p.z > SHOULDER_Z - 0.12 or ax < 0.97 * arm_x and p.z > SHOULDER_Z - 0.24)):
                 return False
             if p.z < bottom - 0.13:
                 return False
@@ -2144,14 +2462,20 @@ def build_real_clothes(c, body):
             if p.z > CHEST_Z + 0.135 and ax > arm_x + max(0.0, CHEST_Z + 0.2 - p.z) * 2.5:
                 return False
             return True
-        if kind == 'tank':
+        trim = None
+        if STYLE[c['id']].get('regata'):
+            shirt, extras = regata(c, body, bottom, zs, m_shirt)
+        elif kind == 'tank':
             shirt = shell_torso(body, keep, 0.012, c['id'] + '_camisa', m_shirt, bottom, TORSO | LEGS, fino=ombros)
             drape_shirt(shirt, CHEST_Z + 0.12, bottom, amount=0.85, folds=0.006, n=5, seed=len(c['id']))
         else:  # top cropped justo: sem caimento, só a barra reta
             shirt = shell_torso(body, keep, 0.006, c['id'] + '_camisa', m_shirt, bottom, TORSO, fino=ombros)
         set_vcol(shirt, lambda v, col=hexcol(c['shirt_color']): col)
         out.append(shirt)
-        trim = border_trim(shirt, lambda cen, pts: cen.z > bottom + 0.12, 0.0085 if kind == 'tank' else 0.0055, c['trim'],
+        if STYLE[c['id']].get('regata'):
+            out += extras
+        else:
+            trim = border_trim(shirt, lambda cen, pts: cen.z > bottom + 0.12, 0.0085 if kind == 'tank' else 0.0055, c['trim'],
                            c['id'] + '_debrum')
     else:  # manga longa de lycra, justa no corpo (sem caimento), gola careca
         def keep(p, d):
@@ -2279,8 +2603,9 @@ def build_real_clothes(c, body):
         shorts_art_print(c, shorts, m_shorts)
     out.append(shorts)
     if kind in ('tank', 'long'):
-        shirt_over(out[0], shorts, gap=0.009 + folga, z_max=top + 0.02)
-        if kind == 'tank':
+        if not STYLE[c['id']].get('regata'):
+            shirt_over(out[0], shorts, gap=0.009 + folga, z_max=top + 0.02)
+        if kind == 'tank' and not STYLE[c['id']].get('regata'):
             round_hem(out[0], HIPS_Z + 0.08)
     if c.get('drawstring'):
         m_d = mat('cordao', '#f3f1ea', 0.8)
@@ -2538,36 +2863,12 @@ def build_real_character(c):
     S, el, er, re, ez, mz, chin_z = face_landmarks(parts, body, K)
     fit_head(c, parts, body, marks, el, er, mz, chin_z)
     S, el, er, re, ez, mz, chin_z = face_landmarks(parts, body, K)
-    A_ = HEAD_ART[c['id']]  # alturas exatas da arte (a busca pelo perfil erra depois de moldar)
-    mz, chin_z = ez - A_['boca'] * A_['hw'], ez - A_['queixo'] * A_['hw']
-    smile_lens(body, marks, (el.x - er.x) / 2, STYLE[c['id']]['smile'])
-    S, el, er, re, ez, _mz, _cz = face_landmarks(parts, body, K)
-    u_ = (el.x - er.x) / 2
-    seal_mouth(body, S, mz, u_)
-    smooth_region(body, S.front(0, mz)[0] + Vector((0, 0.3 * u_, 0)), 1.25 * u_, 10)
-    for e in (el, er):
-        smooth_region(body, S.front(e.x, e.z)[0], 0.6 * u_, 4)
-    S, el, er, re, ez, _mz, _cz = face_landmarks(parts, body, K)
-    flat_face(c, body, ez, mz, chin_z)
-    S, el, er, re, ez, _mz, _cz = face_landmarks(parts, body, K)
-    global FACE_BOX
-    FACE_BOX = (HEAD_ART[c['id']]['hw'], chin_z, ez)
-    # o rosto é o da arte (pintado sobre as pálpebras fechadas): o globo ocular não entra no modelo
+    # cabeça esculpida no lugar da do MPFB
+    testa = Head(body, marks, el, er).front
     for o in [o for o in parts if o is not body]:
         parts.remove(o)
         bpy.data.objects.remove(o)
-    H = Head(body, marks, el, er)
-    if '--medidas' in argv:
-        measure_head(c, body, marks, H, mz, chin_z)
-    art = art_face(c, body, marks, H, mz, chin_z)
-    H.z_hair = art['z_hair']
-    H.skin = art['skin']
-    H.front_f = (art['z_hair'] + 0.018 * K - H.ez) / H.h
-    stylized_skin_material(c, body, art)
-    extra = build_hair(c, body, S, H)
-    paint_skin(c, body, marks, H, mz, chin_z, art['skin'], extra[0])
-    if c.get('mustache'):
-        extra.append(build_mustache(c, S, H, mz, art))
+    # roupa e acessórios saem do corpo inteiro, antes da troca
     clothes = build_real_clothes(c, body) + ankle_wraps(c, body)
     for o in clothes:
         if 'Col' not in o.data.color_attributes:
@@ -2575,8 +2876,42 @@ def build_real_character(c):
         transfer_weights(o, body)
         if o.name.endswith('_bermuda'):
             restrict_weights(o, {'hips', 'spine', 'leg0', 'leg1', 'knee0', 'knee1'})
-    fit_shirt_weights(c, clothes)
     acc = real_accessories(c, body)
+    nova = troca_cabeca(c, body, marks, ez, testa)
+    for o, _b in acc:
+        if o.name.startswith('colar'):
+            assenta_colar(o, nova)
+    el, er, mz, chin_z = nova['el'], nova['er'], nova['mz'], nova['chin_z']
+    u_ = (el.x - er.x) / 2
+    global FACE_BOX, FACE_Y, BONES
+    FACE_Y = nova['cy'] - 0.35 * nova['hw']
+    FACE_BOX = (nova['hw'], chin_z, ez)
+    BONES = [b for b in BONES if not b[0].startswith('palp')] + nova['ossos']
+    art = tinta_do_rosto(c, nova['cab'], nova['hw'], nova['cy'], ez)
+    stylized_skin_material(c, body, art)
+    project_art_face(nova['obj'].data.materials[0], art)
+    body = join([body, nova['obj']], body.name)
+    marks = {}
+    for k in ('lips', 'ears', 'fingernails', 'toenails'):
+        at = body.data.attributes['m_' + k]
+        marks[k] = [q.value for q in at.data]
+    for k in marks:
+        body.data.attributes.remove(body.data.attributes['m_' + k])
+    S = Surf(body)
+    H = Head(body, marks, el, er)
+    if '--medidas' in argv:
+        measure_head(c, body, marks, H, mz, chin_z)
+    H.z_hair = art['z_hair']
+    H.skin = art['skin']
+    H.front_f = (art['z_hair'] + 0.018 * K - H.ez) / H.h
+    extra = build_hair(c, body, S, H)
+    paint_skin(c, body, marks, H, mz, chin_z, art['skin'], extra[0])
+    extra += nova['pecas']
+    alpha = nova['olhos']
+    fit_shirt_weights(c, clothes)
+    if STYLE[c['id']].get('regata'):
+        costura_pesos(clothes)
+    acc += nova['palp']
     for o in extra + teeth:
         for vg in list(o.vertex_groups):
             o.vertex_groups.remove(vg)
@@ -2597,6 +2932,7 @@ def build_real_character(c):
         at.data[k].value = 1
     # tudo que vai pro atlas numa malha; cílios e olhos entram depois (texturas com alfa)
     mesh = join([body] + teeth + clothes + extra + [a for a, _ in acc], c['id'])
+    normais_do_rosto(mesh)
     if RAPIDO:
         for m in mesh.data.materials:
             add_detail(m)
@@ -2686,7 +3022,13 @@ def _unwrap(mesh):
     if me.attributes.get('pele') is not None:
         me.attributes['pele'].data.foreach_get('value', pl)
     hw_, qz_, ez_ = FACE_BOX
-    rosto = (fpart == 1) & (pl == 1) & (nor[:, 1] < -0.32) & (np.abs(cen[:, 0]) < 0.93 * hw_) & (cen[:, 2] > qz_ + 0.004) & (cen[:, 2] < ez_ + 1.3 * hw_)
+    bo = np.zeros(nf, np.int32)
+    if me.attributes.get('na_boca') is not None:
+        me.attributes['na_boca'].data.foreach_get('value', bo)
+    # entram também pálpebras, lábios e asas do nariz, mesmo inclinados: soltos em ilhas pequenas, de longe viravam
+    # manchas escuras. Onde a projeção dobra não há problema, porque a pintura também é projetada de frente
+    rosto = (fpart == 1) & (pl == 1) & (bo == 0) & (cen[:, 1] < FACE_Y) & (np.abs(cen[:, 0]) < 0.93 * hw_) & (cen[:, 2] > qz_ + 0.004) & (cen[:, 2] < ez_ + 1.3 * hw_)
+    rosto &= nor[:, 1] < np.where((np.abs(cen[:, 0]) < 0.8 * hw_) & (cen[:, 2] < ez_ + 0.4 * hw_), 0.35, -0.25)
     fpart[rosto] = 6
     area = np.empty(nf, np.float32)
     me.polygons.foreach_get('area', area)
@@ -2830,7 +3172,8 @@ if RENDER:
         cam.location = (x + 0.7, -6.4, 1.5)
         look_at(cam, (x, 0, 1.16))
         scene.render.filepath = os.path.join(OUT_RENDERS, c['id'] + '_real.png')
-        bpy.ops.render.render(write_still=True)
+        if not os.environ.get('SO_ROSTO'):
+            bpy.ops.render.render(write_still=True)
         cam.data.lens = 100
         cam.location = (x + 0.3, -2.6, HEAD_MID + 0.05)
         look_at(cam, (x, 0, HEAD_MID))

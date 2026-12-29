@@ -13,7 +13,7 @@ import type { Game } from './types'
 
 /** quanto da jogada é guardado (s de jogo) e quanto o replay mostra */
 const KEEP = 4
-export const REPLAY = { window: 1.5, after: 0.3, speed: 0.6, startDelay: 0.45 }
+export const REPLAY = { window: 1.2, after: 0.25, speed: 0.75, startDelay: 0.35 }
 
 const BONES = 16
 /** por jogador: x, y, z + 16 ossos × (posição 3 + quaternion 4) */
@@ -93,9 +93,9 @@ function applyFrame(g: Game, t: number) {
 
 /** marca o ponto para replay (só pontos de ataque, fora do modo demonstração) */
 export function onPointForReplay(g: Game) {
-  // só lances especiais (bicicleta, bloqueio, saque viagem) e 1 em cada 4 ataques: o jogo não para a cada ponto
+  // só lances especiais (bicicleta, bloqueio, saque viagem) e 1 em cada 10 ataques: o jogo não para a cada ponto
   if (g.demo || replay.frames.length < 10) return
-  if (!g.highlight && (g.lastAttack === 'none' || Math.random() > 0.25)) return
+  if (!g.highlight && (g.lastAttack === 'none' || Math.random() > 0.1)) return
   replay.pending = true
   replay.pointT = g.time
 }

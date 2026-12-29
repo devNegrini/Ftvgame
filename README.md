@@ -13,8 +13,8 @@ Menu em grade (mouse, setas + Enter / Esc, ou controle: direcional + A / B):
 
 | Modo | O que é |
 |---|---|
-| **Carreira** | Modo história em 8 capítulos (`src/game/modes.ts`), da Praia do Farol à final no Ginásio do Circuito, com diálogos da Treinadora Rita, rivais e dificuldade subindo. Progresso salvo no navegador. |
-| **Campeonatos** | Quartas, semi e final em 3 arenas (Copa Verão, Circuito Nacional, Torneio Noturno, Taça das Capitais). |
+| **Carreira** | A história do futevôlei no Brasil: 19 campeonatos, de 1965 a 2026, cada um com as regras da época e o seu troféu (veja abaixo). Progresso salvo no navegador. |
+| **Campeonatos** | Quartas, semi e final em 3 arenas (Copa Verão, Circuito Nacional, Torneio Noturno, Taça das Capitais), cada torneio com o seu troféu. |
 | **Rei da Praia** | Você + 3 jogadores, 3 jogos até 7 trocando de dupla; cada um soma os pontos da sua dupla. |
 | **Exibição** | Partida rápida contra a CPU (seleção de duplas em 3D + escolha da arena). |
 | **2 a 4 jogadores** | No mesmo PC: cada posição pode ser CPU, teclado (WASD, setas, IJKL) ou controle 1–4. |
@@ -22,6 +22,32 @@ Menu em grade (mouse, setas + Enter / Esc, ou controle: direcional + A / B):
 | **Online** | Até 4 computadores (cada um com 1 ou 2 jogadores): 4 PCs, 2+1+1, 2 e 2… |
 | **Treino** | Contra a CPU fácil, sem placar final. |
 | **Minha ficha** | Jogos, vitórias, Sharks, bloqueios, aces, títulos e recordes. |
+
+### Carreira
+`src/game/carreira.ts`: cada temporada tem o fato real do ano, quartas, semi e final, e um troféu próprio. Vencer abre o ano
+seguinte; quem sai no meio volta na mesma fase. As fontes de cada fato estão no topo do arquivo. Adversários, locais das fases
+e alguns nomes de torneio são do jogo; 1975, 1982 e 1992 representam "anos 70", "começo dos 80" e "começo dos 90".
+
+O nível (Fácil, Normal, Difícil ou **Ultimate**) é escolhido na carreira e pode mudar entre as partidas; o troféu guarda o menor
+nível usado no campeonato. O Ultimate (`ULTIMATE` em `constants.ts`) só melhora os rivais: seu parceiro joga como sempre.
+
+| Ano | Em quadra | Pontos | Rede | Toques | Ataque |
+|---|---|---|---|---|---|
+| 1965, 1967 e 1975 | 4 × 4 | 15 com vantagem, limite 17 | 2,43 m | 2 ou 3 | cabeçada |
+| 1968 | duplas | idem | 2,43 m | 2 ou 3 | cabeçada |
+| 1982 a 1990 | trinca: 2 e um reserva | idem | 2,43 m | 2 ou 3 | cabeçada |
+| 1992 | trinca | idem | 2,20 m | até 3 | cabeçada |
+| 1998 | duplas | idem; final em dois sets de 12 e o terceiro corrido | 2,20 m | até 3 | cabeçada |
+| 2002 em diante | duplas | 18 corridos; semi e final em 18, 18 e 15 | 2,20 m | até 3 | + **Shark** e bicicleta |
+| 2012 | 4 × 4 | 25 corridos sem diferença de 2; semi e final em 25, 25 e 15 | 2,00 m | até 3 | bicicleta vale 2 |
+
+Com vantagem, só marca ponto quem está sacando. A quadra da carreira tem 18 × 9 m, a medida de todos os regulamentos
+encontrados; os outros modos seguem com 16 × 9. Na trinca, o reserva entra pelo menu de pausa.
+
+As regras são `Rules` (`constants.ts`), passadas em `GameOpts.rules`; os outros modos usam sempre as de hoje.
+Os troféus vêm de `assets/blender/gerar_trofeus.py`; `assets/blender/trofeus.sh [anos...]` refaz `public/trofeus/<ano>.webp`.
+Os dos Campeonatos saem do mesmo gerador, com o id do torneio (`CUPS`, em `modes.ts`) no lugar do ano; as conquistas ficam em `tacas` (`stats.ts`).
+Para criar uma temporada: um item em `SEASONS`, um em `TROFEUS` (no gerador) e os áudios do narrador (`scripts/voz/gerar.py`).
 
 ### Altinha
 Roda de 4 na areia, sem rede (`src/game/altinha.ts`), no formato dos torneios: 2 minutos de apresentação, nota por manobra
@@ -89,6 +115,15 @@ Ginásio do Circuito, Arena do Planalto e Ginásio das Gerais (`src/game/arenas.
   Q, E, Espaço/cabeçada, F/Shark ou a defesa no tempo certo); um aviso "Q · E" (ou "ESP·F·E" no ataque) pisca sobre ele
   quando a bola é sua e está chegando. Durante a comemoração do ponto e o replay o jogador não se mexe. Se o parceiro recebe, ele levanta para você; se você levanta para
   ele no 2º toque, ele ataca. O 3º toque sempre vai para o outro lado (direcional escolhe profundidade e faixa).
+  **Só o botão de levantar (`J`) levanta**, no 1º ou no 2º toque; `K` é passe (mais baixo e longe da rede) ou ataque.
+- **Ataque curto:** `L` (controle `B/○`, celular `CURTO`) arma; o próximo Shark (`K`) ou cabeçada (`J`) cai logo atrás da rede
+  e passa por cima do bloqueio (`SHORT` em `constants.ts`). Apertar de novo desarma.
+- **Salvar no chão** (`tryDive` em `engine.ts`, `DIVE` em `constants.ts`, poses em `DIVES`, `pose.ts`): quando
+  chegaria atrasado no toque, mesmo com a bola perto, o jogador se joga. A queda vem de onde a bola está em relação ao corpo e define
+  o tempo até ficar de pé: carrinho 0,6 s, de lado 0,9 s, de peito 1,0 s, peixinho 1,2 s, de costas 1,7 s. O que ele aperta enquanto se
+  levanta já vale para a próxima bola.
+- **Contato com a bola:** a hitbox só diz quem alcança; a bola segue no próprio voo até encostar no corpo (`ripe`) e sai rente
+  à pele. No ataque o salto é guiado para o pé ou a testa encontrar a bola (`guideStrike`, `STRIKE`).
 - **Ataques:** cabeçada (Espaço no tempo certo, janela larga, 14 m/s) é o ataque fácil; o Shark Attack (F) é mais forte
   (17,5 m/s) mas tem janela curta e o pé alcança menos — precisa de tempo e posição.
 
@@ -109,17 +144,19 @@ cabelo) são assadas no Cycles num atlas 2048² — cor (com oclusão ambiente),
 A geração completa leva ~6 min.
 
 Cada `.glb` tem o mesmo esqueleto do rig do jogo; `src/components/PlayerModel.tsx` copia a pose do rig para os ossos
-(compensando a orientação de repouso do Blender), então o modelo coincide com a hitbox.
+(compensando a orientação de repouso do Blender), então o modelo coincide com a hitbox. O tamanho dos personagens é
+`RIG_SCALE` em `src/game/rig.ts` (1,00): as alturas de contato (`SHARK_Y`, `HEADER_Y`, `STYLE_Y`) acompanham por `SIZE`.
 
 ### Personagens realistas e torcida
 - `assets/blender/gerar_personagens_realistas.py` — **gerador em uso**: personagens no estilo das artes de
-  `assets/referencias/` sobre humanos do **MPFB2 / MakeHuman** (assets CC0). Cabeça moldada nas medidas de cada arte
-  (`HEAD_ART`: olhos, boca, queixo, mandíbula, pescoço); cabeça maior e corpo engrossado por
-  personagem (`STYLE`), rosto da própria arte projetado na cabeça (alinhado por olhos, boca e queixo em `ART_SPEC`),
-  cabelo, bigode, faixa, debrum e acessórios esculpidos, estampa da bermuda do Cauã tirada da arte. Pesos de animação
+  `assets/referencias/` sobre humanos do **MPFB2 / MakeHuman** (assets CC0), com corpo engrossado por
+  personagem (`STYLE`). A cabeça é esculpida em `assets/blender/cabeca.py` (medidas de cada um em `CAB`: olhos, nariz,
+  boca, queixo, sobrancelhas…) e costurada no pescoço: globo ocular, pálpebras que piscam (ossos `palp0`/`palp1`),
+  lábios, dentes e orelhas são geometria, e a pintura usa as mesmas curvas do relevo. Cabelo, bigode, faixa, debrum e acessórios esculpidos, estampa da bermuda do Cauã tirada da arte. Pesos de animação
   do MPFB mapeados para o esqueleto do jogo (`src/game/rig.ts`).
   Requer o add-on MPFB2 no Blender e os pacotes em `assets/blender/vendor/` extraídos na pasta de dados do MPFB.
-  `--render` gera modelos, renders e retratos (~4,5 min); `--rapido --render --so=<id>` só renderiza, sem bake (~15 s).
+  `--render` gera modelos, renders e retratos (~4,5 min); `--rapido --render --so=<id>` só renderiza, sem bake (~15 s); `--previa`
+  exporta com textura menor, para conferir no jogo em menos de um minuto.
 - `assets/blender/gerar_torcida.py` — 12 torcedores MPFB renderizados em 3 poses (sentado, de pé, comemorando);
   o atlas `public/torcida/atlas.webp` vira a torcida da arena (impostores virados para a câmera).
 
@@ -140,8 +177,8 @@ Cada `.glb` tem o mesmo esqueleto do rig do jogo; `src/components/PlayerModel.ts
 - **Lateral:** só a transmissão lateral. **Fundo:** atrás do seu time (modo contra a CPU).
 
 ## Bloqueio
-Colado na rede (até 1,7 m), o Shark (`F`) contra um ataque adversário vira **bloqueio**: o pé passa até 0,6 m por cima
-da rede e a bola rebate para baixo no campo de quem atacou ("BLOQUEIO!"). O tempo é o do atacante: suba junto com ele.
+Colado na rede (até 1,7 m), o Shark (`F`) contra um ataque adversário vira **bloqueio**: o pé sobe rente à rede, sem
+passar para o outro lado (`NET_GAP`), e a bola rebate para baixo no campo de quem atacou ("BLOQUEIO!"). O tempo é o do atacante: suba junto com ele.
 O contato do bloqueio **não conta como toque**: na recuperação a dupla ainda tem os 3 toques e o primeiro pode ser de
 qualquer um, inclusive de quem bloqueou (para a regra de bola fora, a bola continua sendo da dupla que bloqueou).
 A CPU também bloqueia: o jogador mais perto da rede vai para ela quando o adversário levanta (chance pela dificuldade)
@@ -172,6 +209,7 @@ Ginásio (arena coberta com quadra de areia; estrutura provisória em `src/compo
 ## Arquitetura
 - `src/game/engine.ts` — física 3D (X comprimento, Z largura, Y altura), regras 2×2, troca automática do jogador controlado,
   mira por ponto-alvo (`solveShot`/`clearNet`), colisores (rede com fita, ossos do rig em cápsula 3D), passo fixo de 120 Hz.
+  Alturas reais: pulo de ~0,65 m e Shark de ~0,85 m; a bola tem gravidade um pouco maior (13,7) para o passe andar ligeiro sem acelerar os jogadores. Ritmo geral em `GAME_SPEED` (`constants.ts`); a bola encosta no corpo antes de sair (`Ball.hold`).
   Sem dependência de DOM/React, então roda em Node para testes.
 - `src/game/geom.ts` — previsão balística com arrasto, regras de toque (`canTouch`), orientação do corpo (`desiredYaw`), mira no "buraco".
 - `src/game/rig.ts` — esqueleto articulado (`THREE.Group` aninhados: `hips → spine → chest → neck → head`,

@@ -1655,6 +1655,31 @@ def _img(name, size, data=False):
     return im
 
 
+def sem_oclusao(me, ao):
+    """tira a oclusão da pele em volta da base do pescoço, onde as duas malhas se cruzam (SEM_AO: z0, z1, raio, y)"""
+    import numpy as np
+    z0, z1, raio, y = SEM_AO
+    uvs, at = me.uv_layers['atlas'].uv, me.attributes.get('pele')
+    img = ao.reshape(TEX, TEX, 1)
+    for p in me.polygons:
+        q = p.center
+        if not (z0 < q.z < z1) or math.hypot(q.x, q.y - y) > raio or at is None or at.data[p.index].value != 1:
+            continue
+        T = np.array([uvs[i].vector[:] for i in p.loop_indices]) * TEX
+        for k in range(1, len(T) - 1):
+            a, b, c_ = T[0], T[k], T[k + 1]
+            lo, hi = np.floor(np.minimum(np.minimum(a, b), c_)).astype(int) - 2, np.ceil(np.maximum(np.maximum(a, b), c_)).astype(int) + 3
+            lo, hi = np.maximum(lo, 0), np.minimum(hi, TEX)
+            X, Y = np.meshgrid(np.arange(lo[0], hi[0]) + 0.5, np.arange(lo[1], hi[1]) + 0.5)
+            dn = (b[0] - a[0]) * (c_[1] - a[1]) - (c_[0] - a[0]) * (b[1] - a[1])
+            if abs(dn) < 1e-9:
+                continue
+            u = ((X - a[0]) * (c_[1] - a[1]) - (c_[0] - a[0]) * (Y - a[1])) / dn
+            v = ((b[0] - a[0]) * (Y - a[1]) - (X - a[0]) * (b[1] - a[1])) / dn
+            m = (u > -0.15) & (v > -0.15) & (u + v < 1.15)
+            img[lo[1]:hi[1], lo[0]:hi[0], 0][m] = 1.0
+
+
 def texture_character(c, mesh):
     import numpy as np
     me = mesh.data
@@ -1673,7 +1698,7 @@ def texture_character(c, mesh):
     _unwrap(mesh)
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
-    scene.render.bake.margin = 8
+    scene.render.bake.margin = 24 if TEX >= 2048 else 12
     targets = {k: _img(f"{c['id']}_{k}", TEX, k != 'cor') for k in ('cor', 'normal', 'rugosidade', 'ao')}
     nodes = []
     for m in me.materials:
@@ -1696,7 +1721,7 @@ def texture_character(c, mesh):
     if scene.world is None:
         scene.world = bpy.data.worlds.new('bake')
     scene.world.light_settings.distance = 0.05
-    bake('AO', targets['ao'], 24)
+    bake('AO', targets['ao'], globals().get('AO_AMOSTRAS', 24))
     # oclusão ambiente multiplicada na cor (sombra de contato: cabelo, axilas, dobras)
     n = TEX * TEX * 4
     col = np.empty(n, dtype=np.float32)
@@ -1705,6 +1730,8 @@ def texture_character(c, mesh):
     targets['ao'].pixels.foreach_get(ao)
     col = col.reshape(-1, 4)
     ao = ao.reshape(-1, 4)[:, :1]
+    if globals().get('SEM_AO'):
+        sem_oclusao(me, ao)
     k = np.repeat(AO_MIN + (1 - AO_MIN) * np.clip(ao, 0, 1) ** 1.15, 3, axis=1)
     for cor_ in AO_TECIDO or ():
         ref = np.array([int(cor_.lstrip('#')[i:i + 2], 16) / 255 for i in (0, 2, 4)], dtype=np.float32)

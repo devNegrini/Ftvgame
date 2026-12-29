@@ -1,11 +1,11 @@
 /**
- * Modos de jogo além da exibição: Carreira (história), Campeonatos, Rei da Praia,
+ * Modos de jogo além da exibição (a Carreira fica em carreira.ts): Campeonatos, Rei da Praia,
  * Treino e Minigames. Cada um monta a partida (personagens, arena, dificuldade,
  * pontos) e decide o que acontece no fim (próximo capítulo, próxima fase…).
  */
 import { useHud } from './store'
 import { session, startMatch, setRestartHook, banner, nomeJogador, type MatchConfig } from './session'
-import { CHARACTERS, charById, type Chars4 } from './characters'
+import { CHARACTERS, charById } from './characters'
 import { ARENAS, arenaById } from './arenas'
 import { dropBall, endRally } from './engine'
 import { inCourt } from './geom'
@@ -25,12 +25,14 @@ export interface PostMatch {
   title: string
   sub?: string
   color: string
+  /** troféu conquistado: ano (carreira) ou id do torneio (campeonatos) */
+  trofeu?: number | string
   lines: Line[]
   buttons: { label: string; action: () => void; primary?: boolean }[]
 }
 
 /** tela de fim de partida específica do modo (no lugar do placar final) */
-const setPost = (p: PostMatch | null) => useHud.getState().set({ post: p })
+export const setPost = (p: PostMatch | null) => useHud.getState().set({ post: p })
 
 export const SPEAKERS: Record<string, { nome: string; cor: string; icon: IconName }> = {
   tecnica: { nome: 'Treinadora Rita', cor: '#ffd23f', icon: 'bone' },
@@ -40,201 +42,29 @@ export const speakerName = (who: string) => SPEAKERS[who]?.nome ?? charById(who)
 
 let menuHook: (() => void) | null = null
 export const setModesMenuHook = (f: () => void) => { menuHook = f }
-const goMenuPage = (page: 'carreira' | 'campeonato' | 'rei' | 'mini') => {
+export const goMenuPage = (page: 'carreira' | 'campeonato' | 'rei' | 'mini') => {
   setPost(null)
   menuHook?.()
   useHud.getState().set({ page })
 }
 
 /** os outros do elenco (em ordem fixa a partir de uma semente) */
-function others(exclude: string[], seed: number) {
+export function others(exclude: string[], seed: number) {
   const rest = CHARACTERS.map((c) => c.id).filter((id) => !exclude.includes(id))
   const out = [...rest]
   for (let i = out.length - 1; i > 0; i--) { const j = (seed * 7 + i * 3) % (i + 1); [out[i], out[j]] = [out[j], out[i]] }
   return out
 }
 
-/* ------------------------------------------------------------------ CARREIRA (modo história) */
-
-export interface Chapter {
-  titulo: string
-  arena: string
-  diff: Difficulty
-  pontos: number
-  intro: (c: Ctx) => Line[]
-  vitoria: (c: Ctx) => Line[]
-  derrota: (c: Ctx) => Line[]
-}
-interface Ctx { eu: string; par: string; r1: string; r2: string }
-
-export const CHAPTERS: Chapter[] = [
-  {
-    titulo: 'O Montinho', arena: 'farol', diff: 'easy', pontos: 6,
-    intro: (c) => [
-      { who: 'narrador', text: `Praia do Farol, fim de tarde. ${c.eu} passa as férias chutando bola na areia, sem imaginar o que vem pela frente.` },
-      { who: 'tecnica', text: `Ei, você! Já vi esse peito do pé de longe. Sou a Rita, treino dupla de futevôlei há vinte anos.` },
-      { who: 'tecnica', text: `Quer ver se aguenta jogo de verdade? ${c.par} topou ser sua dupla. ${c.r1} e ${c.r2} estão esperando do outro lado.` },
-      { who: c.par, text: `Fica tranquilo: eu levanto, você manda. Lembra: K passa e ataca forte, J levanta e coloca, I manda direto. Segura pra ganhar força e solta antes da bola chegar.` },
-    ],
-    vitoria: (c) => [
-      { who: 'tecnica', text: `Nada mal pra primeira vez! Tem um torneio de verão em Natal mês que vem. Vamos?` },
-      { who: c.par, text: `Natal?! Já tô fazendo a mala.` },
-    ],
-    derrota: (c) => [{ who: 'tecnica', text: `Faz parte. Respira, olha onde a bola vai cair e tenta de novo.` }],
-  },
-  {
-    titulo: 'Torneio de Verão', arena: 'dunas', diff: 'easy', pontos: 8,
-    intro: (c) => [
-      { who: 'narrador', text: `Arena das Dunas, Natal. Sol de manhã e a arquibancada de areia já está cheia.` },
-      { who: c.r1, text: `Vocês são os novatos do Farol? A gente joga aqui desde criança.` },
-      { who: 'tecnica', text: `Não liga, ${c.eu}. Saque no fundo da quadra e deixa eles correrem.` },
-    ],
-    vitoria: (c) => [
-      { who: 'narrador', text: `Primeiro troféu da dupla ${c.eu} e ${c.par}! O nome começa a correr pelas praias do Nordeste.` },
-      { who: 'tecnica', text: `Agora o bicho pega: fomos convidados para uma exibição em Copacabana.` },
-    ],
-    derrota: () => [{ who: 'tecnica', text: `O vento daqui engana. Mira mais no meio e tenta outra vez.` }],
-  },
-  {
-    titulo: 'A Dupla Rival', arena: 'copacabana', diff: 'normal', pontos: 10,
-    intro: (c) => [
-      { who: 'narrador', text: `Copacabana, meio-dia. A exibição virou desafio: ${c.r1} e ${c.r2} são os donos dessa areia.` },
-      { who: c.r2, text: `Exibição? Aqui ninguém vem pra exibir. Aqui é pra ganhar.` },
-      { who: c.par, text: `Eles atacam muito de Shark. Se eu colar na rede, dá pra bloquear.` },
-      { who: 'tecnica', text: `Defesa no tempo certo, ${c.eu}: quando o anel ficar verde, aperta!` },
-    ],
-    vitoria: (c) => [
-      { who: c.r2, text: `Tá bom, tá bom… vocês jogam. Mas no circuito a conversa é outra.` },
-      { who: 'tecnica', text: `Circuito… esse é o caminho. Primeiro, um jogo noturno em Jericoacoara pra pegar ritmo.` },
-    ],
-    derrota: (c) => [{ who: c.r1, text: `Volta quando aprender a defender, novato!` }],
-  },
-  {
-    titulo: 'Sob os Refletores', arena: 'jeri', diff: 'normal', pontos: 10,
-    intro: (c) => [
-      { who: 'narrador', text: `Noite em Jericoacoara. Os refletores acendem e a torcida dança na areia.` },
-      { who: c.par, text: `Nunca joguei à noite. A bola some no céu escuro!` },
-      { who: 'tecnica', text: `Olha a sombra e a marca na areia: ela te diz onde a bola cai.` },
-    ],
-    vitoria: () => [
-      { who: 'tecnica', text: `Chegou a carta: vocês estão na primeira etapa do Circuito, em Belo Horizonte. Ginásio coberto!` },
-    ],
-    derrota: () => [{ who: 'tecnica', text: `Calma. Joga mais simples: passe, levantada, ataque.` }],
-  },
-  {
-    titulo: 'Primeira Etapa do Circuito', arena: 'mineirinho', diff: 'normal', pontos: 12,
-    intro: (c) => [
-      { who: 'narrador', text: `Ginásio das Gerais. Areia trazida da praia, arquibancada lotada e placar eletrônico.` },
-      { who: c.r1, text: `Bem-vindos ao circuito. Aqui a partida vai até 12.` },
-      { who: 'tecnica', text: `Jogo longo, ${c.eu}. Guarda o Shark pra hora certa.` },
-    ],
-    vitoria: (c) => [
-      { who: 'narrador', text: `Que estreia! ${c.eu} e ${c.par} vencem na primeira etapa do circuito!` },
-      { who: c.par, text: `Adivinha quem tá na próxima chave? A dupla de Copacabana. Revanche em Ipanema.` },
-    ],
-    derrota: () => [{ who: 'tecnica', text: `Esse nível é outro. Sem pressa: tenta de novo.` }],
-  },
-  {
-    titulo: 'Revanche', arena: 'ipanema', diff: 'hard', pontos: 12,
-    intro: (c) => [
-      { who: 'narrador', text: `Pôr do sol em Ipanema. A praia parou para ver a revanche.` },
-      { who: c.r2, text: `Lá em Copa foi sorte. Hoje o sol tá do nosso lado.` },
-      { who: c.eu, text: `Então joga, que a gente responde na areia.` },
-    ],
-    vitoria: (c) => [
-      { who: c.r1, text: `…Vocês mereceram. Boa sorte em Brasília.` },
-      { who: 'tecnica', text: `Semifinal nacional, ${c.eu}. Quem imaginava, lá no Farol?` },
-    ],
-    derrota: (c) => [{ who: c.r2, text: `Viu? Aqui é outra história.` }],
-  },
-  {
-    titulo: 'Semifinal Nacional', arena: 'planalto', diff: 'hard', pontos: 12,
-    intro: (c) => [
-      { who: 'narrador', text: `Arena do Planalto, Brasília. Luz fria, silêncio antes do saque. Só quatro duplas restam.` },
-      { who: 'tecnica', text: `Eles defendem tudo. Varia: cabeçada colocada, Shark no fundo, bola curta.` },
-      { who: c.par, text: `Tô contigo até o último ponto.` },
-    ],
-    vitoria: () => [
-      { who: 'narrador', text: `Estão na final! A grande decisão é no Ginásio do Circuito, em São Paulo.` },
-    ],
-    derrota: () => [{ who: 'tecnica', text: `Quase! Olha o replay na cabeça e vai de novo.` }],
-  },
-  {
-    titulo: 'A Grande Final', arena: 'circuito', diff: 'hard', pontos: 12,
-    intro: (c) => [
-      { who: 'narrador', text: `Ginásio do Circuito, São Paulo. Casa cheia, transmissão ao vivo para o país inteiro.` },
-      { who: 'tecnica', text: `${c.eu}, ${c.par}… não importa o placar, vocês já chegaram longe. Agora joguem por vocês.` },
-      { who: c.r1, text: `Bonita história. Pena que acaba hoje.` },
-    ],
-    vitoria: (c) => [
-      { who: 'narrador', text: `CAMPEÕES! ${c.eu} e ${c.par} são campeões do Circuito Nacional de Futevôlei!` },
-      { who: 'tecnica', text: `Do montinho do Farol pro topo do Brasil. Ano que vem… o Mundial?` },
-    ],
-    derrota: () => [{ who: 'tecnica', text: `Final é final. Levanta a cabeça e vamos buscar.` }],
-  },
-]
-
-export interface Career { eu: string; par: string; cap: number; feitos: number[] }
-const CAREER_KEY = 'futevolei-3d-carreira'
-export function loadCareer(): Career | null {
-  try { const v = JSON.parse(localStorage.getItem(CAREER_KEY) || 'null'); if (v && v.eu) return v } catch { /* ignore */ }
-  return null
-}
-export function saveCareer(c: Career | null) {
-  try { if (c) localStorage.setItem(CAREER_KEY, JSON.stringify(c)); else localStorage.removeItem(CAREER_KEY) } catch { /* ignore */ }
-}
-
-export function chapterCtx(c: Career, cap: number): Ctx {
-  // rivais: os outros do elenco; a dupla de Copacabana (cap. 3 e 6) é sempre a mesma
-  const seed = cap === 5 ? 2 : cap
-  const [r1, r2] = others([c.eu, c.par], seed)
-  return { eu: charById(c.eu).nome, par: charById(c.par).nome, r1: charById(r1).nome, r2: charById(r2).nome, ...{ ids: [r1, r2] } } as Ctx & { ids: string[] }
-}
-
-export function playChapter(cap: number) {
-  const c = loadCareer()
-  if (!c) return
-  const ch = CHAPTERS[cap]
-  const ctx = chapterCtx(c, cap) as Ctx & { ids: string[] }
-  const chars: Chars4 = [c.eu, ctx.ids[0], c.par, ctx.ids[1]]
-  useHud.getState().set({ chars, arena: ch.arena })
-  setPost(null)
-  startMatch({
-    kind: 'carreira', mode: 'fute-cpu', diff: ch.diff, winScore: ch.pontos, narrate: true,
-    title: `Carreira · Cap. ${cap + 1} · ${ch.titulo}`,
-    onEnd: (winner) => {
-      const won = winner === 0
-      if (won) {
-        const cc = loadCareer()!
-        if (!cc.feitos.includes(cap)) cc.feitos.push(cap)
-        cc.cap = Math.min(CHAPTERS.length - 1, Math.max(cc.cap, cap + 1))
-        if (cap === CHAPTERS.length - 1) bumpStats((s) => { s.titulos++ })
-        saveCareer(cc)
-      }
-      setPost({
-        title: won ? (cap === CHAPTERS.length - 1 ? 'CAMPEÕES DO CIRCUITO!' : 'CAPÍTULO CONCLUÍDO!') : 'DERROTA',
-        sub: `Cap. ${cap + 1} · ${ch.titulo}`,
-        color: won ? '#ffd23f' : '#ff6b6b',
-        lines: won ? ch.vitoria(ctx) : ch.derrota(ctx),
-        buttons: won
-          ? [
-            ...(cap < CHAPTERS.length - 1 ? [{ label: `Próximo: ${CHAPTERS[cap + 1].titulo}`, action: () => goMenuPage('carreira'), primary: true }] : []),
-            { label: 'Carreira', action: () => goMenuPage('carreira'), primary: cap === CHAPTERS.length - 1 },
-          ]
-          : [{ label: 'Tentar de novo', action: () => playChapter(cap), primary: true }, { label: 'Carreira', action: () => goMenuPage('carreira') }],
-      })
-    },
-  })
-}
-
 /* ------------------------------------------------------------------ CAMPEONATOS */
 
-export interface Cup { id: string; nome: string; desc: string; arenas: [string, string, string]; diffs: [Difficulty, Difficulty, Difficulty]; pontos: [number, number, number]; cor: string }
+/** `art` = artigo do nome (a Copa, o Circuito); o troféu é public/trofeus/<id>.webp */
+export interface Cup { id: string; art: 'a' | 'o'; nome: string; desc: string; arenas: [string, string, string]; diffs: [Difficulty, Difficulty, Difficulty]; pontos: [number, number, number]; cor: string }
 export const CUPS: Cup[] = [
-  { id: 'verao', nome: 'Copa Verão', desc: 'Três praias, sol forte e partidas curtas.', arenas: ['dunas', 'copacabana', 'ipanema'], diffs: ['easy', 'normal', 'normal'], pontos: [6, 8, 10], cor: '#ffb347' },
-  { id: 'nacional', nome: 'Circuito Nacional', desc: 'Ginásios cobertos e jogos até 12. Para quem quer título.', arenas: ['mineirinho', 'planalto', 'circuito'], diffs: ['normal', 'hard', 'hard'], pontos: [10, 12, 12], cor: '#2f7bff' },
-  { id: 'noturno', nome: 'Torneio Noturno', desc: 'Jogos sob os refletores, do pôr do sol à noite.', arenas: ['ipanema', 'jeri', 'jeri'], diffs: ['normal', 'normal', 'hard'], pontos: [8, 10, 12], cor: '#7b6cff' },
-  { id: 'capitais', nome: 'Taça das Capitais', desc: 'Florianópolis, Rio e São Paulo. Dificuldade máxima.', arenas: ['farol', 'copacabana', 'circuito'], diffs: ['hard', 'hard', 'hard'], pontos: [10, 12, 12], cor: '#ff6f61' },
+  { id: 'verao', art: 'a', nome: 'Copa Verão', desc: 'Três praias, sol forte e partidas curtas.', arenas: ['dunas', 'copacabana', 'ipanema'], diffs: ['easy', 'normal', 'normal'], pontos: [6, 8, 10], cor: '#ffb347' },
+  { id: 'nacional', art: 'o', nome: 'Circuito Nacional', desc: 'Ginásios cobertos e jogos até 12. Para quem quer título.', arenas: ['mineirinho', 'planalto', 'circuito'], diffs: ['normal', 'hard', 'hard'], pontos: [10, 12, 12], cor: '#2f7bff' },
+  { id: 'noturno', art: 'o', nome: 'Torneio Noturno', desc: 'Jogos sob os refletores, do pôr do sol à noite.', arenas: ['ipanema', 'jeri', 'jeri'], diffs: ['normal', 'normal', 'hard'], pontos: [8, 10, 12], cor: '#7b6cff' },
+  { id: 'capitais', art: 'a', nome: 'Taça das Capitais', desc: 'Florianópolis, Rio e São Paulo. Dificuldade máxima.', arenas: ['farol', 'copacabana', 'circuito'], diffs: ['hard', 'hard', 'hard'], pontos: [10, 12, 12], cor: '#ff6f61' },
 ]
 export const ROUNDS = ['Quartas de final', 'Semifinal', 'Final']
 
@@ -261,14 +91,15 @@ export function playCupRound() {
     onEnd: (winner) => {
       const won = winner === 0
       const champ = won && r === 2
-      if (champ) bumpStats((s) => { s.titulos++ })
+      if (champ) bumpStats((s) => { s.titulos++; s.tacas = { ...s.tacas, [cup.id]: (s.tacas[cup.id] ?? 0) + 1 } })
       const eu = charById(run.eu).nome, par = charById(run.par).nome
       setPost({
         title: champ ? 'CAMPEÕES!' : won ? 'CLASSIFICADOS!' : 'ELIMINADOS',
-        sub: `${cup.nome} · ${ROUNDS[r]}`,
+        sub: champ ? cup.nome : `${cup.nome} · ${ROUNDS[r]}`,
+        trofeu: champ ? cup.id : undefined,
         color: won ? cup.cor : '#ff6b6b',
         lines: champ
-          ? [{ who: 'narrador', text: `${eu} e ${par} levantam a taça da ${cup.nome}!` }]
+          ? [{ who: 'narrador', text: `${eu} e ${par} levantam a taça d${cup.art} ${cup.nome}!` }]
           : won
             ? [{ who: 'narrador', text: `Vitória! ${eu} e ${par} avançam para a ${ROUNDS[r + 1].toLowerCase()}.` }]
             : [{ who: 'narrador', text: `Fim da linha na ${ROUNDS[r].toLowerCase()}. Fica para a próxima!` }],

@@ -5,7 +5,7 @@
  */
 import { duckMusic } from './music'
 import { CHARACTERS } from './characters'
-import { ARENAS } from './arenas'
+import { ARENAS, LOCAIS } from './arenas'
 
 /* ------------------------------------------------------------------ voz do jogo (áudios gerados) */
 
@@ -24,7 +24,7 @@ function loadClips() {
   manifest = {}
   fetch('./voz/manifest.json').then((r) => (r.ok ? r.json() : {})).then((m) => { manifest = m }).catch(() => { manifest = {} })
   const nomes = CHARACTERS.map((c) => c.nome)
-  const vals = [...nomes, ...nomes.flatMap((a) => nomes.filter((b) => b !== a).map((b) => `${a} e ${b}`)), ...ARENAS.map((a) => a.nome)]
+  const vals = [...nomes, ...nomes.flatMap((a) => nomes.filter((b) => b !== a).map((b) => `${a} e ${b}`)), ...ARENAS.map((a) => a.nome), ...LOCAIS]
     .sort((a, b) => b.length - a.length)
     .map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   slotRe = new RegExp(`(${[...vals, '\\d+'].join('|')})`, 'u')

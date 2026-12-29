@@ -38,6 +38,7 @@ function makeSkin(src: THREE.MeshStandardMaterial) {
   const m = new THREE.MeshPhysicalMaterial({
     name: src.name,
     map: src.map,
+    color: new THREE.Color(0.86, 0.86, 0.86), // a luz direta das arenas é forte: guarda margem para o rosto não estourar
     normalMap: src.normalMap,
     normalScale: src.normalScale,
     roughnessMap: src.roughnessMap,
@@ -59,17 +60,16 @@ function makeSkin(src: THREE.MeshStandardMaterial) {
         `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
         float ndlRaw = dot( geometryNormal, directLight.direction );
         float sssAmt = max( saturate( ( ndlRaw + 0.55 ) / 1.55 ) - saturate( ndlRaw ), 0.0 );
-        reflectedLight.directDiffuse += directLight.color * sssAmt * vec3( 1.0, 0.66, 0.52 ) * BRDF_Lambert( material.diffuseColor ) * 0.45;`,
+        reflectedLight.directDiffuse += directLight.color * sssAmt * vec3( 1.0, 0.66, 0.52 ) * BRDF_Lambert( material.diffuseColor ) * 0.3;`,
       ),
     ).replace(
-      // o rosto vem da arte, já com o próprio sombreado: mais luz de preenchimento (segue a luz da
-      // arena) para as duas sombras não se somarem e escurecerem a pele
+      // mais luz de preenchimento (segue a luz da arena): sombra suave de animação, sem escurecer o rosto
       '#include <aomap_fragment>',
       `#include <aomap_fragment>
       reflectedLight.indirectDiffuse *= 1.25;`,
     )
   }
-  m.customProgramCacheKey = () => 'pele-sss-v4'
+  m.customProgramCacheKey = () => 'pele-sss-v5'
   return m
 }
 
@@ -118,6 +118,20 @@ function makeCloth(src: THREE.MeshStandardMaterial) {
   })
 }
 
+/** Olhos (globo ocular de verdade): córnea úmida com reflexo nítido por cima da íris pintada. */
+function makeEyes(src: THREE.MeshStandardMaterial) {
+  return new THREE.MeshPhysicalMaterial({
+    name: src.name, map: src.map, roughness: 0.45, metalness: 0, specularIntensity: 0.4,
+    clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.7,
+    // o branco do olho não apaga na sombra da testa (luz de cima do ginásio)
+    emissive: new THREE.Color('#ffffff'), emissiveMap: src.map, emissiveIntensity: 0.16,
+  })
+}
+
+/** giro (rad) da pálpebra móvel que fecha o olho, impresso pelo gerador ("piscar") */
+const BLINK: Record<string, number> = { bruninho: 1.14, zeca: 1, caua: 1.08, taina: 1.02, pedrao: 1.28 }
+const AX = new THREE.Vector3(0, 1, 0)
+
 interface Bound {
   bone: THREE.Bone
   /** orientação de repouso (mundo do modelo) do osso e inversa da do pai */
@@ -134,7 +148,7 @@ interface Bound {
  * o que reproduz exatamente a rotação mundial do rig (e portanto a hitbox).
  */
 /** rig: esqueleto próprio (prévia da seleção de duplas); sem ele usa o do jogador `index` da partida */
-export function PlayerModel({ index, id, onReady, rig }: { index: number; id: string; onReady: (ok: boolean) => void; rig?: Rig }) {
+export function PlayerModel({ index, id, onReady, rig, shadow = true }: { index: number; id: string; onReady: (ok: boolean) => void; rig?: Rig; shadow?: boolean }) {
   const { scene } = useGLTF(modelUrl(id))
   const wrap = useRef<THREE.Group>(null)
 
@@ -147,13 +161,16 @@ export function PlayerModel({ index, id, onReady, rig }: { index: number; id: st
       if ((o as THREE.Bone).isBone) bones[o.name] = o as THREE.Bone
       const m = o as THREE.SkinnedMesh
       if (m.isMesh) {
+        const map = (m.material as THREE.MeshStandardMaterial).map
+        if (map) map.anisotropy = 8
         m.frustumCulled = false // a caixa de repouso não cobre o Shark Attack
         const mat = m.material as THREE.MeshStandardMaterial
         // cabelo, cílios, sobrancelhas e olhos (recorte alfa): sem auto-sombra entre as camadas
         if (mat && mat.name.endsWith('_pele')) m.material = makeSkin(mat)
         else if (mat && mat.name.endsWith('_atlas')) m.material = makeCloth(mat)
+        else if (mat && mat.name.endsWith('_olhos')) m.material = makeEyes(mat)
         const cutout = !!mat && mat.alphaTest > 0
-        m.castShadow = !cutout
+        m.castShadow = !cutout && shadow && !mat?.name.endsWith('_olhos')
         m.receiveShadow = !cutout
         if (cutout) {
           const nm = mat.name.toLowerCase()
@@ -179,18 +196,20 @@ export function PlayerModel({ index, id, onReady, rig }: { index: number; id: st
       bound[n] = { bone: bones[n], rest: restOf(n), invParentRest: restOf(PARENT[n]).invert() }
     }
     const hips = bones.hips
+    const lids = [bones.palp0, bones.palp1].filter(Boolean).map((bone) => ({ bone, rest: bone.quaternion.clone() }))
     return {
-      root, bound,
+      root, bound, lids,
       hipsRest: hips.position.clone(),
       invRootRest: restOf('root').invert(),
     }
-  }, [scene])
+  }, [scene, shadow])
 
   useEffect(() => {
     onReady(true)
     return () => onReady(false)
   }, [data, onReady])
 
+  const blink = useMemo(() => ({ t: -1 - Math.random() * 4, q: new THREE.Quaternion() }), [])
   const delta = useMemo(() => new THREE.Vector3(), [])
   const { camera } = useThree()
   const look = useMemo(() => ({
@@ -215,6 +234,12 @@ export function PlayerModel({ index, id, onReady, rig }: { index: number; id: st
       b.bone.quaternion.copy(b.invParentRest).multiply(rigNode(r, n).quaternion).multiply(b.rest)
     }
     lookAtTarget(r, dt)
+    // piscar: fecha em ~0,06 s, abre em ~0,1 s, a cada 2–6 s (às vezes duas seguidas)
+    blink.t += dt
+    if (blink.t > 0.17) blink.t = Math.random() < 0.15 ? -0.12 : -2 - Math.random() * 4
+    const shut = blink.t <= 0 ? 0 : blink.t < 0.06 ? blink.t / 0.06 : Math.max(0, 1 - (blink.t - 0.07) / 0.1)
+    blink.q.setFromAxisAngle(AX, Math.min(1, shut) * (BLINK[id] ?? 1))
+    for (const l of data.lids) l.bone.quaternion.copy(l.rest).multiply(blink.q)
     // agachamento / amortecimento: deslocamento vertical do quadril
     const hb = data.bound.hips
     if (hb) {

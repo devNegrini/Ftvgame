@@ -1,7 +1,7 @@
 import { createGame, type GameOpts } from './engine'
 import { useHud } from './store'
 import { crowdCheer, sfx } from './audio'
-import { TEAMS } from './constants'
+import { COURT, TEAMS } from './constants'
 import { charById, matchChars } from './characters'
 import { resetInput, type CtrlBasis, type Device } from './input'
 import { clearReplay, onPointForReplay, replay } from './replay'
@@ -12,18 +12,19 @@ import type { Difficulty, Game, GameEvent, Mode } from './types'
 
 /** personagem de cada jogador da partida atual */
 export const playerChars = () => matchChars(useHud.getState().chars, session.g?.players.length ?? 2)
-export const nomeJogador = (id: number) => charById(playerChars()[id] ?? playerChars()[0]).nome
+export const nomeJogador = (id: number) => (id >= 4 ? useHud.getState().extras[id - 4]?.nome : undefined) ?? charById(playerChars()[id] ?? playerChars()[0]).nome
 /** nome da dupla (placar, em maiúsculas) */
 export const nomeTime = (t: 0 | 1) => {
   const g = session.g
   if (!g || g.players.length <= 2) return charById(useHud.getState().chars[t]).nome.toUpperCase()
-  return g.players.filter((p) => p.team === t).map((p) => nomeJogador(p.id)).join(' & ').toUpperCase()
+  // times maiores: a dupla principal e quantos mais
+  return g.players.filter((p) => p.team === t && p.slot < 2).map((p) => nomeJogador(p.id)).join(' & ').toUpperCase() + (g.rules.side > 2 ? ` +${g.rules.side - 2}` : '')
 }
 /** nome da dupla para o narrador */
 export const nomeDupla = (t: 0 | 1) => {
   const g = session.g
   if (!g) return ''
-  return g.players.filter((p) => p.team === t).map((p) => nomeJogador(p.id)).join(' e ')
+  return g.players.filter((p) => p.team === t && p.slot < 2).map((p) => nomeJogador(p.id)).join(' e ')
 }
 
 /** tipo de partida (define as telas de fim de jogo e o que conta na ficha) */
@@ -37,6 +38,8 @@ export interface MatchConfig extends GameOpts {
   devices?: Device[][]
   /** subtítulo do placar (ex.: "Carreira · Cap. 3") */
   title?: string
+  /** nome do lugar falado pelo narrador (carreira); sem isso, o nome da arena */
+  local?: string
   /** narrador comenta esta partida */
   narrate?: boolean
   /** fim da partida (vencedor e placar) */
@@ -98,6 +101,8 @@ let ended = false
 let softBlock = false
 /** lado das duplas no último saque anunciado (avisa quando a quadra virou) */
 let lastFlip = false
+/** set já anunciado (com vantagem, o placar pode ficar em 0 a 0 por vários ralis) */
+let openSet = -1
 
 /** dispositivos padrão por pad quando a partida não diz */
 function defaultDevices(control: number[], mode: Mode): Device[][] {
@@ -127,12 +132,13 @@ export function handleEvent(e: GameEvent) {
       hud.set({
         scores: [...g.score] as [number, number], server: g.server, serverId: g.serverId, phase: g.phase,
         touches: [...g.touches] as [number, number], lastTouch: g.lastTouch,
-        matchWinner: g.matchWinner,
+        matchWinner: g.matchWinner, sets: [...g.sets] as [number, number], setLog: [...g.setLog],
       })
       break
     case 'point': {
       if (m.kind === 'mini') break
-      banner(`PONTO ${nomeTime(e.winner)}!`, TEAMS[e.winner].color, e.reason)
+      if (e.value === 0) banner('VANTAGEM!', TEAMS[e.winner].color, `${e.reason} · ${nomeTime(e.winner)} ganha o saque`)
+      else banner(`${e.value === 2 ? '2 PONTOS' : 'PONTO'} ${nomeTime(e.winner)}!`, TEAMS[e.winner].color, e.reason)
       if (!session.remote) onPointForReplay(g)
       crowdCheer(g.lastAttack !== 'none' ? 1 : 0.6)
       streak = streak.team === e.winner ? { team: e.winner, n: streak.n + 1 } : { team: e.winner, n: 1 }
@@ -142,7 +148,7 @@ export function handleEvent(e: GameEvent) {
       // ficha: pontos do time azul quando ele tem humano nesta máquina
       if (!session.remote && m.kind !== 'treino' && g.players.some((p) => p.team === 0 && p.pad >= 0) && e.winner === 0) {
         bumpStats((s) => {
-          s.pontos++
+          s.pontos += e.value
           if (lastTeam === 0 && g.lastAttack === 'shark') s.sharks++
           if (lastTeam === 0 && g.lastAttack === 'cabeca') s.cabecadas++
           if (lastTeam === 0 && g.lastAttack === 'bloqueio') s.bloqueios++
@@ -153,7 +159,11 @@ export function handleEvent(e: GameEvent) {
       const [a, b] = g.score
       const ws = g.winScore
       if (g.matchWinner !== null) break // o 'over' narra o fim
-      if (ws > 0 && Math.max(a, b) >= ws - 1 && Math.abs(a - b) >= 1 && (e.winner === 0 ? a : b) > (e.winner === 0 ? b : a)) {
+      const sp = g.rules.sets[g.setNo], lead = a > b ? 0 : 1
+      // bola de jogo: no último set que falta e, com vantagem, só para quem está sacando
+      const decide = (g.rules.sets.length < 2 || g.sets[lead] === 1) && (!sp?.sideOut || g.server === lead)
+      if (g.setOver) break
+      if (decide && ws > 0 && Math.max(a, b) >= ws - 1 && Math.abs(a - b) >= 1 && (e.winner === 0 ? a : b) > (e.winner === 0 ? b : a)) {
         say(N.matchPoint(nomeDupla(a > b ? 0 : 1)), 3)
       } else if (ws > 0 && a === b && a >= ws - 2) say(N.deuce, 3)
       else if (streak.n >= 3 && Math.random() < 0.7) say(N.streak(nomeDupla(e.winner), streak.n), 2)
@@ -188,6 +198,12 @@ export function handleEvent(e: GameEvent) {
         if (talk) say(N.defense, 1)
       }
       break
+    case 'set': {
+      const [a, b] = g.setLog[g.setLog.length - 1]
+      setTimeout(() => { if (session.g === g) banner(`${g.setNo + 1}º SET: ${Math.max(a, b)} A ${Math.min(a, b)}`, TEAMS[e.winner].color, `${nomeTime(e.winner)} fecha o set · sets ${g.sets[0]} a ${g.sets[1]}`) }, 1200)
+      crowdCheer(1)
+      break
+    }
     case 'sides':
       // avisa antes: depois do anúncio do ponto, a troca acontece no próximo saque
       setTimeout(() => { if (session.g === g && g.switchPending) banner('TROCA DE LADO', '#7fe3ff', 'as duplas viram a quadra no próximo saque') }, 1100)
@@ -195,12 +211,17 @@ export function handleEvent(e: GameEvent) {
     case 'ready':
       if (hud.visor) hud.set({ visor: null })
       if (m.kind === 'mini') break
-      if (g.flip !== lastFlip) { lastFlip = g.flip; banner('LADOS TROCADOS', '#7fe3ff', `Saque: ${nomeJogador(g.serverId)}`) }
-      else if (g.score[0] + g.score[1] > 0) banner('PREPARAR…', '#ffffff', `Saque: ${nomeJogador(g.serverId)}`)
+      if (g.setNo === openSet && g.flip !== lastFlip) { lastFlip = g.flip; banner('LADOS TROCADOS', '#7fe3ff', `Saque: ${nomeJogador(g.serverId)}`) }
+      else if (g.setNo === openSet) banner('PREPARAR…', '#ffffff', `Saque: ${nomeJogador(g.serverId)}`)
+      else if (g.setNo > 0) banner(`${g.setNo + 1}º SET`, '#ffffff', `até ${g.winScore} · saque: ${nomeJogador(g.serverId)}`)
       else {
-        banner('PARTIDA 2×2!', '#ffffff', g.winScore > 0 ? `Até ${g.winScore} · 3 toques por lado · ninguém toca 2× seguidas` : 'Treino livre · sem placar final')
-        if (talk) say(N.start(nomeDupla(0), nomeDupla(1), arenaById(hud.arena).nome), 2)
+        const r = g.rules, sp = r.sets[0]
+        if (sp) banner(`PARTIDA ${r.side}×${r.side}!`, '#ffffff', `${r.sets.length > 1 ? `Melhor de 3 sets de ${sp.to}` : `Até ${sp.to}`}${sp.sideOut ? ' com vantagem: só pontua quem saca' : ''} · rede a ${r.netH.toFixed(2).replace('.', ',')} m${r.minTouches > 1 ? ' · 2 ou 3 toques' : ''}${r.shark ? '' : ' · sem Shark'}`)
+        else banner('PARTIDA 2×2!', '#ffffff', g.winScore > 0 ? `Até ${g.winScore} · 3 toques por lado · ninguém toca 2× seguidas` : 'Treino livre · sem placar final')
+        if (talk) say(N.start(nomeDupla(0), nomeDupla(1), m.local ?? arenaById(hud.arena).nome), 2)
       }
+      openSet = g.setNo
+      lastFlip = g.flip
       break
     case 'over': {
       if (hud.visor) hud.set({ visor: null })
@@ -228,6 +249,7 @@ export function startSession(mode: Mode, diff: Difficulty, demo = false, cfg?: M
   clearReplay()
   if (mode !== 'altinha' && session.arenaBack) { useHud.getState().set({ arena: session.arenaBack }); session.arenaBack = null }
   lastFlip = false
+  openSet = -1
   // o Enter/A que confirmou a partida não vira o primeiro toque nem o saque
   if (!demo) resetInput()
   stopNarrator()
@@ -247,7 +269,7 @@ export function startSession(mode: Mode, diff: Difficulty, demo = false, cfg?: M
   hud.set({
     screen: demo ? 'menu' : 'game', mode, diff, paused: false, banner: null, matchWinner: null,
     scores: [0, 0], touches: [0, 0], lastTouch: -1,
-    phase: g.phase, server: 0, serverId: g.serverId,
+    phase: g.phase, server: 0, serverId: g.serverId, netH: COURT.netH, halfW: COURT.halfW, side: g.rules.side, shark: g.rules.shark, sets: [0, 0], setLog: [],
   })
   if (!demo) handleEvent({ type: 'ready' })
   return g

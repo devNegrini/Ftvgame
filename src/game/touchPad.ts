@@ -13,12 +13,15 @@ import { session } from './session'
 import type { Game, Player } from './types'
 
 export type PadAction = 'atk' | 'def' | 'esp'
-export type PadCtx = 'saque' | 'recepcao' | 'ataque' | 'defesa' | 'bloqueio' | 'parceiro' | 'roda' | 'alta' | 'rodaLivre' | 'livre'
+export type PadCtx = 'saque' | 'recepcao' | 'levantar' | 'segunda' | 'ataque' | 'defesa' | 'bloqueio' | 'parceiro' | 'roda' | 'alta' | 'rodaLivre' | 'livre'
 
 interface CtxInfo { map: Partial<Record<PadAction, TouchBtn>>; label: Record<PadAction, string>; hot: PadAction | null }
 export const PAD_CTX: Record<PadCtx, CtxInfo> = {
   saque: { map: { atk: 'touch', def: 'ret', esp: 'place' }, label: { atk: 'SACAR', def: 'FRACO', esp: 'VIAGEM' }, hot: 'atk' },
   recepcao: { map: { atk: 'ret', def: 'touch', esp: 'place' }, label: { atk: 'MANDAR', def: 'RECEBER', esp: 'LEVANTAR' }, hot: 'def' },
+  // 2º toque: levantar é um botão só dele; com a bola já na rede dá para atacar de segunda
+  levantar: { map: { atk: 'ret', def: 'touch', esp: 'place' }, label: { atk: 'MANDAR', def: 'PASSAR', esp: 'LEVANTAR' }, hot: 'esp' },
+  segunda: { map: { atk: 'touch', def: 'ret', esp: 'place' }, label: { atk: 'ATACAR', def: 'LARGADA', esp: 'LEVANTAR' }, hot: 'esp' },
   ataque: { map: { atk: 'touch', def: 'ret', esp: 'place' }, label: { atk: 'ATACAR', def: 'LARGADA', esp: 'CABEÇA' }, hot: 'atk' },
   defesa: { map: { atk: 'touch', def: 'touch', esp: 'touch' }, label: { atk: 'ATACAR', def: 'DEFENDER', esp: 'LEVANTAR' }, hot: 'def' },
   bloqueio: { map: { def: 'touch', esp: 'place' }, label: { atk: 'ATACAR', def: 'BLOQUEAR', esp: 'SALTAR' }, hot: 'def' },
@@ -29,7 +32,7 @@ export const PAD_CTX: Record<PadCtx, CtxInfo> = {
   livre: { map: {}, label: { atk: 'ATACAR', def: 'DEFENDER', esp: 'LEVANTAR' }, hot: null },
 }
 /** em que momentos um botão apertado antes da hora ainda serve */
-const WAITS: Record<PadAction, PadCtx[]> = { atk: ['ataque', 'saque', 'roda', 'alta'], def: ['recepcao', 'defesa', 'bloqueio', 'roda', 'alta'], esp: ['recepcao', 'ataque', 'roda', 'alta'] }
+const WAITS: Record<PadAction, PadCtx[]> = { atk: ['ataque', 'segunda', 'saque', 'roda', 'alta'], def: ['recepcao', 'levantar', 'defesa', 'bloqueio', 'roda', 'alta'], esp: ['recepcao', 'levantar', 'segunda', 'ataque', 'roda', 'alta'] }
 const TAP = 0.45 // s que um toque rápido espera a bola
 const HOLD = 1.6 // s segurando DEFENDER em que ele continua valendo para a próxima bola
 
@@ -50,7 +53,8 @@ export function padContext(g: Game, p: Player): PadCtx {
     // mesma conta de assistHuman: bola levantada perto da rede, ou 3º toque
     const tc = g.lastTouch === p.team ? g.touches[p.team] : 0
     const high = predict(g.ball, g.gravity, 2.5)
-    return tc >= 2 || !partnerOf(g, p) || (tc === 1 && !!high && Math.abs(high.x) < 2.8) ? 'ataque' : 'recepcao'
+    if (tc >= 2 || !partnerOf(g, p)) return 'ataque'
+    return tc === 1 ? (high && Math.abs(high.x) < 2.8 ? 'segunda' : 'levantar') : 'recepcao'
   }
   const mate = partnerOf(g, p)
   return mate && g.recv[p.team] === mate.id && canTouch(g, mate) ? 'parceiro' : 'livre'
@@ -67,7 +71,7 @@ function fire(a: PadAction, b: TouchBtn, ctx: PadCtx, serial: number) {
   touchButton(b, true)
   s.sent = b; s.ctx = ctx; s.serial = serial; s.wait = false
   // defender e receber são toques (o tempo do soltar fica por conta do jogo); ataque e saque carregam força
-  s.off = a === 'def' && (ctx === 'defesa' || ctx === 'recepcao') ? now() + 0.12 : 0
+  s.off = a === 'def' && (ctx === 'defesa' || ctx === 'recepcao' || ctx === 'levantar') ? now() + 0.12 : 0
   if (!s.down && !s.off) s.off = now() + 0.12
 }
 function lift(s: St) {
@@ -91,10 +95,10 @@ export function resetPad() {
 }
 
 /** chamado a cada quadro: resolve o momento, solta o que está esperando e devolve o contexto */
-export function tickPad(): { ctx: PadCtx; ready: boolean; charge: number } {
+export function tickPad(): { ctx: PadCtx; ready: boolean; charge: number; short: boolean } {
   const g = session.g
   const p = g && !g.demo ? touchPlayer(g) : null
-  if (!g || !p) return { ctx: 'livre', ready: false, charge: 0 }
+  if (!g || !p) return { ctx: 'livre', ready: false, charge: 0, short: false }
   const ctx = padContext(g, p)
   const t = now()
   for (const a of ['atk', 'def', 'esp'] as const) {
@@ -118,5 +122,5 @@ export function tickPad(): { ctx: PadCtx; ready: boolean; charge: number } {
     if (s.sent && s.ctx === 'bloqueio' && s.down && !s.off && blockNow(g, p)) lift(s)
     if (s.sent && s.ctx === 'bloqueio' && ctx !== 'bloqueio') lift(s)
   }
-  return { ctx, ready: ctx === 'defesa' && p.assist === 2, charge: p.charging || p.charge > 0 ? p.charge : 0 }
+  return { ctx, ready: ctx === 'defesa' && p.assist === 2, charge: p.charging || p.charge > 0 ? p.charge : 0, short: p.short }
 }

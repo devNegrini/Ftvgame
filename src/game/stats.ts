@@ -9,13 +9,15 @@ export interface Stats {
   aces: number
   titulos: number
   reiDaPraia: number
+  /** troféus dos Campeonatos: id do torneio → vezes campeão */
+  tacas: Record<string, number>
   minigames: Record<string, number>
   /** tempo jogado (s) */
   tempo: number
 }
 
 const KEY = 'futevolei-3d-ficha'
-const EMPTY: Stats = { jogos: 0, vitorias: 0, pontos: 0, sharks: 0, cabecadas: 0, bloqueios: 0, aces: 0, titulos: 0, reiDaPraia: 0, minigames: {}, tempo: 0 }
+const EMPTY: Stats = { jogos: 0, vitorias: 0, pontos: 0, sharks: 0, cabecadas: 0, bloqueios: 0, aces: 0, titulos: 0, reiDaPraia: 0, tacas: {}, minigames: {}, tempo: 0 }
 
 export function loadStats(): Stats {
   try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return { ...EMPTY } }

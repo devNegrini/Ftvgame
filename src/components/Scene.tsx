@@ -107,10 +107,10 @@ function CameraRig() {
       const tv = useHud.getState().camMode === 'tv'
       if (e.type === 'hit' && e.power) {
         s.punch = 1
-        if (tv && g && !g.demo) { session.slowT = 0.4; session.slowScale = 0.3 }
+        if (tv && g && !g.demo) { session.slowT = 0.25; session.slowScale = 0.45 }
         // nas outras câmeras, só no Shark e bem curta: o corpo virado no ar passa rápido demais para ver
         // (online não: o tempo é de todos)
-        else if (e.power >= 1 && g && !g.demo && useHud.getState().net === 'off') { session.slowT = 0.32; session.slowScale = 0.4 }
+        else if (e.power >= 1 && g && !g.demo && useHud.getState().net === 'off') { session.slowT = 0.14; session.slowScale = 0.55 }
       }
       if (e.type === 'point') s.punch = Math.max(s.punch, 0.35)
       if (e.type === 'ready') s.cut = true
@@ -310,7 +310,9 @@ function CameraRig() {
 
 function Players() {
   const mode = useHud((h) => h.mode)
-  const n = mode.startsWith('fute') || mode === 'altinha' ? 4 : 2
+  // os times de 4 da carreira têm mais gente em quadra
+  const extras = useHud((h) => (h.screen === 'game' && h.side > 2 ? h.side * 2 - 4 : 0))
+  const n = mode.startsWith('fute') || mode === 'altinha' ? 4 + extras : 2
   return (
     <>
       {Array.from({ length: n }, (_, i) => <Character key={`${mode}-${i}`} index={i} />)}
