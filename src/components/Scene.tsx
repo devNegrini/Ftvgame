@@ -374,8 +374,9 @@ function Graphics() {
       <Bloom mipmapBlur intensity={0.3} luminanceThreshold={0.9} luminanceSmoothing={0.2} />
       <Vignette offset={0.3} darkness={0.45} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      <HueSaturation saturation={0.12} />
-      <BrightnessContrast contrast={0.07} />
+      {/* o ACES já satura o vermelho e a pele: aqui volta um pouco, para as cores ficarem como nas artes */}
+      <HueSaturation saturation={-0.09} />
+      <BrightnessContrast brightness={0.012} contrast={0.02} />
       <SMAA />
     </EffectComposer>
     </>

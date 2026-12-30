@@ -39,30 +39,43 @@ function makeSkin(src: THREE.MeshStandardMaterial) {
   const m = new THREE.MeshPhysicalMaterial({
     name: src.name,
     map: src.map,
-    color: new THREE.Color(0.86, 0.86, 0.86), // a luz direta das arenas é forte: guarda margem para o rosto não estourar
+    color: new THREE.Color(0.80, 0.80, 0.80), // a luz direta das arenas é forte: guarda margem para o rosto não estourar
     normalMap: src.normalMap,
     normalScale: src.normalScale,
     roughnessMap: src.roughnessMap,
-    roughness: 0.9,
+    roughness: 0.78,
     metalness: 0,
     // aveludado discreto e quase neutro (o tom quente vem do espalhamento, não do brilho)
     sheen: 0.08,
     sheenColor: new THREE.Color('#ffd2c2'),
     sheenRoughness: 0.45,
-    specularIntensity: 0.3,
+    specularIntensity: 0.42,
     specularColor: new THREE.Color('#fff1ea'),
-    envMapIntensity: 0.8,
+    envMapIntensity: 0.45, // só o ginásio tem reflexo de ambiente: branco e de todos os lados, empalidecia a pele
   })
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
+    // o sol de fundo não faz sombra: sem isto ele atravessava a cabeça e acendia riscos ao lado do nariz e na boca
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vCara;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCara = smoothstep( 1.78, 1.82, position.y ) * smoothstep( 0.07, 0.12, position.z ) * smoothstep( 0.105, 0.075, abs( position.x ) );')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCara;').replace(
       '#include <lights_physical_pars_fragment>',
       THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+        /float dotNL = saturate\( dot\( geometryNormal, directLight.direction \) \);/,
+        `float dotNL = saturate( dot( geometryNormal, directLight.direction ) );
+        dotNL *= 1.0 - vCara * smoothstep( 0.0, -0.35, dot( directLight.direction, geometryViewDir ) );`,
+      ).replace(
         'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
         `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
         float ndlRaw = dot( geometryNormal, directLight.direction );
         float sssAmt = max( saturate( ( ndlRaw + 0.55 ) / 1.55 ) - saturate( ndlRaw ), 0.0 );
         reflectedLight.directDiffuse += directLight.color * sssAmt * vec3( 1.0, 0.66, 0.52 ) * BRDF_Lambert( material.diffuseColor ) * 0.3;`,
       ),
+    ).replace(
+      // tom de pele um pouco menos alaranjado: a luz quente da praia já soma cor
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      diffuseColor.rgb = mix( vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), diffuseColor.rgb, 0.97 );
+      diffuseColor.rgb = max( diffuseColor.rgb, vec3( 0.0 ) );`,
     ).replace(
       // mais luz de preenchimento (segue a luz da arena): sombra suave de animação, sem escurecer o rosto
       '#include <aomap_fragment>',
@@ -73,12 +86,14 @@ function makeSkin(src: THREE.MeshStandardMaterial) {
     ).replace(
       // testa e ombros sob luz forte: o brilho satura aos poucos, em vez de estourar em amarelo
       '#include <opaque_fragment>',
-      `float forte = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) );
+      `// dentro da boca e das narinas (cor quase preta) não bate sol: a luz de trás, sem sombra, atravessava a cabeça
+      outgoingLight *= smoothstep( 0.006, 0.045, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) );
+      float forte = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) );
       if ( forte > 0.5 ) outgoingLight *= ( 0.5 + ( forte - 0.5 ) / ( 1.0 + ( forte - 0.5 ) * 1.1 ) ) / forte;
       #include <opaque_fragment>`,
     )
   }
-  m.customProgramCacheKey = () => 'pele-sss-v6'
+  m.customProgramCacheKey = () => 'pele-sss-v14'
   return m
 }
 
@@ -106,6 +121,21 @@ function makeHair(src: THREE.MeshStandardMaterial) {
     envMapIntensity: 0.5,
   })
   return m
+}
+
+/** Cabelo, sobrancelhas e barba esculpidos: brilho macio, sem o aveludado do tecido (anisotropia aqui virava pontos acesos no modo alto). */
+function makeStrands(src: THREE.MeshStandardMaterial) {
+  return new THREE.MeshPhysicalMaterial({
+    name: src.name,
+    map: src.map,
+    normalMap: src.normalMap,
+    normalScale: src.normalScale,
+    roughness: 0.62,
+    metalness: 0,
+    specularIntensity: 0.35,
+    envMapIntensity: 0.6,
+    side: src.side,
+  })
 }
 
 /** deslocamento do cabelo (no espaço da cabeça) e da roupa (no do quadril), em metros, e o tremular do tecido */
@@ -137,15 +167,15 @@ function addSoft(m: THREE.Material, u: Soft) {
 }
 
 /** mãos: quanto cada uma fecha (rad por dedo) e medidas da mão no modelo (extras.mao, de maciez.py) */
-interface Hands { fecha: { value: THREE.Vector2 }; base: { value: THREE.Vector3 }; polegar: { value: THREE.Vector2 } }
+interface Hands { fecha: { value: THREE.Vector2 }; joia: { value: THREE.Vector2 }; base: { value: THREE.Vector3 }; polegar: { value: THREE.Vector2 } }
 /** dobra os dedos em arco para a palma e recolhe o polegar (posição de repouso: braço para baixo, palma para o corpo) */
 function addHands(m: THREE.Material, u: Hands) {
   const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
   m.onBeforeCompile = (sh, r) => {
     before(sh, r)
-    sh.uniforms.uFecha = u.fecha; sh.uniforms.uMao = u.base; sh.uniforms.uPolegar = u.polegar
+    sh.uniforms.uFecha = u.fecha; sh.uniforms.uJoia = u.joia; sh.uniforms.uMao = u.base; sh.uniforms.uPolegar = u.polegar
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 _mao; uniform vec2 uFecha; uniform vec3 uMao; uniform vec2 uPolegar;
+      attribute vec4 _mao; uniform vec2 uFecha; uniform vec2 uJoia; uniform vec3 uMao; uniform vec2 uPolegar;
       void dobraMao(inout vec3 p, inout vec3 n) {
         float lado = p.x < 0.0 ? -1.0 : 1.0, fecha = lado > 0.0 ? uFecha.x : uFecha.y;
         if (_mao.r > 0.5) {
@@ -156,7 +186,8 @@ function addHands(m: THREE.Material, u: Hands) {
           p.z = mix(p.z, uMao.z, min(s / comp, 1.0) * clamp(fecha * 0.16, 0.0, 0.3)); // fechando, os dedos se juntam
           n = vec3(lado * (n.x * lado * c + n.y * sn), n.y * c - n.x * lado * sn, n.z);
         } else if (_mao.b > 0.0) {
-          float a = _mao.b * clamp(fecha * 0.34, 0.0, 0.85), c = cos(a), sn = sin(a);
+          // joia: o polegar abre para longe da palma em vez de fechar sobre os dedos
+          float a = _mao.b * mix(clamp(fecha * 0.34, 0.0, 0.85), -0.12, lado > 0.0 ? uJoia.x : uJoia.y), c = cos(a), sn = sin(a);
           vec2 q = p.yz - uPolegar;
           p.yz = uPolegar + vec2(q.x * c + q.y * -sn, q.x * sn + q.y * c) * vec2(1.0);
           n.yz = vec2(n.y * c - n.z * sn, n.y * sn + n.z * c);
@@ -166,7 +197,7 @@ function addHands(m: THREE.Material, u: Hands) {
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 mPos = position; if (_mao.r + _mao.b > 0.0) dobraMao(mPos, objectNormal);')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = mPos;')
   }
-  m.customProgramCacheKey = () => key() + '+mao-v1'
+  m.customProgramCacheKey = () => key() + '+mao-v2'
 }
 
 /** olhos: giro do globo (guinada, inclinação) em volta do centro de cada um; os dentes, na mesma malha, não giram */
@@ -258,7 +289,7 @@ function makeEyes(src: THREE.MeshStandardMaterial) {
 }
 
 /** giro (rad) da pálpebra móvel que fecha o olho, impresso pelo gerador ("piscar") */
-const BLINK: Record<string, number> = { bruninho: 1.14, zeca: 1, caua: 1.08, taina: 1.02, pedrao: 1.28 }
+const BLINK: Record<string, number> = { bruninho: 1.14, zeca: 1, caua: 1.21, taina: 1.01, pedrao: 1.27 }
 const AX = new THREE.Vector3(0, 1, 0)
 
 /**
@@ -319,7 +350,7 @@ export function PlayerModel({ index, id, onReady, rig, shadow = true }: { index:
     root.updateMatrixWorld(true)
     const bones: Record<string, THREE.Bone> = {}
     const soft = newSoft(), dirt: Dirt = { value: new THREE.Vector2() }
-    const hands: Hands = { fecha: { value: new THREE.Vector2(0.5, 0.5) }, base: { value: new THREE.Vector3() }, polegar: { value: new THREE.Vector2() } }
+    const hands: Hands = { fecha: { value: new THREE.Vector2(0.5, 0.5) }, joia: { value: new THREE.Vector2(rig && id === 'pedrao' ? 1 : 0, 0) }, base: { value: new THREE.Vector3() }, polegar: { value: new THREE.Vector2() } }
     const gaze: Gaze = { giro: { value: new THREE.Vector2() }, olho: { value: new THREE.Vector4() } }
     root.traverse((o) => {
       if ((o as THREE.Bone).isBone) bones[o.name] = o as THREE.Bone
@@ -337,6 +368,10 @@ export function PlayerModel({ index, id, onReady, rig, shadow = true }: { index:
         }
         else if (mat && mat.name.endsWith('_atlas')) {
           m.material = makeCloth(mat)
+          if (m.geometry.getAttribute('_solto')) addSoft(m.material as THREE.Material, soft)
+        }
+        else if (mat && mat.name.endsWith('_fios')) {
+          m.material = makeStrands(mat)
           if (m.geometry.getAttribute('_solto')) addSoft(m.material as THREE.Material, soft)
         }
         else if (mat && mat.name.endsWith('_olhos')) { m.material = makeEyes(mat); gaze.olho.value.copy(eyeSpec(m.geometry)); addGaze(m.material as THREE.Material, gaze) }
@@ -374,7 +409,7 @@ export function PlayerModel({ index, id, onReady, rig, shadow = true }: { index:
       hipsRest: hips.position.clone(),
       invRootRest: restOf('root').invert(),
     }
-  }, [scene, shadow, rig])
+  }, [scene, shadow, rig, id])
 
   useEffect(() => {
     onReady(true)
@@ -422,7 +457,7 @@ export function PlayerModel({ index, id, onReady, rig, shadow = true }: { index:
       for (let i = 0; i < 2; i++) {
         const up = r.elbow[i].matrixWorld.elements[13] > r.neck.matrixWorld.elements[13] // braço erguido: punho na comemoração
         const party = !!g && (g.phase === 'point' || g.phase === 'over') && up && !air
-        const want = rig ? (id === 'pedrao' && i === 0 ? 0.12 : 0.55) : low ? 0.12 : air ? 0.3 : party ? 2.7 : 0.5 + 1.7 * sp + (i ? 0.1 : 0)
+        const want = rig ? (i === 0 && id === 'pedrao' ? 4.1 : i === 0 && id === 'caua' ? 1.25 : 0.55) : low ? 0.12 : air ? 0.3 : party ? 2.7 : 0.5 + 1.7 * sp + (i ? 0.1 : 0)
         const c = i === 0 ? F.x : F.y, n = c + (want - c) * Math.min(1, 11 * dt)
         if (i === 0) F.x = n; else F.y = n
       }

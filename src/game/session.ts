@@ -138,7 +138,7 @@ export function handleEvent(e: GameEvent) {
       break
     case 'point': {
       if (m.kind === 'mini') break
-      if (e.value === 0) banner('VANTAGEM!', TEAMS[e.winner].color, `${e.reason} · ${nomeTime(e.winner)} ganha o saque`)
+      if (e.value === 0) banner('RECUPEROU O SAQUE', TEAMS[e.winner].color, `${e.reason} · sem ponto: com vantagem, só marca quem saca`)
       else banner(`${e.value === 2 ? '2 PONTOS' : 'PONTO'} ${nomeTime(e.winner)}!`, TEAMS[e.winner].color, e.reason)
       if (!session.remote) onPointForReplay(g)
       crowdCheer(g.lastAttack !== 'none' ? 1 : 0.6)

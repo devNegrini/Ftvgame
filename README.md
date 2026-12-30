@@ -16,7 +16,7 @@ Menu em grade (mouse, setas + Enter / Esc, ou controle: direcional + A / B):
 | **Carreira** | A história do futevôlei no Brasil: 19 campeonatos, de 1965 a 2026, cada um com as regras da época e o seu troféu (veja abaixo). Progresso salvo no navegador. |
 | **Campeonatos** | Quartas, semi e final em 3 arenas (Copa Verão, Circuito Nacional, Torneio Noturno, Taça das Capitais), cada torneio com o seu troféu. |
 | **Rei da Praia** | Você + 3 jogadores, 3 jogos até 7 trocando de dupla; cada um soma os pontos da sua dupla. |
-| **Exibição** | Partida rápida contra a CPU (seleção de duplas em 3D + escolha da arena). |
+| **Exibição** | Partida rápida contra a CPU (seleção de duplas em 3D, com o personagem girando 360° sob o mouse, + escolha da arena). |
 | **2 a 4 jogadores** | No mesmo PC: cada posição pode ser CPU, teclado (WASD, setas, IJKL) ou controle 1–4. |
 | **Minigames** | Saque no Alvo, Altinha (roda de 4, por manobras) e Ataque no Alvo, com recordes. |
 | **Online** | Até 4 computadores (cada um com 1 ou 2 jogadores): 4 PCs, 2+1+1, 2 e 2… |
@@ -41,7 +41,8 @@ nível usado no campeonato. O Ultimate (`ULTIMATE` em `constants.ts`) só melhor
 | 2002 em diante | duplas | 18 corridos; semi e final em 18, 18 e 15 | 2,20 m | até 3 | + **Shark** e bicicleta |
 | 2012 | 4 × 4 | 25 corridos sem diferença de 2; semi e final em 25, 25 e 15 | 2,00 m | até 3 | bicicleta vale 2 |
 
-Com vantagem, só marca ponto quem está sacando. A quadra da carreira tem 18 × 9 m, a medida de todos os regulamentos
+A tabela mostra a regra da época. Por padrão **todo rali vale ponto**; a vantagem (só marca quem está sacando) é uma chave na tela de
+cada ano até 1998. Toque proibido (dois seguidos, 4º toque) não é apitado: ninguém encosta e o ponto sai com a bola na areia. A quadra da carreira tem 18 × 9 m, a medida de todos os regulamentos
 encontrados; os outros modos seguem com 16 × 9. Na trinca, o reserva entra pelo menu de pausa.
 
 As regras são `Rules` (`constants.ts`), passadas em `GameOpts.rules`; os outros modos usam sempre as de hoje.
@@ -119,9 +120,12 @@ Ginásio do Circuito, Arena do Planalto e Ginásio das Gerais (`src/game/arenas.
 - **Ataque curto:** `L` (controle `B/○`, celular `CURTO`) arma; o próximo Shark (`K`) ou cabeçada (`J`) cai logo atrás da rede
   e passa por cima do bloqueio (`SHORT` em `constants.ts`). Apertar de novo desarma.
 - **Salvar no chão** (`tryDive` em `engine.ts`, `DIVE` em `constants.ts`, poses em `DIVES`, `pose.ts`): quando
-  chegaria atrasado no toque, mesmo com a bola perto, o jogador se joga. A queda vem de onde a bola está em relação ao corpo e define
-  o tempo até ficar de pé: carrinho 0,6 s, de lado 0,9 s, de peito 1,0 s, peixinho 1,2 s, de costas 1,7 s. O que ele aperta enquanto se
-  levanta já vale para a próxima bola.
+  chegaria atrasado no toque, o jogador dá uma rasteira e salva **com o pé**: na frente desliza sentado (`carrinho`, 0,65 s até ficar
+  de pé); do lado ou com a bola já passando dele, gira e varre com a perna (`lado`, 0,9 s). Ele mira onde intercepta a bola
+  (`saveSpot`), não onde ela cai; se ela vem até o corpo, defende em pé (`crossing`). Ninguém toca de costas nem de nuca.
+  Quem não reagiu (CPU que não leu o ataque, humano que não apertou) também se joga na bola que cai perto, na frente ou atrás
+  (`lastTry`, `DIVE.try`): no ataque quase sempre chega um instante atrasado.
+  O que ele aperta enquanto se levanta já vale para a próxima bola.
 - **Contato com a bola:** a hitbox só diz quem alcança; a bola segue no próprio voo até encostar no corpo (`ripe`) e sai rente
   à pele. No ataque o salto é guiado para o pé ou a testa encontrar a bola (`guideStrike`, `STRIKE`).
 - **Ataques:** cabeçada (Espaço no tempo certo, janela larga, 14 m/s) é o ataque fácil; o Shark Attack (F) é mais forte
@@ -152,7 +156,7 @@ Cada `.glb` tem o mesmo esqueleto do rig do jogo; `src/components/PlayerModel.ts
   `assets/referencias/` sobre humanos do **MPFB2 / MakeHuman** (assets CC0), com corpo engrossado por
   personagem (`STYLE`). A cabeça é esculpida em `assets/blender/cabeca.py` (medidas de cada um em `CAB`: olhos, nariz,
   boca, queixo, sobrancelhas…) e costurada no pescoço: globo ocular, pálpebras que piscam (ossos `palp0`/`palp1`),
-  lábios, dentes e orelhas são geometria, e a pintura usa as mesmas curvas do relevo. Cabelo, bigode, faixa, debrum e acessórios esculpidos, estampa da bermuda do Cauã tirada da arte. Pesos de animação
+  lábios, dentes e orelhas são geometria, e a pintura usa as mesmas curvas do relevo. Cabelo, bigode, faixa, debrum e acessórios esculpidos, estampa da bermuda do Cauã desenhada por `estampa.py` (folhas da arte, repete sem emenda). Pesos de animação
   do MPFB mapeados para o esqueleto do jogo (`src/game/rig.ts`).
   Requer o add-on MPFB2 no Blender e os pacotes em `assets/blender/vendor/` extraídos na pasta de dados do MPFB.
   `--render` gera modelos, renders e retratos (~4,5 min); `--rapido --render --so=<id>` só renderiza, sem bake (~15 s); `--previa`

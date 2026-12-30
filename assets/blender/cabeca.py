@@ -18,27 +18,28 @@ import numpy as np
 # bl: meia largura da boca, cs: quanto os cantos sobem, ho: altura da boca aberta, ls/li: lábios
 # mq: maçãs do rosto (tamanho, saliência) · sulco: do nariz ao canto da boca
 # sob: sobrancelha (altura, arco, inclinação, espessura, x0, x1)
+# Medidas tiradas das artes no mesmo enquadramento (meia largura do rosto = 1).
 CAB = {
-    'bruninho': dict(boca=0.84, queixo=1.45, topo=1.40, nariz=0.55, mand=(0.86, 0.74, 0.46), pesc=0.66,
-                     olho=0.44, R=0.30, ab=(0.262, 0.140, 0.118), canto=0.014, iris=0.158,
-                     np=0.16, nr=0.125, na=0.135, bl=0.38, cs=0.10, ho=0.16, ls=0.060, li=0.090,
-                     mq=(0.30, 0.03), sulco=0.008, orelha=1.12, sob=(0.355, 0.035, 0.015, 0.072, 0.14, 0.78)),
-    'zeca': dict(boca=0.90, queixo=1.58, topo=1.40, nariz=0.57, mand=(0.93, 0.85, 0.60), pesc=0.80,
-                 olho=0.44, R=0.285, ab=(0.248, 0.112, 0.092), canto=0.0, iris=0.138,
-                 np=0.22, nr=0.150, na=0.165, bl=0.38, cs=0.09, ho=0.18, ls=0.04, li=0.08,
-                 mq=(0.30, 0.04), sulco=0.022, orelha=1.18, sob=(0.325, 0.045, 0.01, 0.086, 0.13, 0.80), rugas=1.0),
-    'caua': dict(boca=0.85, queixo=1.50, topo=1.38, nariz=0.55, mand=(0.84, 0.70, 0.43), pesc=0.60,
-                 olho=0.46, R=0.315, ab=(0.275, 0.158, 0.132), canto=0.012, iris=0.175,
-                 np=0.14, nr=0.140, na=0.165, bl=0.42, cs=0.12, ho=0.18, ls=0.07, li=0.095,
-                 mq=(0.30, 0.03), sulco=0.008, orelha=1.12, sob=(0.405, 0.045, 0.015, 0.070, 0.16, 0.78)),
-    'taina': dict(boca=0.84, queixo=1.40, topo=1.40, nariz=0.60, mand=(0.83, 0.66, 0.36), pesc=0.52,
-                  olho=0.465, R=0.325, ab=(0.300, 0.138, 0.112), canto=0.050, iris=0.165,
-                  np=0.12, nr=0.092, na=0.095, bl=0.29, cs=0.055, ho=0.0, ls=0.080, li=0.110,
-                  mq=(0.28, 0.02), sulco=0.0, orelha=1.0, sob=(0.320, 0.03, 0.075, 0.060, 0.15, 0.84), cilios=1.0),
-    'pedrao': dict(boca=0.76, queixo=1.42, topo=1.32, nariz=0.50, mand=(1.03, 0.97, 0.66), pesc=0.92,
-                   olho=0.40, R=0.265, ab=(0.232, 0.138, 0.112), canto=0.0, iris=0.136,
-                   np=0.20, nr=0.170, na=0.170, bl=0.43, cs=0.14, ho=0.26, ls=0.045, li=0.07,
-                   mq=(0.36, 0.07), sulco=0.014, orelha=1.12, sob=(0.385, 0.055, -0.02, 0.072, 0.12, 0.70)),
+    'bruninho': dict(boca=0.86, queixo=1.50, topo=1.40, nariz=0.52, mand=(0.87, 0.71, 0.40), pesc=0.66,
+                     olho=0.44, R=0.27, ab=(0.212, 0.116, 0.096), canto=0.010, iris=0.130,
+                     np=0.17, nr=0.135, na=0.130, bl=0.44, cs=0.060, ho=0.17, ls=0.060, li=0.105,
+                     mq=(0.34, 0.04), sulco=0.006, orelha=1.18, sob=(0.290, 0.045, 0.0, 0.082, 0.13, 0.78)),
+    'zeca': dict(boca=1.00, queixo=1.72, topo=1.40, nariz=0.55, mand=(0.93, 0.83, 0.55), pesc=0.80,
+                 olho=0.45, R=0.26, ab=(0.202, 0.090, 0.080), canto=-0.008, iris=0.110,
+                 np=0.23, nr=0.160, na=0.160, bl=0.46, cs=0.055, ho=0.17, ls=0.04, li=0.085,
+                 mq=(0.36, 0.05), sulco=0.032, orelha=1.22, sob=(0.245, 0.045, 0.0, 0.098, 0.11, 0.80), rugas=1.0),
+    'caua': dict(boca=0.86, queixo=1.60, topo=1.38, nariz=0.52, mand=(0.85, 0.69, 0.40), pesc=0.60,
+                 olho=0.485, R=0.29, ab=(0.236, 0.138, 0.114), canto=0.012, iris=0.150,
+                 np=0.15, nr=0.150, na=0.160, bl=0.47, cs=0.065, ho=0.18, ls=0.07, li=0.115,
+                 mq=(0.34, 0.04), sulco=0.006, orelha=1.18, sob=(0.350, 0.050, 0.0, 0.086, 0.15, 0.82), cav=(0.40, -0.16), cav3=(1.00, -0.28, -0.98, 0.014)),
+    'taina': dict(boca=0.86, queixo=1.50, topo=1.40, nariz=0.57, mand=(0.83, 0.64, 0.31), pesc=0.52,
+                  olho=0.50, R=0.31, ab=(0.262, 0.124, 0.100), canto=0.042, iris=0.142,
+                  np=0.13, nr=0.122, na=0.118, bl=0.40, cs=0.098, ho=0.0, ls=0.095, li=0.130,
+                  mq=(0.32, 0.03), sulco=0.0, orelha=1.05, sob=(0.270, 0.035, 0.085, 0.076, 0.13, 0.86), cilios=1.0),
+    'pedrao': dict(boca=0.80, queixo=1.62, topo=1.26, nariz=0.47, mand=(0.985, 0.875, 0.56), pesc=0.90,
+                   olho=0.405, R=0.235, ab=(0.186, 0.112, 0.090), canto=0.0, iris=0.119,
+                   np=0.24, nr=0.202, na=0.168, bl=0.53, cs=0.085, ho=0.26, ls=0.045, li=0.085,
+                   mq=(0.44, 0.10), sulco=0.012, orelha=1.18, sob=(0.325, 0.060, -0.005, 0.090, 0.12, 0.71), cav=(0.50, 0.0), cav3=(1.24, 0.24, -0.92, 0.036)),
 }
 N_SEC = 2.35  # expoente das seções do rosto (2 = elipse; maior = mais "caixa")
 
@@ -168,9 +169,9 @@ class Cabeca:
         f = smin(f, elips(x, y, z, (0, -0.70, -q + 0.17), (0.30 * p['mand'][2] / 0.4, 0.235, 0.17)), 0.16)
         mr, ms = p['mq']
         yc = -self.frente(0.56, -0.42 * b) + mr - ms
-        f = smin(f, elips(x, y, z, (0.56, yc, -0.45 * b), (mr, mr, 0.86 * mr)), 0.2)
+        f = smin(f, elips(x, y, z, (0.56, yc, -0.45 * b), (mr, mr, 0.86 * mr)), 0.32)
         # volume em volta da boca
-        f = smin(f, elips(x, y, z, (0, -0.66, -b + 0.03), (0.46, 0.335, 0.34)), 0.24)
+        f = smin(f, elips(x, y, z, (0, -0.66, -b + 0.03), (0.46, 0.325, 0.34)), 0.34)
         # órbitas
         f = smax(f, -elips(x, y, z, (e, -1.13, 0.0), (0.33, 0.235, 0.25)), 0.16)
         # nariz: dorso, ponta e asas
@@ -178,9 +179,9 @@ class Cabeca:
         nr, na = p['nr'], p['na']
         yt = yf - p['np'] + nr * 0.55
         f = smin(f, capsula(x, y, z, (0, -0.90, 0.10), (0, yt + 0.03, zt + 0.06), 0.075, nr * 0.80), 0.13)
-        f = smin(f, elips(x, y, z, (0, yt, zt), (nr * 1.08, nr, nr * 0.95)), 0.08)
-        f = smin(f, elips(x, y, z, (na, yf - 0.02, zt - 0.035), (nr * 0.72, nr * 0.95, nr * 0.68)), 0.055)
-        f = smax(f, -elips(x, y, z, (na * 0.55, yt + 0.02, zt - nr * 0.98), (nr * 0.36, nr * 0.55, nr * 0.34)), 0.04)
+        f = smin(f, elips(x, y, z, (0, yt, zt), (nr * 1.12, nr, nr * 0.92)), 0.10)
+        f = smin(f, elips(x, y, z, (na, yf - 0.03, zt - 0.025), (nr * 0.74, nr * 0.95, nr * 0.66)), 0.10)
+        f = smax(f, -elips(x, y, z, (na * 0.62, yt + 0.03, zt - nr * 1.02), (nr * 0.32, nr * 0.50, nr * 0.26)), 0.05)
         fr = sst(-0.45, -0.62, y)  # só a frente recebe os relevos do rosto
         # sulco do nariz ao canto da boca
         if p['sulco']:
@@ -213,7 +214,7 @@ class Cabeca:
             f = smin(f, de, 0.07)
             t, u, l = self.palpebra(x)
             on = sst(1.12, 0.85, np.abs(t)) * fr
-            f = f + on * 0.012 * np.exp(-((z - u - 0.075) / 0.02) ** 2)    # dobra da pálpebra de cima
+            f = f + on * 0.010 * np.exp(-((z - u - 0.080) / 0.030) ** 2)    # dobra da pálpebra de cima
             f = f + on * 0.004 * np.exp(-((z - l + 0.085) / 0.03) ** 2)    # bolsa embaixo
             f = smax(f, -np.maximum(self.olho2d(x, z), y - self.ye), 0.016)
         # orelhas
@@ -362,9 +363,11 @@ def pintar(cab, X, Z, pele, labio, barba=None):
         C[:] = C + (np.asarray(c) - C) * np.clip(a, 0, 1)[..., None]
     bola = lambda cx, cz, rx, rz: np.exp(-((ax - cx) / rx) ** 2 - ((Z - cz) / rz) ** 2)
     sobre(np.clip(sk * 1.07, 0, 1), 0.5 * bola(0, 0.55, 0.5, 0.3))
-    sobre(quente, 0.36 * bola(0.60, -0.45 * p['boca'], 0.25, 0.19))
+    sobre(quente, 0.46 * bola(0.60, -0.45 * p['boca'], 0.25, 0.19))
     sobre(quente, 0.42 * bola(0, cab.zt, p['nr'] * 1.7, p['nr'] * 1.4))
     sobre(quente, 0.30 * bola(0, -p['queixo'] + 0.1, 0.25, 0.14))
+    sobre(sk * [0.55, 0.38, 0.34], 0.75 * bola(p['na'] * 0.66, cab.zt - 0.80 * p['nr'], 0.30 * p['nr'], 0.17 * p['nr']))  # narinas
+    sobre(fundo, 0.30 * np.exp(-((np.hypot(ax - p['na'], Z - cab.zt) - 0.95 * p['nr']) / 0.035) ** 2) * (ax > p['na']) * sst(0.10, -0.02, Z - cab.zt))  # contorno da asa
     # pálpebras: tom mais fechado perto da linha dos cílios e na dobra
     t, u, l = cab.palpebra(X)
     on = sst(1.25, 0.8, np.abs(t))
@@ -382,10 +385,11 @@ def pintar(cab, X, Z, pele, labio, barba=None):
         sobre(fundo, 14 * p['sulco'] * np.exp(-((ax - xs) / 0.03) ** 2) * sst(zt + 0.05, zt - 0.05, Z) * sst(z1 - 0.1, z1 + 0.02, Z))
     if p.get('rugas'):
         for zr in (0.62, 0.75):
-            sobre(fundo, 0.30 * np.exp(-((Z - zr - 0.03 * np.cos(ax * 5)) / 0.014) ** 2) * sst(0.58, 0.35, ax))
+            sobre(fundo, 0.46 * np.exp(-((Z - zr - 0.03 * np.cos(ax * 5)) / 0.014) ** 2) * sst(0.58, 0.35, ax))
+        sobre(fundo, 0.32 * on * np.exp(-((Z - l + 0.085 - 0.03 * t) / 0.016) ** 2))  # sob os olhos
         for k in (-1, 0, 1):  # pés de galinha
             zz = -0.01 + k * 0.05 + (ax - e - p['ab'][0]) * 0.55 * k
-            sobre(fundo, 0.35 * np.exp(-((Z - zz) / 0.010) ** 2) * sst(e + p['ab'][0] + 0.03, e + p['ab'][0] + 0.07, ax) * sst(e + p['ab'][0] + 0.22, e + p['ab'][0] + 0.12, ax))
+            sobre(fundo, 0.60 * np.exp(-((Z - zz) / 0.010) ** 2) * sst(e + p['ab'][0] + 0.03, e + p['ab'][0] + 0.07, ax) * sst(e + p['ab'][0] + 0.22, e + p['ab'][0] + 0.12, ax))
     fio = ruido(X * 1.0, Z * 0.28, 46, 1) * 0.6 + ruido(X, Z * 0.4, 90, 2) * 0.4
     if barba and barba.get('sombra'):  # barba por fazer
         zb = -p['boca'] + 0.24 - 0.55 * sst(0.75, 0.25, ax) * 0 + 0.55 * sst(0.55, 1.0, ax)
@@ -398,12 +402,12 @@ def pintar(cab, X, Z, pele, labio, barba=None):
     lb = cor(labio)
     ms = sst(1.08, 0.86, rs) * (rs > -0.6) * sst(0.0, 0.16, gl)
     mi = sst(1.06, 0.80, ri) * (ri > -0.6) * sst(0.0, 0.16, gl)
-    sobre(lb * 0.90, 0.92 * ms)
-    sobre(lb * 1.05, 0.88 * mi)
+    sobre(lb * 0.93, (0.92 if p['ho'] == 0 else 0.78) * ms)
+    sobre(lb * 1.05, (0.92 if p['ho'] == 0 else 0.86) * mi)
     sobre(np.clip(lb * 1.25 + 0.05, 0, 1), 0.30 * mi * np.exp(-((ri - 0.45) / 0.22) ** 2) * sst(0.75, 0.2, ax / p['bl']))
     if p['ho'] > 0:
         o = cab.boca2d(X, Z)
-        sobre(lb * 0.55, sst(0.012, -0.004, o))
+        sobre(lb * 0.62, sst(0.004, -0.006, o))
     else:
         tb, ub, _ = cab.labios(X)
         sobre(lb * 0.42, 0.9 * np.exp(-((Z - ub) / 0.011) ** 2) * sst(1.10, 0.95, tb))
@@ -414,6 +418,8 @@ def forma_cavanhaque(p):
     """(meia largura, z do meio, meia altura) da mancha oval do queixo"""
     larg = 0.27 + 0.10 * (p['mand'][2] - 0.43) / 0.23
     zt = -p['boca'] - 0.55 * p['ho'] - p['li'] - 0.10  # logo abaixo do lábio
+    if p.get('cav'):
+        larg, zt = p['cav'][0], zt + p['cav'][1]
     zb = -p['queixo'] - 0.04
     return larg, zb + 0.10, (zt - zb) * 0.62
 
@@ -423,7 +429,7 @@ def cavanhaque(cab, X, Z, fio=0.5):
     larg, zm, alt = forma_cavanhaque(cab.p)
     ax = np.abs(X)
     r = np.sqrt((ax / larg) ** 2.2 + (np.maximum(Z - zm, 0) / alt) ** 2)
-    return sst(1.10, 0.86, r + (fio - 0.5) * 0.30) * sst(-cab.p['queixo'] - 0.16, -cab.p['queixo'] - 0.02, Z)
+    return sst(1.10, 0.86, r + (fio - 0.5) * 0.30) * sst(-cab.p['queixo'] + 0.0, -cab.p['queixo'] + 0.07, Z)
 
 
 # --- peças do rosto (malhas soltas: vértices, faces e cor sRGB por vértice) --------------------------
@@ -479,21 +485,21 @@ def sobrancelhas(cab, c1, c2, sem=3):
     rnd = np.random.RandomState(sem)
     out = []
     linha = lambda t: (x0 + (x1 - x0) * t, alt + arco * (1 - ((t - 0.58) / 0.58) ** 2) + inc * (t - 0.4) * 2 - 0.05 * sst(0.7, 1.0, t))
-    meia = lambda t: esp * (0.80 + 0.2 * sst(0, 0.25, t)) * (1 - 0.72 * sst(0.45, 1.0, t))
+    meia = lambda t: esp * (0.80 + 0.2 * sst(0, 0.25, t)) * (1 - 0.66 * sst(0.58, 1.0, t))
     for s in (1, -1):
         t = np.linspace(0, 1, 16)
         x, z = linha(t)
         P, N = na_pele(cab, s * x, z, 0.004)
-        w = meia(t) * (0.55 + 0.45 * sst(-0.02, 0.10, t))
-        out.append(tubo(P, w, 0.030, N, c1, seg=10))
-        for k in range(46):  # fios: nascem embaixo e deitam para fora
+        w = 0.94 * meia(t) * (0.62 + 0.38 * sst(-0.02, 0.10, t))
+        out.append(tubo(P, w, 0.024, N, c1, seg=10))
+        for k in range(84):  # fios: nascem embaixo e deitam para fora
             t0 = rnd.uniform(0.0, 0.88)
             tt = np.linspace(t0, min(1.02, t0 + rnd.uniform(0.14, 0.24)), 5)
-            v0 = rnd.uniform(-0.85, 0.5)
+            v0 = rnd.uniform(-0.92, 0.50)
             x, z = linha(tt)
             z = z + meia(np.clip(tt, 0, 1)) * (v0 + np.linspace(0, 0.55 * (1 - t0), 5))
-            P, N = na_pele(cab, s * x, z, 0.026)
-            r = 0.013 * np.array([0.5, 1, 1, 0.75, 0.15])
+            P, N = na_pele(cab, s * x, z, 0.022)
+            r = rnd.uniform(0.008, 0.012) * np.array([0.5, 1, 1, 0.75, 0.15])
             out.append(tubo(P, r, r * 0.8, N, c1 + (c2 - c1) * rnd.uniform(0, 0.8), seg=5))
     return junta(out)
 
@@ -512,12 +518,12 @@ def cilios(cab, cor_, fortes=False):
         P = np.stack([s * x, cab.ye - np.sqrt(np.maximum(r2, 0.01)), z + 0.002], axis=1)
         N = P - np.array([s * p['olho'], cab.ye, 0])
         N /= np.linalg.norm(N, axis=1, keepdims=True)
-        g = (0.027 if fortes else 0.017) * (0.35 + 0.65 * sst(-1, 0.1, t)) * (1 - 0.8 * sst(0.92, 1.1, t))
+        g = (0.036 if fortes else 0.021) * (0.35 + 0.65 * sst(-1, 0.1, t)) * (1 - 0.8 * sst(0.92, 1.1, t))
         out.append(tubo(P, g, 0.014, N, cor_, seg=6))
         if fortes:
-            for k, tk in enumerate(np.linspace(-0.45, 1.0, 11)):
+            for k, tk in enumerate(np.linspace(0.62, 1.04, 4)):
                 i = int(np.argmin(np.abs(t - tk)))
-                L = 0.045 + 0.055 * sst(-0.4, 0.95, tk)
+                L = 0.050 + 0.050 * sst(0.5, 1.0, tk)
                 d = N[i] * 0.55 + np.array([s * (0.15 + 0.75 * max(tk, 0)), 0, 0.75])
                 d /= np.linalg.norm(d)
                 q = np.linspace(0, 1, 5)[:, None]
@@ -539,7 +545,8 @@ def dentes(cab):
     x = np.linspace(-0.97 * bl, 0.97 * bl, nx)
     _, u, l = cab.labios(x)
     base = -cab.frente(x * 0.98, np.full(nx, -b)) + 0.026 + 0.10 * (np.abs(x) / bl) ** 2
-    alt = min(0.135, 0.80 * ho) * (1 - 0.30 * (np.abs(x) / bl) ** 2)
+    cheio = ho <= 0.2
+    alt = (1.12 * ho * (1 - 0.45 * (np.abs(x) / bl) ** 3)) if cheio else 0.145 * (1 - 0.30 * (np.abs(x) / bl) ** 2)
     V, T = [], []
     for k in range(nz):
         q = k / (nz - 1)
@@ -551,7 +558,7 @@ def dentes(cab):
     V, T = np.concatenate(V), np.concatenate(T)
     F = para_fora(V, F, [0, 2.0, -b])
     ling = None
-    if ho > 0.15:
+    if not cheio:
         a, e_ = np.meshgrid(np.linspace(0, 2 * np.pi, 20, endpoint=False), np.linspace(0, np.pi, 11), indexing='ij')
         c = np.array([0, -cab.F(-b) + 0.24, float(l[nx // 2]) + 0.012])
         r = np.array([0.62 * bl, 0.16, 0.062])
@@ -571,7 +578,7 @@ def pintar_dentes(cab, U, V):
 
     def sobre(c, a):
         C[:] = C + (np.asarray(c) - C) * np.clip(a, 0, 1)[..., None]
-    sobre([0.74, 0.66, 0.60], 0.55 * np.exp(-(d / 0.005) ** 2))
+    sobre([0.78, 0.71, 0.66], 0.42 * np.exp(-(d / 0.0045) ** 2) * sst(1.0, 0.75, V))
     sobre([0.80, 0.70, 0.64], 0.35 * sst(0.72, 1.0, V))
     sobre([0.55, 0.40, 0.36], 0.55 * sst(0.70, 1.0, ax / bl))
     return C
@@ -581,7 +588,7 @@ def cor_do_olho(cab, dx, dz, iris1, iris2, tam=1.0):
     """cor do globo ocular visto de frente; dx, dz relativos ao centro da pupila (hw)"""
     ri = cab.p['iris'] * tam
     r = np.hypot(dx, dz)
-    C = np.broadcast_to(np.array([0.965, 0.955, 0.94]), r.shape + (3,)).copy()
+    C = np.broadcast_to(np.array([0.945, 0.930, 0.915]), r.shape + (3,)).copy()
 
     def sobre(c, a):
         C[:] = C + (np.asarray(c) - C) * np.clip(a, 0, 1)[..., None]
@@ -593,15 +600,17 @@ def cor_do_olho(cab, dx, dz, iris1, iris2, tam=1.0):
     m = sst(ri * 1.03, ri * 0.95, r)[..., None]
     C[:] = C * (1 - m) + ir * m
     sobre(c1 * 0.35, np.exp(-((r - ri * 0.97) / (ri * 0.10)) ** 2) * 0.9)
-    sobre([0.02, 0.015, 0.015], sst(ri * 0.53, ri * 0.46, r))
+    sobre([0.02, 0.015, 0.015], sst(ri * 0.50, ri * 0.43, r))
+    hu = cab.p['ab'][1]
+    C *= (1 - 0.42 * sst(0.15 * hu, 1.05 * hu, dz))[..., None] * np.array([1.0, 0.985, 0.98])
     return C
 
 
 def brilho_do_olho(cab, dx, dz, C, tam=1.0):
     """reflexo pintado: dá vida ao olhar mesmo com a luz de cima do ginásio"""
     ri = cab.p['iris'] * tam
-    a = sst(ri * 0.27, ri * 0.20, np.hypot(dx - 0.33 * ri, dz - 0.40 * ri))
-    b = 0.55 * sst(ri * 0.16, ri * 0.08, np.hypot(dx + 0.38 * ri, dz + 0.42 * ri))
+    a = sst(ri * 0.23, ri * 0.16, np.hypot(dx - 0.30 * ri, dz - 0.42 * ri))
+    b = 0.30 * sst(ri * 0.16, ri * 0.08, np.hypot(dx + 0.38 * ri, dz + 0.42 * ri))
     a = np.maximum(a, b)[..., None]
     return C * (1 - a) + a
 
@@ -619,33 +628,43 @@ def globo(cab, s, nu=40, nv=28):
 
 
 def bigode(cab, c1, c2, sem=5):
-    """bigode cheio: massa por baixo e fios grossos penteados do meio para fora e para baixo"""
+    """bigode cheio e grisalho: massa por baixo e fios que nascem sob o nariz, descem e abrem para os lados"""
     p = cab.p
     rnd = np.random.RandomState(sem)
     c1, c2 = np.asarray(c1, float), np.asarray(c2, float)
     out = []
-    L = p['bl'] + 0.10
+    L = p['bl'] + 0.12
 
     def eixo(t):  # linha do meio do bigode
         x = 0.01 + L * t
         u = cab.labios(np.minimum(x, p['bl']))[1]
-        return x, u + 0.128 - 0.03 * t - 0.11 * t ** 3
-    meia = lambda t: 0.088 * (1 - 0.1 * t) * (1 - 0.75 * sst(0.55, 1.0, t))
+        return x, u + 0.096 - 0.01 * t - 0.20 * t ** 2.4
+    meia = lambda t: 0.112 * (1 - 0.12 * t) * np.sqrt(np.clip(1 - np.clip((t - 0.62) / 0.42, 0, 1) ** 2, 0.03, 1))  # ponta redonda
+    alto = lambda t, v: 0.066 * np.sqrt(np.clip(1.08 - v * v, 0.08, 1)) * (1 - 0.35 * np.clip(t, 0, 1) ** 2)
     for s in (1, -1):
-        t = np.linspace(0, 1, 16)
+        t = np.linspace(0, 1, 18)
         x, z = eixo(t)
-        P, N = na_pele(cab, s * x, z, 0.022)
-        out.append(tubo(P, meia(t), 0.060 * (1 - 0.6 * t ** 2), N, c1 * 0.8, seg=10))
-        for k in range(85):
-            t0 = rnd.uniform(0.0, 0.80) if k > 12 else 0.0
-            v0 = rnd.uniform(-0.9, 0.95)
-            tt = np.linspace(t0, min(1.05, t0 + rnd.uniform(0.18, 0.34)), 7)
-            q = np.linspace(0, 1, 7)
-            x, z = eixo(tt)
-            z = z + meia(np.clip(tt, 0, 1)) * (v0 - 0.45 * q)
-            P, N = na_pele(cab, s * x, z, 0.066 * np.sqrt(np.clip(1.05 - v0 * v0, 0.1, 1)) * (1 - 0.5 * np.clip(tt, 0, 1) ** 2) + 0.012 * np.sin(np.pi * q))
-            rr = rnd.uniform(0.013, 0.020) * np.array([0.5, 0.9, 1, 1, 0.85, 0.55, 0.1])
-            out.append(tubo(P, rr, rr * 0.8, N, c1 + (c2 - c1) * rnd.uniform(0, 1) ** 2, seg=5))
+        P, N = na_pele(cab, s * x, z, 0.018)
+        P[:, 2] -= 0.018 * (1 - t)  # a massa desce no meio: sem dentes aparecendo entre os fios
+        out.append(tubo(P, meia(t) * 1.02, 0.056 * (1 - 0.35 * t ** 2), N, c1 * 0.75, seg=10))
+        n, q = 330, np.linspace(0, 1, 7)
+        for k in range(n):
+            t0 = 0.97 * (k + rnd.rand()) / n
+            v0 = rnd.uniform(-0.65, 0.98)
+            x0, z0 = eixo(t0)
+            m = float(meia(t0))
+            comp = rnd.uniform(0.13, 0.20)
+            abre = 0.20 + 0.62 * t0  # no meio caem quase retos; nos lados deitam para fora
+            x = x0 + comp * abre * q + 0.006 * np.sin(5 * q + rnd.uniform(0, 6))
+            x = np.minimum(x, 0.01 + L * (0.98 + 0.05 * q))  # as pontas viram para baixo em vez de passar da largura
+            tt = np.clip((x - 0.01) / L, 0, 1.03)
+            xe, ze = eixo(tt)
+            z = np.maximum(z0 + m * v0 - comp * (1.0 - 0.22 * t0) * (0.75 * q + 0.25 * q * q), ze - meia(tt) * rnd.uniform(0.98, 1.22))
+            v = np.clip((z - ze) / np.maximum(meia(tt), 1e-3), -1, 1)
+            P, N = na_pele(cab, s * x, z, alto(tt, v) + rnd.uniform(0.0, 0.010) + 0.010 * np.sin(np.pi * q))
+            rr = rnd.uniform(0.0058, 0.0098) * np.array([0.45, 0.9, 1, 1, 0.85, 0.55, 0.12])
+            branco = rnd.uniform(0, 1) ** 1.8  # base escura com alguns fios prateados
+            out.append(tubo(P, rr, rr * 0.8, N, c1 + (c2 - c1) * 0.7 * branco, c1 + (c2 - c1) * min(1.0, branco), seg=5))
     return junta(out)
 
 
@@ -668,27 +687,73 @@ def giro_piscar(cab):
     return float(np.arcsin(min(0.95, (p['ab'][1] + 0.055) / r)) + np.arcsin((p['ab'][2] + 0.02) / r))
 
 
-def fios_do_queixo(cab, c1, c2, sem=9, n=150):
-    """fios curtos em relevo sobre a mancha do cavanhaque, penteados para baixo e para o meio"""
+def na_direcao(cab, c, D, r0=0.8):
+    """ponto da pele e normal, vindo de fora na direção D a partir de c (contorna o queixo, ao contrário de na_pele)"""
+    D = np.asarray(D, float)
+    D = D / np.linalg.norm(D, axis=1, keepdims=True)
+    t = np.full(len(D), r0)
+    for _ in range(60):
+        P = c + D * t[:, None]
+        d = np.maximum(cab.campo(*P.T), 0) * 0.8
+        t = np.maximum(t - d, 0.05)
+        if d.max() < 0.0015:
+            break
+    P = c + D * t[:, None]
+    return P, normais(cab, P)
+
+
+def fios_do_queixo(cab, c1, c2, sem=9, n=330):
+    """cavanhaque: casca macia que dá a volta no queixo, coberta de fios finos penteados para a ponta"""
+    p = cab.p
     rnd = np.random.RandomState(sem)
-    larg, zm, alt = forma_cavanhaque(cab.p)
-    zb = -cab.p['queixo'] + 0.02
+    A, topo, fundo, grosso = p.get('cav3', (0.72, 0.42, -0.80, 0.05))
+    c = np.array([0, -cab.F(-p['queixo']) + 0.38, -p['queixo'] + 0.24])
     c1, c2 = np.asarray(c1, float), np.asarray(c2, float)
-    out = []
+    em, eh = (topo + fundo) / 2, (topo - fundo) / 2
+    dire = lambda a, e: np.stack([np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)], axis=-1)
+
+    def borda(th):  # contorno: cheio embaixo, arqueado em cima, com o bico até perto do lábio
+        s_, k = np.sin(th), np.abs(np.cos(th))
+        a = A * np.sign(np.cos(th)) * k ** 0.75
+        e = np.where(s_ > 0, np.abs(s_) ** 0.9 * (0.80 + 0.32 * np.exp(-(np.cos(th) / 0.22) ** 2)), -np.abs(s_) ** 0.8)
+        return a, em + eh * e
+    alto = lambda r: grosso * np.sqrt(np.clip(1 - np.clip(r, 0, 1) ** 2.6, 0, 1))
+    nt, nr = 56, 9
+    th = np.linspace(0, 2 * np.pi, nt, endpoint=False)
+    ab, eb = borda(th)
+    solta = 1 + 0.05 * np.sin(th * 9 + 1) + 0.03 * np.sin(th * 17)
+    V, C = [], []
+    for k in range(1, nr + 1):
+        r = k / nr
+        P, N = na_direcao(cab, c, dire(ab * r * solta, em + (eb - em) * r * solta))
+        V.append(P + N * (alto(r) - 0.012 * r ** 6)[..., None] if np.ndim(alto(r)) else P + N * (alto(r) - 0.012 * r ** 6))
+        C.append(np.repeat((c1 * 0.8)[None], nt, 0))
+    P, N = na_direcao(cab, c, dire(np.array([0.0]), np.array([em])))
+    V.append(P + N * grosso)
+    C.append((c1 * 0.8)[None])
+    F = [(k * nt + i, k * nt + (i + 1) % nt, (k + 1) * nt + (i + 1) % nt, (k + 1) * nt + i) for k in range(nr - 1) for i in range(nt)]
+    F += [(nr * nt, (i + 1) % nt, i) for i in range(nt)]
+    V = np.concatenate(V)
+    out = [(V, para_fora(V, F, c), np.concatenate(C))]
+    q = np.linspace(0, 1, 6)
     for _ in range(n):
-        a = rnd.uniform(-0.96, 0.96)
-        topo = zm + alt * np.sqrt(max(0.0, 1 - abs(a) ** 2.2))
-        z0 = zb + (topo - zb) * rnd.uniform(0.1, 1.0)
-        L = rnd.uniform(0.09, 0.16)
-        q = np.linspace(0, 1, 5)
-        x, z = larg * a * (1 - 0.22 * q), np.maximum(z0 - L * q, -cab.p['queixo'] + 0.03)
-        if z[0] - z[-1] < 0.05:
+        a0, e0 = rnd.uniform(-1, 1), rnd.uniform(-0.9, 1.0)
+        r = np.hypot(a0, e0)
+        if r > 1:
             continue
-        if np.ptp(cab.pele_y(x, z)) > 0.16:  # passou para baixo do queixo
+        L = rnd.uniform(0.35, 0.55)
+        a = A * a0 * (1 - 0.30 * q) + 0.02 * np.sin(6 * q + rnd.uniform(0, 6))
+        e = em + eh * (e0 * (0.86 + 0.25 * np.exp(-(a0 / 0.2) ** 2)) - L * q)
+        e = np.maximum(e, fundo - 0.10)
+        if e[0] - e[-1] < 0.12:
             continue
-        P, N = na_pele(cab, x, z, 0.006 + 0.020 * np.sin(np.pi * np.minimum(q + 0.1, 1)))
-        r = rnd.uniform(0.011, 0.017) * np.array([0.45, 1, 1, 0.7, 0.15])
-        out.append(tubo(P, r, r * 0.8, N, c1 + (c2 - c1) * rnd.uniform(0, 1) ** 2, seg=5))
+        P, N = na_direcao(cab, c, dire(a, e))
+        if np.linalg.norm(np.diff(P, axis=0), axis=1).max() > 0.14:  # o fio passou do queixo para o pescoço
+            continue
+        rr = np.hypot(a / A, (e - em) / eh)
+        P = P + N * (alto(rr) + 0.004 + 0.010 * np.sin(np.pi * q) + 0.012 * q ** 2)[:, None]
+        w = rnd.uniform(0.010, 0.015) * np.array([0.35, 0.9, 1, 0.9, 0.6, 0.12])
+        out.append(tubo(P, w, w * 0.7, N, c1 + (c2 - c1) * rnd.uniform(0, 1) ** 1.6, seg=5))
     return junta(out)
 
 
