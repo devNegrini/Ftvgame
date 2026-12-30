@@ -166,7 +166,11 @@ function thinkFute(g: Game, p: Player, cfg: Cfg) {
       // times maiores: quem vai receber o próximo toque se aproxima; os outros guardam a formação
       const r = g.players[g.recv[p.team]], tc = g.lastTouch === p.team ? g.touches[p.team] : 0
       if (r && tc < 2 && partnerOf(g, r)?.id === p.id && Math.hypot(p.x - land.x, p.z - land.z) > 1.2) go(-dir * (tc === 1 ? 3.4 : 4.3), clamp(p.z * 0.8, -lim, lim))
-      else spot()
+      else {
+        spot()
+        // quem não pode tocar sai de baixo da bola
+        if (!canTouch(g, p) && Math.hypot(ai.targetX - land.x, ai.targetZ - land.z) < 2.2) ai.targetZ = land.z + (land.z > 0 ? -2.4 : 2.4)
+      }
       return
     }
     if (!canTouch(g, p)) {

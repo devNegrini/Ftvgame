@@ -1721,7 +1721,11 @@ def texture_character(c, mesh):
     if scene.world is None:
         scene.world = bpy.data.worlds.new('bake')
     scene.world.light_settings.distance = 0.05
+    abre = globals().get('ABRE_POSE')  # sombra assada com braços e pernas abertos: sem mancha fixa na axila
+    volta = abre(mesh) if abre else None
     bake('AO', targets['ao'], globals().get('AO_AMOSTRAS', 24))
+    if volta:
+        volta()
     # oclusão ambiente multiplicada na cor (sombra de contato: cabelo, axilas, dobras)
     n = TEX * TEX * 4
     col = np.empty(n, dtype=np.float32)

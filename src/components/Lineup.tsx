@@ -15,6 +15,7 @@ import { CHARACTERS, modelUrl } from '../game/characters'
 import { applyPose, createRig, newPose, setArm, setLeg } from '../game/rig'
 import { selectLayout } from '../game/selectLayout'
 import { useHud } from '../game/store'
+import { spin } from '../game/spin'
 import { ModelBoundary, PlayerModel } from './PlayerModel'
 import { BallModel } from './Ball'
 import type { Pose } from '../game/rig'
@@ -31,13 +32,16 @@ const CAPTURE_X = [-2.25, 0.85, -0.85, 2.25]
 /** baixa os modelos do elenco antes de a tela de seleção abrir */
 export const preloadCast = () => CHARACTERS.forEach((c) => useGLTF.preload(modelUrl(c.id)))
 
-/** escurece o cenário atrás da escalação (degradê que some no chão, sem linha na areia) */
-function backdropTex() {
+/**
+ * escurece o cenário atrás da escalação (degradê que some no chão, sem linha na areia). No modo alto a mistura é em luz
+ * linear, antes do tone mapping: precisa de mais opacidade para o mesmo resultado na tela
+ */
+function backdropTex(alto: boolean) {
   const c = document.createElement('canvas')
   c.width = 4; c.height = 128
   const x = c.getContext('2d')!
   const g = x.createLinearGradient(0, 128, 0, 0)
-  g.addColorStop(0, 'rgba(5,11,24,0)'); g.addColorStop(0.1, 'rgba(5,11,24,.62)'); g.addColorStop(1, 'rgba(5,11,24,.8)')
+  g.addColorStop(0, 'rgba(5,11,24,0)'); g.addColorStop(0.1, `rgba(5,11,24,${alto ? 0.88 : 0.62})`); g.addColorStop(1, `rgba(5,11,24,${alto ? 0.95 : 0.8})`)
   x.fillStyle = g; x.fillRect(0, 0, 4, 128)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
@@ -68,7 +72,7 @@ function CastMember({ index, id, rig }: { index: number; id: string; rig: Return
 
 /**
  * Pose de cada um na arte: Bruninho com o pé na bola, Zeca de mãos na cintura, Cauã com a bola embaixo do
- * braço, Tainá com uma mão na cintura e Pedrão acenando (os modelos não têm ossos nos dedos para o joia). (lado 0 = esquerda do personagem)
+ * braço, Tainá com uma mão na cintura e Pedrão fazendo joia (os dedos dobram no shader, ver PlayerModel). (lado 0 = esquerda do personagem)
  */
 const ART_POSE: Record<string, (q: Pose, br: number) => void> = {
   bruninho: (q, br) => {
@@ -89,7 +93,7 @@ const ART_POSE: Record<string, (q: Pose, br: number) => void> = {
     q.hipsZ = -0.05; q.spineZ = 0.06
   },
   pedrao: (q, br) => {
-    setArm(q, 0, 0.03, 0.72, 0.89, -1.45 + 0.04 * br); setArm(q, 1, 0.05, 0.3, 0, -0.3)
+    setArm(q, 0, -0.22, 0.16 + 0.01 * br, 0.55, -1.95 + 0.03 * br); setArm(q, 1, 0.05, 0.22, 0, -0.28)
     for (let j = 0; j < 2; j++) setLeg(q, j, -0.02, 0.13, 0.25, 0.06, -0.02)
   },
 }
@@ -99,18 +103,19 @@ const ART_BALL: Record<string, [number, number, number]> = {
 }
 
 export function Lineup() {
-  const cast = useMemo(() => CHARACTERS.map(() => ({ rig: createRig(), slot: -1, x: 0, step: 0, enter: 0 })), [])
+  const cast = useMemo(() => CHARACTERS.map(() => ({ rig: createRig(), slot: -1, x: 0, step: 0, enter: 0, yaw: 0, hold: 0 })), [])
   const groups = useRef<(THREE.Group | null)[]>([])
   const balls = useRef<(THREE.Group | null)[]>([])
   const rings = useRef<(THREE.Mesh | null)[]>([])
   const pose = useMemo(() => newPose(), [])
-  const back = useMemo(backdropTex, [])
+  const alto = useHud((h) => h.graphics === 'alto')
+  const back = useMemo(() => backdropTex(alto), [alto])
   const { camera } = useThree()
 
   useEffect(() => () => {
     (camera as THREE.PerspectiveCamera).clearViewOffset() // a partida usa a câmera inteira
-    back.dispose()
-  }, [camera, back])
+  }, [camera])
+  useEffect(() => () => back.dispose(), [back])
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05)
@@ -143,7 +148,7 @@ export function Lineup() {
       g.visible = px !== null
       if (px === null) { c.slot = -1; return }
       const wantX = (px - w / 2) / L.ppm
-      if (c.slot < 0) { c.x = wantX; c.enter = 0; c.step = 0 } // entrou agora: aparece já no lugar
+      if (c.slot < 0) { c.x = wantX; c.enter = 0; c.step = 0; c.yaw = 0 } // entrou agora: aparece já no lugar
       c.slot = slot
       const active = slot === selSlot
       c.x += (wantX - c.x) * (1 - Math.exp(-12 * dt))
@@ -168,13 +173,22 @@ export function Lineup() {
       if (art) { pose.hipsY = 0.004 * br; pose.hipsX = 0; pose.spineX = 0.02 + 0.012 * br; pose.neckX = -0.02; art(pose, br) }
       pose.hipsZ += 0.022 * sway; pose.spineZ -= 0.03 * sway; pose.spineY = 0.05 * Math.sin(t * 0.5 + k)
       pose.neckX += 0.07 * nod
-      if (CHARACTERS[k].id === 'pedrao') { setArm(pose, 0, 0.03, 0.72 + 0.05 * Math.sin(t * 5.2) * (0.4 + nod), 0.89, -1.45 + 0.13 * Math.sin(t * 5.2) * (0.4 + nod)) } // acena
+      if (CHARACTERS[k].id === 'pedrao') pose.elbowX0 -= 0.16 * nod * Math.max(0, Math.sin(t * 5.2)) // reforça o joia
       applyPose(c.rig, pose)
       const face = (L.portrait ? (slot < 2 ? 1 : -1) : slot % 2 === 0 ? 1 : -1) * 0.22
       const z = o ? LINEUP_Z + 0.55 * s : LINEUP_Z - BACK + STEP * s
       c.rig.root.position.set(c.x, 0, z)
+      // o ponteiro em cima gira o personagem (volta inteira = largura da coluna); fora dele, volta para a frente
+      const held = spin.over === slot
+      c.hold += ((held ? 1 : 0) - c.hold) * (1 - Math.exp(-6 * dt))
+      if (!held) {
+        const back = spin.yaw[slot] * (1 - Math.exp(-3.2 * dt))
+        spin.yaw[slot] -= back
+        c.yaw = Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))
+      }
+      c.yaw += (held ? spin.yaw[slot] - c.yaw : Math.atan2(Math.sin(spin.yaw[slot] - c.yaw), Math.cos(spin.yaw[slot] - c.yaw))) * (1 - Math.exp(-16 * dt))
       // entra girando meio passo; o ativo balança devagar para se mostrar
-      c.rig.root.rotation.set(0, face * (1 - s) + Math.sin(t * 0.9) * 0.3 * s + (1 - pop) * -1.4, 0)
+      c.rig.root.rotation.set(0, face * (1 - s) + Math.sin(t * 0.9) * 0.3 * s * (1 - c.hold) + (1 - pop) * -1.4 + c.yaw, 0)
       c.rig.root.scale.setScalar(0.86 + 0.14 * pop)
       c.rig.root.updateMatrixWorld(true)
 

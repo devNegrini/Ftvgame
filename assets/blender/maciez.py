@@ -14,7 +14,7 @@ Pode rodar de novo no mesmo arquivo: troca os valores antigos.
 import json, os, struct, sys
 import numpy as np
 
-PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'models')
+PASTA = os.environ.get('MODELOS') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'models')
 IDS = ['bruninho', 'zeca', 'caua', 'taina', 'pedrao']
 TIPO = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 N = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -199,6 +199,8 @@ for id in sys.argv[1:] or IDS:
         for pr in m['primitives']:
             if j['materials'][pr['material']]['name'].endswith('_pele'):
                 w, med = maos(id, j, b, pr); b = grava(j, b, pr['attributes'], '_MAO', w); m.setdefault('extras', {})['mao'] = med
+            if j['materials'][pr['material']]['name'].endswith('_fios'):
+                w = pesos(id, j, b, pr); b = grava(j, b, pr['attributes'], '_SOLTO', w); print(id, 'fios', int((w[:, 0] > 8).sum()))
             if not j['materials'][pr['material']]['name'].endswith('_atlas'): continue
             if not m.get('extras', {}).get('virilha'):
                 antes = b; b = sobe_virilha(id, j, b, pr); m.setdefault('extras', {})['virilha'] = 1

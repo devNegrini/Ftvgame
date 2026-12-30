@@ -5,7 +5,7 @@
  * Sem DOM/React: roda dentro do passo fixo do motor (e em Node).
  */
 import * as THREE from 'three'
-import { ATTACK_DUR, BLOCK, CHARGE, COURT, FALL, NET_GAP, RUN_V, SERVE, SHARK_STRIKE_T, SHARK_Y, STRIKE, TOUCH } from './constants'
+import { ATTACK_DUR, BLOCK, CHARGE, COURT, DIVE, FALL, NET_GAP, RUN_V, SERVE, SHARK_STRIKE_T, SHARK_Y, STRIKE, TOUCH } from './constants'
 import { BONE, HIPS_Y, RIG_SCALE, SIZE, applyPose, copyPose, createRig, lerpPose, newPose, setArm, setLeg, springPose, type Pose } from './rig'
 import { angDiff, ballAt, desiredYaw, teamDir } from './geom'
 import { cadence, newGait, reachArm, reachLeg, stepGait, type GaitIn } from './gait'
@@ -173,43 +173,12 @@ function risePose(out: Pose, k: number, u: number) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Mergulhos para salvar a bola: saída → esticado na bola → areia → de pé */
+/* Rasteiras para salvar a bola: saída → pé esticado na bola → areia → de pé */
 
 const pose = (f: (q: Pose) => void, down = false, hands = false) => { const q = newPose(); f(q); return down ? plant(q, hands) : q }
 const DIVES = [0, 1].map((k) => {
   const o = 1 - k, s = k === 0 ? 1 : -1
   return {
-    // peixinho: mergulha de peito, cabeça na bola, mãos abrindo para amortecer
-    peixinho: {
-      go: pose((q) => { q.hipsY = -0.36; q.hipsX = 0.95; q.spineX = 0.1; q.neckX = -0.7; q.headX = -0.15
-        setLeg(q, k, 0.25, 0.08, 0, 0.35, 0.6); setLeg(q, o, -0.7, 0.1, 0, 1.0, 0.4)
-        for (let i = 0; i < 2; i++) setArm(q, i, -1.5, 0.5, 0, -0.5) }),
-      hit: pose((q) => { q.hipsY = 0.44 - HIPS_Y; q.hipsX = 1.5; q.spineX = -0.22; q.chestX = -0.15; q.neckX = -0.75; q.headX = -0.2
-        setLeg(q, k, 0.22, 0.12, 0, 0.25, 0.7); setLeg(q, o, 0.08, 0.16, 0, 0.6, 0.7)
-        for (let i = 0; i < 2; i++) setArm(q, i, -1.75, 0.95, 0.1, -0.7) }),
-      lie: pose((q) => { q.hipsY = 0.2 - HIPS_Y; q.hipsX = 1.5; q.spineX = -0.16; q.chestX = -0.1; q.neckX = -0.5; q.headX = -0.1
-        setLeg(q, k, 0.05, 0.16, 0.1, 0.2, 0.6); setLeg(q, o, 0.02, 0.2, 0.1, 0.75, 0.6)
-        for (let i = 0; i < 2; i++) setArm(q, i, -1.3, 0.85, 0, -1.3) }),
-      // flexão: empurra o peito para cima e puxa um joelho
-      push: pose((q) => { q.hipsX = 1.28; q.spineX = 0.02; q.neckX = -0.75
-        setLeg(q, k, -0.9, 0.2, 0.1, 1.9, 0.3); setLeg(q, o, -0.15, 0.12, 0, 0.35, 0.3)
-        for (let i = 0; i < 2; i++) setArm(q, i, -1.35, 0.3, 0, -0.25) }, true, true),
-    },
-    // de peito: salta baixo com o peito aberto na bola, braços para trás, e escorrega de barriga
-    peito: {
-      go: pose((q) => { q.hipsY = -0.34; q.hipsX = 0.75; q.spineX = -0.2; q.chestX = -0.1; q.neckX = -0.55; q.headX = -0.1
-        setLeg(q, k, 0.2, 0.08, 0, 0.3, 0.6); setLeg(q, o, -0.75, 0.1, 0, 1.05, 0.4)
-        for (let i = 0; i < 2; i++) setArm(q, i, 0.35, 0.8, 0.3, -0.35) }),
-      hit: pose((q) => { q.hipsY = 0.4 - HIPS_Y; q.hipsX = 1.3; q.spineX = -0.42; q.chestX = -0.25; q.neckX = -0.45; q.headX = -0.2
-        setLeg(q, k, 0.25, 0.12, 0, 0.35, 0.7); setLeg(q, o, 0.12, 0.18, 0, 0.7, 0.7)
-        for (let i = 0; i < 2; i++) setArm(q, i, 0.25, 1.25, 0.5, -0.3) }),
-      lie: pose((q) => { q.hipsY = 0.2 - HIPS_Y; q.hipsX = 1.47; q.spineX = -0.26; q.chestX = -0.14; q.neckX = -0.5; q.headX = -0.1
-        setLeg(q, k, 0.1, 0.16, 0.1, 0.3, 0.6); setLeg(q, o, 0.05, 0.2, 0.1, 0.8, 0.6)
-        for (let i = 0; i < 2; i++) setArm(q, i, -0.75, 1.0, 0, -1.4) }),
-      push: pose((q) => { q.hipsX = 1.28; q.spineX = 0.02; q.neckX = -0.75
-        setLeg(q, k, -0.9, 0.2, 0.1, 1.9, 0.3); setLeg(q, o, -0.15, 0.12, 0, 0.35, 0.3)
-        for (let i = 0; i < 2; i++) setArm(q, i, -1.35, 0.3, 0, -0.25) }, true, true),
-    },
     // de lado: perna da bola esticada rente à areia, corpo deitado para o outro lado, apoiado no braço
     lado: {
       go: pose((q) => { q.hipsY = -0.34; q.hipsZ = s * 0.4; q.spineZ = -s * 0.12; q.spineX = 0.15; q.neckX = -0.15
@@ -233,30 +202,20 @@ const DIVES = [0, 1].map((k) => {
         setArm(q, k, -0.7, 0.8, 0, -0.5); setArm(q, o, 0.65, 0.5, 0, -0.35) }),
       lie: GROUND[k].sit, push: GROUND[k].three,
     },
-    // de costas: a bola passou por cima; joga-se para trás e bate de cabeça, cai estatelado
-    costas: {
-      go: pose((q) => { q.hipsY = -0.3; q.hipsX = -0.65; q.spineX = -0.25; q.neckX = -0.35
-        setLeg(q, k, -0.7, 0.12, 0, 0.7, 0.3); setLeg(q, o, -0.25, 0.12, 0, 0.9, 0.2)
-        for (let i = 0; i < 2; i++) setArm(q, i, -1.6, 0.8, 0, -0.4) }),
-      hit: pose((q) => { q.hipsY = 0.4 - HIPS_Y; q.hipsX = -1.4; q.spineX = -0.2; q.neckX = -0.3; q.headX = -0.15
-        setLeg(q, k, -0.9, 0.15, 0, 0.6, 0.3); setLeg(q, o, -0.45, 0.15, 0, 0.8, 0.3)
-        for (let i = 0; i < 2; i++) setArm(q, i, -0.9, 1.25, 0, -0.35) }),
-      lie: lieKey, push: sitKey,
-    },
   }
 })
 const diveTmp = newPose()
 /** devolve o peso do mergulho sobre a pose normal */
 function divePose(out: Pose, d: Player['dive'], from: Pose) {
-  const D = DIVES[d.lead][d.kind], G = GROUND[d.lead], back = d.kind === 'costas'
+  const D = DIVES[d.lead][d.kind], G = GROUND[d.lead]
   if (d.t < d.tc) {
     const u = d.t / d.tc
     if (u < 0.35) lerpPose(out, from, D.go, smooth(u / 0.35)); else lerpPose(out, D.go, D.hit, smooth(clamp((u - 0.35) / 0.45, 0, 1)))
     return 1
   }
-  const t = d.t - d.tc, fall = 0.16, stay = fall + d.up * (back ? 0.3 : d.kind === 'peixinho' ? 0.2 : d.kind === 'peito' ? 0.14 : 0.06) // tempo caído, sem reação
+  const t = d.t - d.tc, fall = 0.16, stay = fall + d.up * 0.06 // tempo caído, sem reação
   if (t < stay) { lerpPose(out, D.hit, D.lie, smooth(clamp(t / fall, 0, 1))); return 1 }
-  // levanta por etapas; de costas ainda precisa sentar antes de apoiar o joelho
+  // levanta por etapas
   const u = (t - stay) / (d.up - stay), K = d.kind !== 'carrinho' ? [D.lie, D.push, G.three, G.up] : [D.lie, D.push, G.up]
   const x = Math.min(0.999, u / 0.8) * (K.length - 1), i = Math.floor(x)
   lerpPose(out, K[i], K[i + 1], smooth(x - i))
@@ -375,7 +334,7 @@ function serveKeys(k: number) {
 const SERVE_K = [serveKeys(0), serveKeys(1)]
 const serveTmp = newPose()
 /** adianta o chute: a mola da pose atrasa, e o pé tem de passar pela bola no instante em que ela sai */
-const SERVE_LEAD = 0.096
+const SERVE_LEAD = 0.07
 
 /** t = tempo desde o início da corrida (o chute acontece em SERVE.runup) */
 function servePose(q: Pose, k: number, t: number) {
@@ -479,10 +438,7 @@ function anticipate(g: Game, p: Player): { act: Action; w: number; hy: number } 
   const tc = tAt(p.y + 1.3 * SIZE)
   if (tc >= 0) {
     const fc = front(tc)
-    if (fc < -0.25 && fc > -1.2) {
-      // vai cair em cima/atrás da cabeça: cabeçada (sem pulo)
-      return tc > 0.8 ? none : { act: 'cabeca', w: ramp(0.8 - tc, 0, 0.4), hy: 1.75 * SIZE }
-    }
+    if (fc < -0.25 && fc > -1.2) return none // passou dele: não existe defesa de costas, ele vira na rasteira (engine › tryDive)
     if (fc >= -0.25 && fc < 0.95) return tc > 0.8 ? none : { act: 'peito', w: ramp(0.8 - tc, 0, 0.4), hy: 1.3 * SIZE }
   }
   // passa mais baixo (bola chegando na linha da cintura/joelho): chapa
@@ -607,9 +563,9 @@ export function updateAnim(g: Game, p: Player, dt: number) {
   const seated = (a.fall >= 0 && a.fall < 0.5) || a.falling || (a.def.t >= 0 && a.def.kind === 'carrinho' && a.def.t < 0.6)
   // tocando na bola o corpo termina o gesto antes de virar
   const busy = seated || (p.attackT < 0 && p.hitT > TOUCH.hit - a.touch.tin - a.touch.tout - 0.16)
-  // no mergulho o corpo não gira; no peixinho e no carrinho só acerta o rumo na saída
+  // na rasteira o corpo gira só na saída: de frente para a bola, ou de lado, com a perna de fora virada para ela
   const dv = p.dive, diving = dv.t >= 0
-  const tgt = diving ? (dv.t < dv.tc && (dv.kind === 'peito' || dv.kind === 'peixinho' || dv.kind === 'carrinho') ? dv.dir : a.ang) : busy ? a.ang : a.over.yaw ?? cheerYaw(g, p) ?? desiredYaw(g, p, a.ang) // no chão o corpo não gira
+  const tgt = diving ? (dv.t < dv.tc ? (dv.kind === 'carrinho' ? dv.dir : dv.dir - (dv.lead === 0 ? 1 : -1) * 1.2) : a.ang) : busy ? a.ang : a.over.yaw ?? cheerYaw(g, p) ?? desiredYaw(g, p, a.ang) // no chão o corpo não gira
   {
     // giro com a mesma mola da pose: vira arrancando e parando aos poucos
     const w = 21, e = Math.exp(-w * dt), d = -angDiff(tgt, a.ang), j = (a.angV + w * d) * dt
@@ -893,6 +849,14 @@ export function updateAnim(g: Game, p: Player, dt: number) {
         if (d < best) { best = d; tb = u; P.x = x - p.x; P.y = y; P.z = z - p.z }
       }
       want = ramp(0.28 - tb, 0, 0.2) * clamp(w * 1.6, 0, 1) * ramp(1.05 - best, 0, 0.3)
+    } else if (diving) {
+      // rasteira: o pé busca a bola onde ela vai estar no instante do toque e a acompanha na saída
+      if (ht < 0 && dv.t < dv.tc + 0.1) {
+        const u = Math.max(0, dv.tc - dv.t), f = ballAt(g.ball, g.gravity, u), I = r.anchor.instep[k].getWorldPosition(wp)
+        P.x = f.x - p.x - p.vx * u; P.y = Math.max(0.09, f.y - 0.17); P.z = f.z - p.z - p.vz * u
+        if (dv.miss) { P.x -= Math.sin(dv.dir) * DIVE.try.short; P.z -= Math.cos(dv.dir) * DIVE.try.short } // não alcança: o pé para antes dela
+        want = ramp(dv.t, dv.tc - 0.2, dv.tc - 0.05) * ramp(1.15 - Math.hypot(p.x + P.x - I.x, P.y - I.y, p.z + P.z - I.z), 0, 0.3)
+      } else want = ht >= 0 && P.w > 0.02 ? 1 - ramp(ht, lift + 0.02, lift + 0.2) : 0
     } else if (on) {
       // toque que ele não preparou: o pé sai atrás da bola em vez de chutar o ar
       const H = g.ball.hold
@@ -900,7 +864,7 @@ export function updateAnim(g: Game, p: Player, dt: number) {
       want = P.w > 0.02 ? 1 - ramp(ht, lift + 0.02, lift + 0.22) : 0
     }
     P.w += (want - P.w) * Math.min(1, (want > P.w ? 24 : 16) * dt)
-    if (P.w > 0.01) reachLeg(r, k, p.x + P.x + fx * 0.1 * hitE, P.y + 0.22 * hitE - 0.05 * give, p.z + P.z + fz * 0.1 * hitE, a.ang + (k === 0 ? 1 : -1) * 0.9, P.w)
+    if (P.w > 0.01) reachLeg(r, k, p.x + P.x + fx * (diving ? 0 : 0.1) * hitE, P.y + (diving ? -0.32 : 0.22) * hitE - 0.05 * give, p.z + P.z + fz * 0.1 * hitE, a.ang + (k === 0 ? 1 : -1) * 0.9, P.w)
   }
 
   // ------------------------------------------------ mãos apoiadas nos joelhos (espera e cansaço)

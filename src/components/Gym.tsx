@@ -417,6 +417,8 @@ function Environment() {
 export function Gym() {
   const arena = arenaById(useHud((s) => s.arena))
   const gt = arena.gym ?? ARENAS.find((a) => a.gym)!.gym!
+  // seleção de duplas: luz de frente e mais quente (a do teto cavava os olhos e a boca e lavava a pele)
+  const palco = useHud((s) => s.screen === 'select')
   const { x0, x1, z0, z1, h } = GYM
   const W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2
   const halfW = useHud((s) => s.halfW), { halfD } = COURT
@@ -455,9 +457,9 @@ export function Gym() {
       <ambientLight intensity={0.18} color={gt.light} />
       <hemisphereLight args={[gt.light, '#6b5236', 0.45]} />
       <directionalLight
-        position={[4, 22, 9]}
-        intensity={gt.lightI}
-        color={gt.light}
+        position={palco ? [-7, 11, 19] : [4, 22, 9]}
+        intensity={palco ? gt.lightI * 0.5 : gt.lightI}
+        color={palco ? '#ffd6aa' : gt.light}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-18}
@@ -469,8 +471,8 @@ export function Gym() {
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
       />
-      <spotLight position={[-8, 14, 6]} angle={0.55} penumbra={0.6} intensity={gt.spotI} distance={45} color={gt.spot} />
-      <spotLight position={[8, 14, 6]} angle={0.55} penumbra={0.6} intensity={gt.spotI} distance={45} color={gt.spot} />
+      <spotLight position={[-8, 14, 6]} angle={0.55} penumbra={0.6} intensity={palco ? gt.spotI * 0.12 : gt.spotI} distance={45} color={gt.spot} />
+      <spotLight position={[8, 14, 6]} angle={0.55} penumbra={0.6} intensity={palco ? gt.spotI * 0.12 : gt.spotI} distance={45} color={gt.spot} />
 
       {/* piso de madeira com linhas pintadas de outras modalidades */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.01, cz]} receiveShadow>

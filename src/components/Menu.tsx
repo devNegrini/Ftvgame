@@ -6,7 +6,7 @@
  *  - Páginas de cada modo (carreira com capítulos e diálogos, campeonatos, lobby online…).
  *  - Seleção de duplas: os 4 personagens em 3D na beira da quadra (Lineup) e o elenco embaixo.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useHud, ARENA_KEY, CAM_KEY, savePref, type CamMode, type Page } from '../game/store'
 import { session, startMatch, type MatchConfig, type MatchKind } from '../game/session'
 import { ensureAudio, setSfxVolume } from '../game/audio'
@@ -15,6 +15,7 @@ import { CHARACTERS, charById, cycleChar, pickChar, portraitUrl, saveChars, type
 import { Icon, PadPhoto, SpotifyLogo } from './Icons'
 import { TEAMS } from '../game/constants'
 import { SLOT_ORDER, selectLayout } from '../game/selectLayout'
+import { spinEnd, spinMove, spinStart } from '../game/spin'
 import { enterLandscape, isTouch } from '../game/touch'
 import { ARENAS, arenaById } from '../game/arenas'
 import { DEVICE_LABEL, KEY_HINT, gamepadsConnected, type Device } from '../game/input'
@@ -22,7 +23,7 @@ import {
   CUPS, KING_GAMES, KING_POINTS, MINIGAMES, ROUNDS, SPEAKERS,
   speakerName, startCup, startKing, startMinigame, startTraining, type Line,
 } from '../game/modes'
-import { NIVEIS, SEASONS, faseAtual, nivelById, setsLabel, sideLabel, loadCareer, oldPair, playSeason, rivals, rulesFor, saveCareer, seasonCtx, trophyUrl, type Career, type Season } from '../game/carreira'
+import { NIVEIS, SEASONS, faseAtual, nivelById, setsLabel, sideLabel, loadCareer, oldPair, playSeason, rivals, rulesFor, saveCareer, seasonCtx, temVantagem, temporadaAtual, trophyUrl, type Career, type Season } from '../game/carreira'
 import { loadStats, miniBest } from '../game/stats'
 import { setMusic } from '../game/music'
 import { GAME_VOICE, narratorVoiceName, narratorVoices, setNarrator, setNarratorVoice, say } from '../game/narrator'
@@ -407,8 +408,8 @@ function Trophy({ ano, won, nome, className = '' }: { ano: number | string; won:
 }
 
 /** regras da época, em etiquetas */
-function EraRules({ ano }: { ano: number }) {
-  const r = rulesFor(ano)
+function EraRules({ ano, vantagem }: { ano: number; vantagem: boolean }) {
+  const r = rulesFor(ano, 0, vantagem)
   const tag = (t: string, on: boolean) => <span className={`rounded-md px-2 py-1 text-xs font-black ${on ? 'bg-yellow-300 text-slate-900' : 'bg-white/10 text-white/85'}`}>{t}</span>
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -450,7 +451,8 @@ function CareerPage() {
   const [nivel, setNivel] = useState<Difficulty>('normal')
   const abrir = (s: number | null) => useHud.getState().set({ careerAno: s })
   // vale a partir da próxima partida
-  const mudaNivel = (n: Difficulty) => { const c = loadCareer(); if (!c) return; c.nivel = n; saveCareer(c); setCareer(c) }
+  const muda = (f: (c: Career) => void) => { const c = loadCareer(); if (!c) return; f(c); saveCareer(c); setCareer(c) }
+  const mudaNivel = (n: Difficulty) => muda((c) => { c.nivel = n })
 
   if (!career) {
     return (
@@ -468,7 +470,7 @@ function CareerPage() {
             </div>
             <div className="mb-1.5 mt-4 text-[10px] font-black tracking-[0.3em] text-white/60">NÍVEL</div>
             <NivelPicker value={nivel} onPick={setNivel} />
-            <button className={`${bigBtn} mt-5`} onClick={() => { const c: Career = { eu, par, aberta: 0, titulos: [], run: null, nivel, niveis: {} }; saveCareer(c); setCareer(c); abrir(0) }}>COMEÇAR EM 1965</button>
+            <button className={`${bigBtn} mt-5`} onClick={() => { const c: Career = { eu, par, aberta: 0, titulos: [], runs: {}, ultima: -1, vantagem: false, nivel, niveis: {} }; saveCareer(c); setCareer(c); abrir(0) }}>COMEÇAR EM 1965</button>
           </div>
           <Trophy ano={2026} won className="hidden h-[380px] self-center md:block baixa:!hidden" />
         </div>
@@ -476,9 +478,9 @@ function CareerPage() {
     )
   }
 
-  if (aberta !== null && SEASONS[aberta] && aberta <= career.aberta) return <SeasonView key={aberta} career={career} s={aberta} onNivel={mudaNivel} />
+  if (aberta !== null && SEASONS[aberta] && aberta <= career.aberta) return <SeasonView key={aberta} career={career} s={aberta} onNivel={mudaNivel} onVantagem={(v) => muda((c) => { c.vantagem = v })} />
 
-  const prox = career.run?.s ?? career.aberta
+  const prox = temporadaAtual(career)
   return (
     <div className="max-w-6xl pb-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -489,7 +491,7 @@ function CareerPage() {
           <div className="text-xs font-bold text-white/70"><Icon n="taca" /> {career.titulos.length} de {SEASONS.length} troféus</div>
         </div>
         <button className={softBtn} onClick={() => { if (confirm('Apagar a carreira atual, com os troféus, e começar outra?')) { saveCareer(null); setCareer(null); abrir(null) } }}>Nova carreira</button>
-        <button className={`${bigBtn} !px-6 !py-2 !text-base`} onClick={() => abrir(prox)}>{career.run ? `CONTINUAR ${SEASONS[prox].ano}` : `JOGAR ${SEASONS[prox].ano}`}</button>
+        <button className={`${bigBtn} !px-6 !py-2 !text-base`} onClick={() => abrir(prox)}>{career.runs[prox] ? `CONTINUAR ${SEASONS[prox].ano}` : `JOGAR ${SEASONS[prox].ano}`}</button>
       </div>
       <div className="mb-4 max-w-2xl"><NivelPicker value={career.nivel} onPick={mudaNivel} /></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5 baixa:grid-cols-5 empe:grid-cols-2">
@@ -503,7 +505,7 @@ function CareerPage() {
               <Trophy ano={S.ano} won={won} className="my-2 h-36 baixa:h-24" />
               <div className={`text-xs font-black leading-tight ${open ? 'text-white' : 'text-white/60'}`}>{S.torneio}</div>
               <div className="mt-0.5 text-[11px] font-semibold text-white/60">
-                {won ? <span className="text-yellow-300"><Icon n="certo" /> Campeão{career.niveis[S.ano] && <span style={{ color: nivelById(career.niveis[S.ano]).cor }}> · {nivelById(career.niveis[S.ano]).nome}</span>}</span> : !open ? <><Icon n="cadeado" /> Vença {SEASONS[i - 1].ano}</> : career.run?.s === i ? ROUNDS[career.run.fase] : 'Em aberto'}
+                {won ? <span className="text-yellow-300"><Icon n="certo" /> Campeão{career.niveis[S.ano] && <span style={{ color: nivelById(career.niveis[S.ano]).cor }}> · {nivelById(career.niveis[S.ano]).nome}</span>}</span> : !open ? <><Icon n="cadeado" /> Vença {SEASONS[i - 1].ano}</> : career.runs[i] ? ROUNDS[career.runs[i].fase] : 'Em aberto'}
               </div>
             </button>
           )
@@ -514,7 +516,7 @@ function CareerPage() {
 }
 
 /** uma temporada: o que aconteceu no ano, as regras, a tabela e a conversa antes do jogo */
-function SeasonView({ career, s, onNivel }: { career: Career; s: number; onNivel: (n: Difficulty) => void }) {
+function SeasonView({ career, s, onNivel, onVantagem }: { career: Career; s: number; onNivel: (n: Difficulty) => void; onVantagem: (v: boolean) => void }) {
   const S: Season = SEASONS[s]
   const fase = faseAtual(career, s)
   const jogar = () => { ensureAudio(); playSeason(s) }
@@ -534,7 +536,7 @@ function SeasonView({ career, s, onNivel }: { career: Career; s: number; onNivel
           <div className={`${panel} !p-4 baixa:!p-3`}>
             <div className="mb-1 text-xs font-black text-yellow-300">Aconteceu de verdade</div>
             <p className="mb-3 text-[15px] font-medium leading-snug text-white/90 baixa:text-sm">{S.fato}</p>
-            <EraRules ano={S.ano} />
+            <EraRules ano={S.ano} vantagem={career.vantagem} />
           </div>
           {S.novidade && (
             <div className="mt-3 rounded-2xl bg-gradient-to-r from-yellow-300 to-amber-400 p-4 text-slate-900 baixa:p-3">
@@ -552,7 +554,7 @@ function SeasonView({ career, s, onNivel }: { career: Career; s: number; onNivel
                     <span className="flex shrink-0 empe:hidden">{[a, b].map((id, k) => <img key={id} src={portraitUrl(id)} alt="" className={`h-9 w-9 rounded-full object-cover object-top ring-1 ring-white/40 ${k ? '-ml-3' : ''}`} />)}</span>
                     <span className="min-w-0 text-xs font-bold leading-tight">{charById(a).nome} e {charById(b).nome}</span>
                   </div>
-                  <div className="mt-1 text-[11px] font-semibold text-white/65">{F.local} · {setsLabel(rulesFor(S.ano, i).sets)}</div>
+                  <div className="mt-1 text-[11px] font-semibold text-white/65">{F.local} · {setsLabel(rulesFor(S.ano, i, career.vantagem).sets)}</div>
                 </div>
               )
             })}
@@ -560,6 +562,13 @@ function SeasonView({ career, s, onNivel }: { career: Career; s: number; onNivel
         </div>
       </div>
       <div className="ml-auto mt-3 max-w-2xl"><NivelPicker value={career.nivel} onPick={onNivel} /></div>
+      {temVantagem(S.ano) && (
+        <button role="switch" aria-checked={career.vantagem} onClick={() => onVantagem(!career.vantagem)}
+          className="ml-auto mt-2 flex w-full max-w-2xl items-center gap-3 rounded-lg bg-[#0a1428]/85 px-3 py-2 text-left text-white ring-1 ring-white/15 transition hover:ring-white/50">
+          <span className={`relative h-5 w-9 shrink-0 rounded-full transition ${career.vantagem ? 'bg-yellow-300' : 'bg-white/25'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${career.vantagem ? 'left-[18px]' : 'left-0.5'}`} /></span>
+          <span className="text-xs font-semibold leading-snug"><b className="text-sm">Vantagem, como na época</b><br />{career.vantagem ? 'Só marca ponto quem está sacando. Quem ganha o rali na recepção leva apenas o saque.' : 'Desligada: todo rali vale ponto.'}</span>
+        </button>
+      )}
       <div className="mt-4">
         {fase === 0
           ? <Dialogue lines={S.intro(seasonCtx(career))} doneLabel="JOGAR ▸" onDone={jogar} />
@@ -1021,7 +1030,7 @@ export function ControlsPage() {
           <p><b>Largada:</b> com a bola levantada para você e um rival subindo para bloquear, aperte <K k="I" pad="Y" />: a bola sai curtinha por cima do bloqueio e morre logo atrás da rede.</p>
           <p><b>Bicicleta:</b> com a bola levantada a uns dois metros da rede, segure <K k="K" pad="A" /> até a força máxima. Sai mais rápida que os outros ataques, mas você cai na areia e demora a levantar.</p>
           <p><b>Pedir a bola:</b> quando a bola é do parceiro, aperte <K k="K" pad="A" /> para ele levantar perto da rede, <K k="J" pad="X" /> para levantar mais atrás, ou <K k="I" pad="Y" /> para mandar direto. Se o ataque é dele, o botão escolhe o golpe e a mira escolhe o lado.</p>
-          <p><b>Salvar no chão:</b> escolha o toque mesmo que pareça que não dá: se ele for chegar atrasado, longe ou perto, o atleta se joga na areia. O jeito da queda conta: de carrinho ele levanta logo, de lado ou de peito um pouco depois, de peixinho demora mais, e de costas é o que mais demora.</p>
+          <p><b>Salvar no chão:</b> escolha o toque mesmo que pareça que não dá: se ele for chegar atrasado, longe ou perto, o atleta dá uma rasteira e salva com o pé. Com a bola na frente ele desliza e levanta logo; se ela já passou dele, gira e varre com a perna, e demora um pouco mais para levantar.</p>
           <p><b>Defesa:</b> contra um ataque o atleta corre sozinho; aperte qualquer botão quando o anel ficar <span className="text-emerald-300">verde</span>.</p>
           <p>O aviso <span className="text-emerald-300">▼ ATACAR</span> piscando mostra que a bola foi levantada para você atacar. O círculo laranja mostra onde a bola vai cair. Anel <span className="text-red-400">vermelho</span> = não pode tocar de novo.</p>
           <p>As duplas <b>viram a quadra a cada terço do set</b>, e o jogo avisa antes. No saque, <b>viagem</b> é rasante e difícil de receber, mas pode parar na rede.</p>
@@ -1090,6 +1099,15 @@ function useWindowSize() {
   }, [])
   return s
 }
+
+/** passar o mouse (ou arrastar o dedo) sobre o personagem gira ele: atravessar a coluna dá uma volta */
+const spinProps = (s: number, col: number) => ({
+  onPointerEnter: (e: ReactPointerEvent) => spinStart(s, e.clientX),
+  onPointerDown: (e: ReactPointerEvent) => spinStart(s, e.clientX),
+  onPointerMove: (e: ReactPointerEvent) => spinMove(s, e.clientX, col),
+  onPointerLeave: () => spinEnd(s),
+  onPointerCancel: () => spinEnd(s),
+})
 
 function SelectScreen() {
   const chars = useHud((h) => h.chars), selSlot = useHud((h) => h.selSlot), diff = useHud((h) => h.diff)
@@ -1186,6 +1204,10 @@ function SelectScreen() {
         </div>
       ))}
 
+      {/* em pé as placas ficam numa grade: a área do personagem serve só para girar */}
+      {L.portrait && SLOT_ORDER.map((s) => L.x[s] !== null && (
+        <div key={`giro${s}`} {...spinProps(s, L.col)} className="absolute" style={{ left: L.x[s]! - L.col / 2, width: L.col, top: L.top, height: L.feet - L.top, touchAction: 'none' }} />
+      ))}
       {/* cada posição é uma coluna clicável: o personagem e a placa dele */}
       {SLOT_ORDER.map((s, i) => {
         const c = charById(chars[s]), on = s === selSlot, color = TEAMS[s % 2].color, x = L.x[s]
@@ -1206,7 +1228,7 @@ function SelectScreen() {
           )
         }
         return (
-          <div key={s} className="absolute" style={{ left: x! - L.col / 2, width: L.col, top: L.top, height: L.feet - L.top + 14 + L.plate }}>
+          <div key={s} {...spinProps(s, L.col)} className="absolute" style={{ left: x! - L.col / 2, width: L.col, top: L.top, height: L.feet - L.top + 14 + L.plate, touchAction: 'none' }}>
             <button onClick={() => useHud.getState().set({ selSlot: s })} aria-label={`${slotLabel(s)}: ${c.nome}`} aria-pressed={on} className="absolute inset-0 flex items-end !outline-none">
               <div className={`${plateCls} mx-1.5 min-w-0 flex-1`} style={{ height: L.plate, borderColor: on ? color : `${color}55` }}>{plate}</div>
             </button>
@@ -1235,6 +1257,7 @@ function SelectScreen() {
                 <span><Kbd>←</Kbd><Kbd>→</Kbd> personagem</span>
                 <span><Kbd>↑</Kbd><Kbd>↓</Kbd> jogador</span>
                 <span className="hidden xl:inline"><Kbd>1</Kbd>–<Kbd>5</Kbd> escolher</span>
+                <span className="hidden xl:inline"><Kbd>mouse</Kbd> girar 360°</span>
               </div>
               <div>{diffs}</div>
               <div className="justify-self-end">{start}</div>

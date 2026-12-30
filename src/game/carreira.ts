@@ -6,7 +6,8 @@
  *  - jogadores: quartetos e duplas nos anos 60 e 70 (as fontes falam em seis por lado bem no começo, mas
  *    com 12 em quadra o jogo ficou cheio demais: 1965 é 4 contra 4), trincas (dois em quadra e um reserva)
  *    dos anos 80 até meados dos 90, duplas daí em diante e quartetos no Mundial 4x4;
- *  - pontos: set de 15 com vantagem (só marca quem saca, limite 17) até os anos 90; 18 corridos depois, com
+ *  - pontos: set de 15 (limite 17) até os anos 90, com todo rali valendo ponto ou, se o jogador ligar, com a
+ *    vantagem da época (só marca quem saca); 18 corridos depois, com
  *    semifinal e final em melhor de três; 25 no 4x4.
  *
  * `fato` é o que aconteceu de verdade; o campeonato do jogo só leva nome oficial quando houve um naquele ano.
@@ -64,9 +65,12 @@ function setsFor(ano: number, fase: number): SetSpec[] {
 /** jogadores de cada lado */
 const sideFor = (ano: number): Rules['side'] => (ano <= 1967 || ano === 1975 || ano === 2012 ? 4 : 2)
 
-export const rulesFor = (ano: number, fase = 0): Rules => ({
+/** o ano tinha vantagem? (vira opção: metade dos ralis não mexe no placar e parecia ponto perdido) */
+export const temVantagem = (ano: number) => ano < ANO_SHARK
+
+export const rulesFor = (ano: number, fase = 0, vantagem = false): Rules => ({
   shark: ano >= ANO_SHARK, netH: ano === 2012 ? 2 : ano < ANO_REDE ? 2.43 : 2.2, minTouches: ano < ANO_REDE ? 2 : 1,
-  halfW: 9, side: sideFor(ano), reserve: ano >= 1980 && ano < 1995, sets: setsFor(ano, fase), bike2: ano === 2012,
+  halfW: 9, side: sideFor(ano), reserve: ano >= 1980 && ano < 1995, sets: setsFor(ano, fase).map((x) => ({ ...x, sideOut: x.sideOut && vantagem })), bike2: ano === 2012,
 })
 
 /** "15 com vantagem", "2 sets de 18"… */
@@ -97,7 +101,7 @@ export const SEASONS: Season[] = [
     intro: (c) => [
       { who: 'tecnica', text: `Senta aqui, ${c.eu}. Este álbum guarda a história inteira do futevôlei. Você e ${c.par} vão jogar cada página.` },
       { who: 'narrador', text: `Copacabana, anos sessenta. A bola não pode rolar na areia, então a turma do Posto Seis joga por cima da rede.` },
-      { who: 'tecnica', text: `Aqui são quatro de cada lado, rede alta e pontuação de vôlei: só marca ponto quem está sacando. E nada de Shark, que ponto se faz de cabeça!` },
+      { who: 'tecnica', text: `Aqui são quatro de cada lado, rede alta e set de 15. E nada de Shark, que ponto se faz de cabeça!` },
     ],
     campeao: (c) => [{ who: 'narrador', text: `${c.eu} e ${c.par} são os primeiros campeões do Posto Seis!` }, { who: 'tecnica', text: `Primeira taça do álbum. Tem muita página pela frente.` }],
   },
@@ -300,8 +304,12 @@ export interface Career {
   aberta: number
   /** anos com título */
   titulos: number[]
-  /** campeonato em andamento: temporada, fase e o menor nível usado nele */
-  run: { s: number; fase: number; nivel: Difficulty } | null
+  /** campeonatos em andamento, por temporada: fase e o menor nível usado nele */
+  runs: Record<number, { fase: number; nivel: Difficulty }>
+  /** última temporada jogada */
+  ultima: number
+  /** anos até 1998 com a vantagem da época */
+  vantagem: boolean
   /** nível escolhido (pode mudar a qualquer hora) e o melhor nível de cada título */
   nivel: Difficulty
   niveis: Record<string, Difficulty>
@@ -317,8 +325,12 @@ export function loadCareer(): Career | null {
   const max = SEASONS.length - 1
   const ok = (n: unknown): n is Difficulty => ORDEM.includes(n as Difficulty)
   const nivel = ok(v.nivel) ? v.nivel : 'normal'
-  const run = v.run && SEASONS[v.run.s]?.fases[v.run.fase] ? { s: v.run.s, fase: v.run.fase, nivel: ok(v.run.nivel) ? v.run.nivel : nivel } : null
-  return { eu: v.eu, par: v.par, aberta: Math.min(max, Math.max(0, v.aberta | 0)), titulos: Array.isArray(v.titulos) ? v.titulos : [], run, nivel, niveis: v.niveis ?? {} }
+  // (antes só cabia um campeonato em andamento, em `run`)
+  const runs: Career['runs'] = {}
+  for (const [k, r] of Object.entries({ ...(v.run ? { [v.run.s]: v.run } : {}), ...(v.runs ?? {}) }) as [string, { fase: number; nivel?: unknown }][]) {
+    if (SEASONS[+k]?.fases[r?.fase]) runs[+k] = { fase: r.fase, nivel: ok(r.nivel) ? r.nivel : nivel }
+  }
+  return { eu: v.eu, par: v.par, aberta: Math.min(max, Math.max(0, v.aberta | 0)), titulos: Array.isArray(v.titulos) ? v.titulos : [], runs, ultima: v.ultima ?? v.run?.s ?? -1, vantagem: v.vantagem === true, nivel, niveis: v.niveis ?? {} }
 }
 export function saveCareer(c: Career | null) {
   try { if (c) localStorage.setItem(KEY, JSON.stringify(c)); else localStorage.removeItem(KEY) } catch { /* ignore */ }
@@ -327,7 +339,9 @@ export const oldPair = (): { eu: string; par: string } | null => { const v = rea
 
 export const seasonCtx = (c: Career): Ctx => ({ eu: charById(c.eu).nome, par: charById(c.par).nome })
 /** fase em que o jogador está nesta temporada (0 se o campeonato não começou) */
-export const faseAtual = (c: Career, s: number) => (c.run?.s === s ? c.run.fase : 0)
+export const faseAtual = (c: Career, s: number) => c.runs[s]?.fase ?? 0
+/** temporada para continuar: a última jogada, se ficou no meio, ou a mais nova */
+export const temporadaAtual = (c: Career) => (c.runs[c.ultima] ? c.ultima : c.aberta)
 
 const menor = (a: Difficulty, b: Difficulty) => (ORDEM.indexOf(a) < ORDEM.indexOf(b) ? a : b)
 
@@ -362,8 +376,9 @@ export function playSeason(s: number) {
   const c = loadCareer()
   if (!c || s > c.aberta) return
   const S = SEASONS[s], fase = faseAtual(c, s), F = S.fases[fase]
-  const R = rulesFor(S.ano, fase)
-  c.run = { s, fase, nivel: fase === 0 || c.run?.s !== s ? c.nivel : menor(c.nivel, c.run.nivel) }
+  const R = rulesFor(S.ano, fase, c.vantagem), antes = c.runs[s]
+  c.runs[s] = { fase, nivel: fase === 0 || !antes ? c.nivel : menor(c.nivel, antes.nivel) }
+  c.ultima = s
   saveCareer(c)
   const [r1, r2] = rivals(c, s, fase)
   const chars: Chars4 = [c.eu, r1, c.par, r2]
@@ -393,7 +408,7 @@ function endPhase(s: number, fase: number, won: boolean) {
     return
   }
   if (fase < S.fases.length - 1) {
-    c.run = { s, fase: fase + 1, nivel: c.run?.nivel ?? c.nivel }
+    c.runs[s] = { fase: fase + 1, nivel: c.runs[s]?.nivel ?? c.nivel }
     saveCareer(c)
     const [r1, r2] = rivals(c, s, fase + 1)
     setPost({
@@ -404,9 +419,9 @@ function endPhase(s: number, fase: number, won: boolean) {
     return
   }
   // campeões: troféu do ano e a próxima temporada abre
-  const nivel = c.run?.nivel ?? c.nivel, antes = c.niveis[S.ano]
+  const nivel = c.runs[s]?.nivel ?? c.nivel, antes = c.niveis[S.ano]
   if (!antes || menor(antes, nivel) === antes) c.niveis[S.ano] = nivel
-  c.run = null
+  delete c.runs[s]
   if (!c.titulos.includes(S.ano)) c.titulos.push(S.ano)
   c.aberta = Math.max(c.aberta, Math.min(SEASONS.length - 1, s + 1))
   saveCareer(c)

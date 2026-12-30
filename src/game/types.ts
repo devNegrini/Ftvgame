@@ -145,8 +145,8 @@ export interface Anim {
   }
 }
 
-/** carrinho (pés na frente) · de lado · de peito · peixinho (de cabeça) · de costas */
-export type DiveKind = 'carrinho' | 'lado' | 'peito' | 'peixinho' | 'costas'
+/** rasteiras: de frente (desliza sentado, pé na bola) · de lado (gira e varre com a perna do lado da bola, também quando ela já passou) */
+export type DiveKind = 'carrinho' | 'lado'
 
 export interface Player {
   /** índice em game.players */
@@ -226,7 +226,7 @@ export interface Player {
    * salvando a bola no chão: tempo desde a saída (−1 = não), jeito da queda, rumo (rad, no mundo), instante do contato
    * e quanto demora a levantar (s)
    */
-  dive: { t: number; kind: DiveKind; dir: number; tc: number; up: number; lead: 0 | 1 }
+  dive: { t: number; kind: DiveKind; dir: number; tc: number; up: number; lead: 0 | 1; miss: boolean }
   /** caído na areia depois da bicicleta (s) */
   downT: number
   /** defesa assistida: 0 = não · 1 = correndo sozinho para a bola atacada · 2 = na janela do tempo certo */

@@ -155,18 +155,22 @@ export const HEADER = { win: [0.12, 0.6] as [number, number], speed: 12.5, netDi
 export const BLOCK = { soft: 0.25, netDist: 1.7, reach: 0.6, jump: [0.17, 0.24] as [number, number], foot: 0.14, speed: 9, power: 0.6, chance: { easy: 0.1, normal: 0.2, hard: 0.3, ultimate: 0.5 }, mate: 0.3 }
 /**
  * Salvar a bola se jogando na areia, quando correndo ele chegaria atrasado no toque (mesmo com ela perto).
- *  - h: altura em que ele tenta pegar a bola · reach: o que a passada normal já alcança (m)
+ *  - h: altura em que ele prefere pegar a bola, y: faixa que o pé alcança (m) · reach: o que a passada normal já alcança (m)
  *  - late: quanto faltaria para o lugar certo do toque na hora em que a bola chega (m); mais que isso, ele se joga
  *  - win: com quanta antecedência sai do chão (s) · v: velocidade do voo · far: até onde vale tentar mesmo sem chance (m)
- *  - turn: com menos tempo que isso não dá para virar o corpo · min: velocidade em que vale se jogar (m/s)
- *  - off: distância do corpo à parte que toca (pé ou cabeça) em cada queda · up: tempo para ficar de pé de novo (s).
- *    Quem cai de carrinho já sai correndo; de bruços precisa se empurrar da areia; de costas é o que mais demora
+ *  - turn: com menos tempo que isso não dá para virar o corpo · min: velocidade em que vale se jogar (m/s);
+ *    near: chegando atrasado ou com a bola já passando dele, vale até com ela colada (a perna dobra e o corpo segue)
+ *  - try: quem não reagiu (CPU que não leu o ataque, humano que não apertou) também se joga, com menos antecedência e
+ *    até `far` m; no ataque chega depois da bola em `miss` das vezes (o humano) ou sempre (a CPU); na
+ *    bola mansa o humano que não apertou erra `slow` das vezes; quem erra fica `short` m curto, com o pé antes da bola
+ *  - No futevôlei bola salva no chão é com o pé, na rasteira: ninguém defende de costas nem de cabeça para trás
+ *  - off: distância do corpo ao pé esticado em cada rasteira · up: tempo para ficar de pé de novo (s)
  *  - slip: quanto escorrega (atrito, 1/s) · err: o passe sai menos certeiro
  */
 export const DIVE = {
-  h: 0.5, reach: 0.95, late: 0.25, win: [0.17, 0.44] as [number, number], turn: 0.26, min: 1.4, v: 8.5, far: 0.8, slip: 5, err: 1.7,
-  off: { carrinho: 1.0, lado: 0.9, peito: 0.48, peixinho: 0.88, costas: 0.85 },
-  up: { carrinho: 0.6, lado: 0.9, peito: 1.0, peixinho: 1.2, costas: 1.7 },
+  h: 0.42, y: [0.3, 0.9] as [number, number], reach: 0.95, late: 0.25, win: [0.15, 0.44] as [number, number], turn: 0.26, min: 1.4, near: -2.2, close: 0.6, try: { win: 0.32, far: 3.1, late: 0.11, miss: 0.6, slow: 0.35, short: 0.5 }, v: 8.5, far: 0.8, slip: 5, err: 1.7,
+  off: { carrinho: 1.0, lado: 0.9 },
+  up: { carrinho: 0.65, lado: 0.9 },
 }
 /**
  * Ataque curto (botão CURTO + Shark ou cabeçada): a bola cai logo atrás da rede, longe de quem defende no fundo.
